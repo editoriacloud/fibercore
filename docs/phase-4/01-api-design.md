@@ -4,7 +4,7 @@
 |-----------|---------------------------------------------------------------------------|
 | Document  | FC-P4-001                                                                 |
 | Phase     | 4 — API design                                                            |
-| Status    | **Awaiting approval**                                                     |
+| Status    | **Approved 2026-12-12** (D23–D29)                                         |
 | Date      | 2026-12-12                                                                |
 | Inputs    | SRS FC-P2-001 v1.1, database design FC-P3-001, decisions D1–D22           |
 | Artifacts | `openapi/fibercore-v1.yaml` (OpenAPI 3.1 contract), `openapi/redocly.yaml` (lint rules), `examples/verify-webhook.{mjs,php}` |

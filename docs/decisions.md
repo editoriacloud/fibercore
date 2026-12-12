@@ -26,10 +26,17 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D20 | 2026-12-12 | Fuzzy search and tag filters run on the trigger-maintained `inv.search_doc` projection, which has no RLS, is restricted to the search module, and always takes an explicit tenant filter. | P3 §5.3–5.4 | Approved |
 | D21 | 2026-12-12 | The logical PON tree is stored as an adjacency list plus a trigger-maintained closure table. | P3 §6.2 | Approved |
 | D22 | 2026-12-12 | One PostgreSQL schema per bounded context, composite tenant FKs, and RLS forced on all tenant tables. | P3 §2, §5 | Approved |
-| D23 | 2026-12-12 | JSON field naming is `snake_case` everywhere (API, events, DB), with no mapping layer. | P4 §3 | **Proposed** |
-| D24 | 2026-12-12 | Device-state changes are POST action sub-resources that return Jobs, with `wait`, `dry_run` and `Idempotency-Key`. | P4 §7–8 | **Proposed** |
-| D25 | 2026-12-12 | Collections use explicit, index-backed filter parameters and cursor pagination. Fuzzy text goes only through `/search`. No generic filter DSL. | P4 §5 | **Proposed** |
-| D26 | 2026-12-12 | Errors use RFC 9457 with a stable `code` and `urn:fibercore:problem:*` types. | P4 §6 | **Proposed** |
-| D27 | 2026-12-12 | Webhooks, WebSocket and SSE all use CloudEvents 1.0. Webhooks are signed with `FiberCore-Signature` (HMAC-SHA256 over `t.body`). | P4 §10 | **Proposed** |
-| D28 | 2026-12-12 | EdDSA JWT access tokens (15 min) plus rotating refresh tokens (HttpOnly cookie for browsers). Permissions are resolved server-side, not embedded in the token. | P4 §4 | **Proposed** |
-| D29 | 2026-12-12 | The OpenAPI document is generated from TypeBox and checked against the Phase 4 contract, with an `oasdiff` breaking-change gate in CI. | P4 §1, §11 | **Proposed** |
+| D23 | 2026-12-12 | JSON field naming is `snake_case` everywhere (API, events, DB), with no mapping layer. | P4 §3 | Approved |
+| D24 | 2026-12-12 | Device-state changes are POST action sub-resources that return Jobs, with `wait`, `dry_run` and `Idempotency-Key`. | P4 §7–8 | Approved |
+| D25 | 2026-12-12 | Collections use explicit, index-backed filter parameters and cursor pagination. Fuzzy text goes only through `/search`. No generic filter DSL. | P4 §5 | Approved |
+| D26 | 2026-12-12 | Errors use RFC 9457 with a stable `code` and `urn:fibercore:problem:*` types. | P4 §6 | Approved |
+| D27 | 2026-12-12 | Webhooks, WebSocket and SSE all use CloudEvents 1.0. Webhooks are signed with `FiberCore-Signature` (HMAC-SHA256 over `t.body`). | P4 §10 | Approved |
+| D28 | 2026-12-12 | EdDSA JWT access tokens (15 min) plus rotating refresh tokens (HttpOnly cookie for browsers). Permissions are resolved server-side, not embedded in the token. | P4 §4 | Approved |
+| D29 | 2026-12-12 | The OpenAPI document is generated from TypeBox and checked against the Phase 4 contract, with an `oasdiff` breaking-change gate in CI. | P4 §1, §11 | Approved |
+| D30 | 2026-12-12 | Capability-based Driver SDK: manifest plus optional facets. The brief's 16 driver methods are mapped onto it (`BRIEF_METHOD_MAP`). | P5 §1, §6 | **Proposed** |
+| D31 | 2026-12-12 | Drivers return serialisable Plans with compensations. The core's PlanExecutor applies them with one writer per OLT, per-step persistence, reverse compensation, read-back verify and crash resume. | P5 §7 | **Proposed** |
+| D32 | 2026-12-12 | All device input passes typed SafeToken validators (reject, never escape); commands are built only with the `cmd` template; raw CLI is `olt:cli`-gated and audited. | P5 §13 | **Proposed** |
+| D33 | 2026-12-12 | SNMP bulk walks for telemetry, traps for fast state changes, CLI for configuration. Drivers decode vendor indexes; the core does rates and thresholds. | P5 §10 | **Proposed** |
+| D34 | 2026-12-12 | Declarative driver profiles (data only, same engine, validators and conformance suite) for long-tail and white-label OLTs. | P5 §12.4 | **Proposed** |
+| D35 | 2026-12-12 | Certification by recorded fixtures, simulator and conformance suite; families labelled certified / community / experimental; support matrix generated from code. | P5 §11 | **Proposed** |
+| D36 | 2026-12-12 | Drivers run in-process in worker/poller roles; first-party bundled, third-party admin-installed with integrity pinning; no runtime code download; out-of-process host deferred. | P5 §4.2 | **Proposed** |

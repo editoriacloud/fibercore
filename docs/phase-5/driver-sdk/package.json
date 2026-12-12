@@ -1,0 +1,11 @@
+{
+  "name": "@fibercore/driver-sdk-reference",
+  "private": true,
+  "type": "module",
+  "description": "Phase 5 reference implementation of the FiberCore Driver SDK core (design artefact; becomes packages/driver-sdk in Phase 8).",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
