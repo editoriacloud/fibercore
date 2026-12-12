@@ -4,7 +4,7 @@
 |----------|------------------------------------------------------------------------|
 | Document | FC-P3-001                                                              |
 | Phase    | 3 — Database design                                                    |
-| Status   | **Awaiting approval**                                                  |
+| Status   | **Approved 2026-12-12** (D18–D22)                                      |
 | Date     | 2026-12-12                                                             |
 | Inputs   | FC-P2-001 (SRS), `docs/decisions.md` (D1–D17)                          |
 | Artifacts| `docs/phase-3/ddl/*.sql` (reference DDL), `verify.sql`, `verify.sh`    |

@@ -1,0 +1,3231 @@
+openapi: 3.1.0
+info:
+  title: FiberCore OSS API
+  version: 1.0.0-draft
+  summary: Vendor-neutral PON network management API.
+  description: |
+    The public, versioned API of FiberCore OSS. The FiberCore web dashboard uses exactly this API.
+
+    **Contract status:** Phase 4 design draft, covering the MVP surface. In the implementation the
+    OpenAPI document is generated from the server's TypeBox schemas (D8). This file is the
+    contract that implementation must match.
+
+    Conventions (detailed in FC-P4-001):
+    - JSON bodies use `snake_case`. IDs are UUIDv7 strings. Timestamps are RFC 3339 UTC.
+    - Errors use RFC 9457 Problem Details (`application/problem+json`) with a stable `code`.
+    - Lists use cursor pagination: `{ "data": [...], "page": { "next_cursor", "has_more" } }`.
+    - Device operations are asynchronous. They return `202` and a Job, and support `Idempotency-Key`,
+      `?wait=<seconds>` and `?dry_run=true`.
+    - Optimistic concurrency: responses carry `ETag`; `PATCH`/`DELETE` accept `If-Match`.
+    - Each operation declares the permission it needs in `x-permission`.
+  license:
+    name: Proprietary (licence to be decided, see D12)
+    identifier: LicenseRef-FiberCore-TBD
+servers:
+  - url: /api/v1
+    description: Same origin as the FiberCore server (respecting BASE_PATH).
+security:
+  - bearerAuth: []
+  - apiKeyHeader: []
+  - oauth2: []
+tags:
+  - name: Auth
+    description: Login, MFA, token refresh and OAuth2 client credentials.
+  - name: API keys
+    description: Long-lived credentials for integrations.
+  - name: Sites
+    description: Central offices, POPs and other locations.
+  - name: OLTs
+    description: "Optical line terminals: registration, discovery, inventory, capabilities."
+  - name: ONUs
+    description: ONU inventory, provisioning and lifecycle actions.
+  - name: Discovery
+    description: Unauthorized ONUs and zero-touch pre-registration.
+  - name: Service catalogue
+    description: Service templates, bandwidth profiles and VLANs.
+  - name: Telemetry
+    description: Time series for ONUs, PON ports and OLTs.
+  - name: Jobs
+    description: Asynchronous device operations.
+  - name: Alarms & incidents
+    description: Fault management and correlated incidents.
+  - name: Configuration
+    description: OLT configuration backups and diffs.
+  - name: Webhooks
+    description: Outbound event subscriptions and delivery logs.
+  - name: Search
+    description: Global type-ahead search.
+  - name: Meta
+    description: Event catalogue and other metadata.
+
+paths:
+  # ---------------------------------------------------------------- Auth
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Log in with email and password
+      description: |
+        Returns tokens directly, or an MFA challenge when the user has MFA enabled.
+        Browser clients get the refresh token as an `HttpOnly; Secure; SameSite=Strict` cookie
+        scoped to `/api/v1/auth`. Non-browser clients get it in the body.
+      security: []
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Authenticated, or MFA required.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TokenResponse'
+                  - $ref: '#/components/schemas/MfaChallenge'
+                discriminator:
+                  propertyName: status
+                  mapping:
+                    authenticated: '#/components/schemas/TokenResponse'
+                    mfa_required: '#/components/schemas/MfaChallenge'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/mfa/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyMfa
+      summary: Complete login with a TOTP or recovery code
+      security: []
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_token, code]
+              additionalProperties: false
+              properties:
+                challenge_token: { type: string }
+                code: { type: string, pattern: '^[0-9]{6}$|^[A-Za-z0-9-]{10,20}$' }
+      responses:
+        '200':
+          description: Authenticated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshToken
+      summary: Rotate the refresh token and get a new access token
+      description: |
+        Send the refresh token from the cookie (browsers must also send the header
+        `X-Requested-With: fibercore`) or in the body. Each refresh token works once. Presenting a used
+        token revokes the whole session (reuse detection).
+      security: []
+      x-permission: public
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200':
+          description: New token pair.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Revoke the current session
+      x-permission: authenticated
+      responses:
+        '204': { description: Session revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentPrincipal
+      summary: The authenticated principal, tenant and effective permissions
+      x-permission: authenticated
+      responses:
+        '200':
+          description: Current principal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Principal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /oauth/token:
+    post:
+      tags: [Auth]
+      operationId: oauthToken
+      summary: OAuth 2.0 token endpoint (client credentials grant)
+      description: Release R2. Client authentication with HTTP Basic or form fields.
+      security: []
+      x-permission: public
+      x-release: R2
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: { type: string, const: client_credentials }
+                client_id: { type: string }
+                client_secret: { type: string }
+                scope: { type: string, description: Space-separated permission keys. }
+      responses:
+        '200':
+          description: Access token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in]
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, const: Bearer }
+                  expires_in: { type: integer }
+                  scope: { type: string }
+        '400':
+          description: OAuth error (RFC 6749 §5.2 format).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string, enum: [invalid_request, invalid_client, invalid_grant, unauthorized_client, unsupported_grant_type, invalid_scope] }
+                  error_description: { type: string }
+
+  # ---------------------------------------------------------------- API keys
+  /api-keys:
+    get:
+      tags: [API keys]
+      operationId: listApiKeys
+      summary: List API keys
+      x-permission: api_key:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: API keys (secrets are never returned).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/ApiKey' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [API keys]
+      operationId: createApiKey
+      summary: Create an API key (the secret is shown once)
+      x-permission: api_key:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiKeyCreate' }
+      responses:
+        '201':
+          description: Created. `secret` is only ever returned in this response.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiKeyCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /api-keys/{api_key_id}:
+    parameters:
+      - { name: api_key_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    delete:
+      tags: [API keys]
+      operationId: revokeApiKey
+      summary: Revoke an API key
+      x-permission: api_key:revoke
+      responses:
+        '204': { description: Revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Sites
+  /sites:
+    get:
+      tags: [Sites]
+      operationId: listSites
+      summary: List sites
+      x-permission: site:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: kind, in: query, schema: { type: string, enum: [central_office, pop, cabinet, building, datacenter, other] } }
+      responses:
+        '200':
+          description: Sites.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Site' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Sites]
+      operationId: createSite
+      summary: Create a site
+      x-permission: site:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SiteWrite' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Site' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /sites/{site_id}:
+    parameters:
+      - { name: site_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [Sites]
+      operationId: getSite
+      summary: Get a site
+      x-permission: site:read
+      responses:
+        '200':
+          description: Site.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Site' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Sites]
+      operationId: updateSite
+      summary: Update a site (JSON Merge Patch)
+      x-permission: site:update
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/SitePatch' }
+          application/json:
+            schema: { $ref: '#/components/schemas/SitePatch' }
+      responses:
+        '200':
+          description: Updated.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Site' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      tags: [Sites]
+      operationId: deleteSite
+      summary: Delete a site (only when nothing references it)
+      x-permission: site:delete
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+
+  # ---------------------------------------------------------------- OLTs
+  /olts:
+    get:
+      tags: [OLTs]
+      operationId: listOlts
+      summary: List OLTs
+      x-permission: olt:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Sort'
+        - { name: site_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: vendor, in: query, schema: { type: string } }
+        - { name: lifecycle, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/OltLifecycle' } } }
+        - { name: reachability, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/Reachability' } } }
+        - $ref: '#/components/parameters/Tag'
+      responses:
+        '200':
+          description: OLTs.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Olt' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [OLTs]
+      operationId: createOlt
+      summary: Add an OLT
+      description: |
+        Creates the OLT record. Credentials are given inline (stored encrypted, never returned) or by
+        `credential_set_id`. With `auto_discover: true` (the default) a detection and inventory-sync job
+        starts, and its ID is in the `X-FiberCore-Job` header.
+      x-permission: olt:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OltCreate' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            X-FiberCore-Job: { description: ID of the auto-discovery job, schema: { $ref: '#/components/schemas/Id' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Olt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /olts/test-connection:
+    post:
+      tags: [OLTs]
+      operationId: testOltConnection
+      summary: Test reachability, credentials and driver detection before saving
+      x-permission: olt:create
+      parameters:
+        - $ref: '#/components/parameters/Wait'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OltConnectionParams' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /olts/{olt_id}:
+    parameters:
+      - $ref: '#/components/parameters/OltId'
+    get:
+      tags: [OLTs]
+      operationId: getOlt
+      summary: Get an OLT
+      x-permission: olt:read
+      parameters:
+        - { name: include, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [site, health, counts] } } }
+      responses:
+        '200':
+          description: OLT.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Olt' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [OLTs]
+      operationId: updateOlt
+      summary: Update an OLT
+      x-permission: olt:update
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/OltPatch' }
+          application/json:
+            schema: { $ref: '#/components/schemas/OltPatch' }
+      responses:
+        '200':
+          description: Updated.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Olt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [OLTs]
+      operationId: deleteOlt
+      summary: Remove an OLT from management (device configuration is not changed)
+      x-permission: olt:delete
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204': { description: Removed (soft delete; history is kept). }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /olts/{olt_id}/sync:
+    post:
+      tags: [OLTs]
+      operationId: syncOlt
+      summary: Synchronize inventory, profiles and optionally existing ONUs
+      x-permission: olt:sync
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                scope:
+                  type: array
+                  items: { type: string, enum: [inventory, profiles, vlans, onus] }
+                  default: [inventory, profiles, vlans]
+                import_onus:
+                  type: boolean
+                  default: false
+                  description: Brownfield import of ONUs already configured on the device (FR-PRV-012).
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /olts/{olt_id}/ports:
+    get:
+      tags: [OLTs]
+      operationId: listOltPorts
+      summary: List OLT ports (PON and uplink) with live counters
+      x-permission: olt:read
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+        - { name: kind, in: query, schema: { type: string, enum: [pon, uplink, mgmt] } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Ports.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/OltPort' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /olts/{olt_id}/capabilities:
+    get:
+      tags: [OLTs]
+      operationId: getOltCapabilities
+      summary: Operations supported on this OLT (from its driver)
+      x-permission: olt:read
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+      responses:
+        '200':
+          description: Capabilities.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Capabilities' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /olts/{olt_id}/metrics:
+    get:
+      tags: [Telemetry]
+      operationId: getOltMetrics
+      summary: OLT health time series (CPU, memory, temperature)
+      x-permission: telemetry:read
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Resolution'
+        - $ref: '#/components/parameters/MaxPoints'
+      responses:
+        '200':
+          description: Series.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetricSeriesSet' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Configuration backups
+  /olts/{olt_id}/backups:
+    get:
+      tags: [Configuration]
+      operationId: listOltBackups
+      summary: List configuration snapshots of an OLT
+      x-permission: config:read
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: changed_only, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Snapshots, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/ConfigSnapshot' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Configuration]
+      operationId: backupOlt
+      summary: Take a configuration backup now
+      x-permission: config:backup
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /olts/{olt_id}/backups/{snapshot_id}/content:
+    get:
+      tags: [Configuration]
+      operationId: getOltBackupContent
+      summary: Download configuration text
+      x-permission: config:read
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+        - { name: snapshot_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Configuration as plain text.
+          content:
+            text/plain:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /olts/{olt_id}/backups/diff:
+    get:
+      tags: [Configuration]
+      operationId: diffOltBackups
+      summary: Unified diff between two snapshots
+      x-permission: config:read
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+        - { name: from, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: to, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Diff.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, unified_diff, added_lines, removed_lines]
+                properties:
+                  from: { $ref: '#/components/schemas/Id' }
+                  to: { $ref: '#/components/schemas/Id' }
+                  added_lines: { type: integer }
+                  removed_lines: { type: integer }
+                  unified_diff: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- ONUs
+  /onus:
+    get:
+      tags: [ONUs]
+      operationId: listOnus
+      summary: List ONUs
+      description: |
+        Every filter is backed by an index. Array filters are comma-separated (`oper_state=los,offline`).
+        For fuzzy text, use `/search`.
+      x-permission: onu:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: sort
+          in: query
+          description: Sort field; prefix with `-` for descending.
+          schema: { type: string, enum: [created_at, -created_at, serial_number, -serial_number, onu_rx_dbm, -onu_rx_dbm, oper_state_changed_at, -oper_state_changed_at], default: -created_at }
+        - { name: olt_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: pon_port_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: site_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: oper_state, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/OnuOperState' } } }
+        - { name: admin_state, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/OnuAdminState' } } }
+        - { name: signal_level, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/SignalLevel' } } }
+        - { name: serial_number, in: query, description: Exact match (case-insensitive)., schema: { type: string } }
+        - { name: mac_address, in: query, schema: { type: string } }
+        - { name: external_ref, in: query, description: Exact match. Main lookup key for business systems., schema: { type: string } }
+        - { name: model_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: provisioning_status, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [pending, provisioning, provisioned, failed, deprovisioning, drift] } } }
+        - $ref: '#/components/parameters/Tag'
+        - { name: include, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [olt, pon_port, model, latest] } } }
+      responses:
+        '200':
+          description: ONUs.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Onu' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [ONUs]
+      operationId: provisionOnu
+      summary: Authorize and provision an ONU
+      description: |
+        Creates the ONU (`provisioning_status: provisioning`) and starts a provisioning job:
+        intent → plan → apply → verify → rollback on failure (FR-PRV-001…006).
+        With `?dry_run=true` nothing is created and the plan comes back with status 200.
+      x-permission: onu:provision
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OnuProvisionRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /onus/{onu_id}:
+    parameters:
+      - $ref: '#/components/parameters/OnuId'
+    get:
+      tags: [ONUs]
+      operationId: getOnu
+      summary: Get an ONU
+      x-permission: onu:read
+      parameters:
+        - { name: include, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [olt, pon_port, model, latest, service, odn_path] } } }
+      responses:
+        '200':
+          description: ONU.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Onu' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [ONUs]
+      operationId: updateOnu
+      summary: Update ONU metadata (description, external_ref, location, tags, custom fields)
+      description: Metadata only. Fields that also live on the device (such as `description`) are pushed by a background job.
+      x-permission: onu:update
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/OnuPatch' }
+          application/json:
+            schema: { $ref: '#/components/schemas/OnuPatch' }
+      responses:
+        '200':
+          description: Updated.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Onu' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      tags: [ONUs]
+      operationId: deleteOnu
+      summary: Deauthorize the ONU on the device and remove it
+      x-permission: onu:delete
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /onus/{onu_id}/enable:
+    post:
+      tags: [ONUs]
+      operationId: enableOnu
+      summary: Enable (admin-up) an ONU
+      x-permission: onu:enable
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody: { $ref: '#/components/requestBodies/ActionReason' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /onus/{onu_id}/disable:
+    post:
+      tags: [ONUs]
+      operationId: disableOnu
+      summary: Disable (admin-down) an ONU
+      x-permission: onu:disable
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody: { $ref: '#/components/requestBodies/ActionReason' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /onus/{onu_id}/suspend:
+    post:
+      tags: [ONUs]
+      operationId: suspendOnu
+      summary: Suspend service according to the tenant's suspend policy (e.g. non-payment)
+      x-permission: onu:suspend
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody: { $ref: '#/components/requestBodies/ActionReason' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /onus/{onu_id}/resume:
+    post:
+      tags: [ONUs]
+      operationId: resumeOnu
+      summary: Resume a suspended ONU
+      x-permission: onu:suspend
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody: { $ref: '#/components/requestBodies/ActionReason' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /onus/{onu_id}/reboot:
+    post:
+      tags: [ONUs]
+      operationId: rebootOnu
+      summary: Reboot an ONU
+      x-permission: onu:reboot
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody: { $ref: '#/components/requestBodies/ActionReason' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /onus/{onu_id}/factory-reset:
+    post:
+      tags: [ONUs]
+      operationId: factoryResetOnu
+      summary: Factory-reset an ONU (driver or ACS support required)
+      x-permission: onu:factory_reset
+      x-release: R2
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody: { $ref: '#/components/requestBodies/ActionReason' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /onus/{onu_id}/change-service:
+    post:
+      tags: [ONUs]
+      operationId: changeOnuService
+      summary: Apply a different service template (or overrides) to an ONU
+      x-permission: onu:provision
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [service_template_id]
+              properties:
+                service_template_id: { $ref: '#/components/schemas/Id' }
+                service_template_version: { type: integer, minimum: 1, description: Defaults to the template's current version. }
+                overrides: { $ref: '#/components/schemas/ServiceOverrides' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /onus/{onu_id}/diagnostics:
+    get:
+      tags: [ONUs]
+      operationId: getOnuDiagnostics
+      summary: Live read of signal, status, distance, uptime and UNI ports from the device
+      description: |
+        Reads the device now (FR-TEL-005), subject to per-OLT rate limits. With `max_age` set, a value
+        cached within that many seconds may be returned instead.
+      x-permission: onu:diagnose
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - { name: max_age, in: query, schema: { type: integer, minimum: 0, maximum: 300, default: 0 } }
+      responses:
+        '200':
+          description: Diagnostics.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnuDiagnostics' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '504': { $ref: '#/components/responses/DeviceTimeout' }
+  /onus/{onu_id}/metrics:
+    get:
+      tags: [Telemetry]
+      operationId: getOnuMetrics
+      summary: ONU optical or traffic time series
+      x-permission: telemetry:read
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - { name: family, in: query, required: true, schema: { type: string, enum: [optical, traffic] } }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Resolution'
+        - $ref: '#/components/parameters/MaxPoints'
+      responses:
+        '200':
+          description: Series.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MetricSeriesSet' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /onus/{onu_id}/state-history:
+    get:
+      tags: [ONUs]
+      operationId: getOnuStateHistory
+      summary: Operational state transitions
+      x-permission: onu:read
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Transitions, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          required: [changed_at, to_state, source]
+                          properties:
+                            changed_at: { type: string, format: date-time }
+                            from_state: { oneOf: [{ $ref: '#/components/schemas/OnuOperState' }, { type: 'null' }] }
+                            to_state: { $ref: '#/components/schemas/OnuOperState' }
+                            cause: { type: [string, 'null'] }
+                            source: { type: string, enum: [trap, poll, syslog, api, engine] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /onus/{onu_id}/capabilities:
+    get:
+      tags: [ONUs]
+      operationId: getOnuCapabilities
+      summary: Operations supported for this ONU (driver × model × ACS)
+      x-permission: onu:read
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+      responses:
+        '200':
+          description: Capabilities.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Capabilities' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bulk/onus/{action}:
+    post:
+      tags: [ONUs]
+      operationId: bulkOnuAction
+      summary: Run an action on many ONUs (parent job with child jobs)
+      x-permission: onu:bulk
+      x-release: R2
+      parameters:
+        - { name: action, in: path, required: true, schema: { type: string, enum: [enable, disable, suspend, resume, reboot, delete, change-service] } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [selector]
+              properties:
+                selector:
+                  type: object
+                  additionalProperties: false
+                  description: Exactly one of `onu_ids` or `filter`.
+                  properties:
+                    onu_ids: { type: array, items: { $ref: '#/components/schemas/Id' }, minItems: 1, maxItems: 10000 }
+                    filter:
+                      type: object
+                      description: Same fields as the `GET /onus` filters.
+                      additionalProperties: true
+                params:
+                  type: object
+                  description: Action parameters (for example `service_template_id` for change-service).
+                  additionalProperties: true
+                max_concurrency_per_olt: { type: integer, minimum: 1, maximum: 8, default: 2 }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  # ---------------------------------------------------------------- Discovery
+  /discovery/unauthorized-onus:
+    get:
+      tags: [Discovery]
+      operationId: listUnauthorizedOnus
+      summary: ONUs seen on PON ports but not authorized
+      x-permission: onu:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: olt_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: status, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [pending, authorizing, ignored, gone] }, default: [pending] } }
+      responses:
+        '200':
+          description: Discovery feed, most recently seen first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/UnauthorizedOnu' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /discovery/unauthorized-onus/{unauthorized_onu_id}/authorize:
+    post:
+      tags: [Discovery]
+      operationId: authorizeDiscoveredOnu
+      summary: Authorize a discovered ONU using a service template (one-click flow)
+      x-permission: onu:provision
+      parameters:
+        - { name: unauthorized_onu_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Wait'
+        - $ref: '#/components/parameters/DryRun'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [service_template_id]
+              properties:
+                service_template_id: { $ref: '#/components/schemas/Id' }
+                model_id: { $ref: '#/components/schemas/Id' }
+                description: { type: string, maxLength: 64 }
+                external_ref: { type: string, maxLength: 128 }
+                overrides: { $ref: '#/components/schemas/ServiceOverrides' }
+                location: { $ref: '#/components/schemas/GeoPoint' }
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /discovery/unauthorized-onus/{unauthorized_onu_id}/ignore:
+    post:
+      tags: [Discovery]
+      operationId: ignoreDiscoveredOnu
+      summary: Hide a discovered ONU from the feed for a while
+      x-permission: onu:provision
+      parameters:
+        - { name: unauthorized_onu_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                until: { type: string, format: date-time }
+      responses:
+        '204': { description: Ignored. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /expected-onus:
+    get:
+      tags: [Discovery]
+      operationId: listExpectedOnus
+      summary: Pre-registered ONUs (zero-touch provisioning)
+      x-permission: onu:read
+      x-release: R2
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: status, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [waiting, matched, provisioned, failed, expired, cancelled] } } }
+        - { name: external_ref, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Expected ONUs.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/ExpectedOnu' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Discovery]
+      operationId: createExpectedOnu
+      summary: Pre-register an ONU to be provisioned automatically when it appears
+      x-permission: onu:provision
+      x-release: R2
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpectedOnuCreate' }
+      responses:
+        '201':
+          description: Registered.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpectedOnu' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /expected-onus/{expected_onu_id}:
+    parameters:
+      - { name: expected_onu_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [Discovery]
+      operationId: getExpectedOnu
+      summary: Get a pre-registration
+      x-permission: onu:read
+      x-release: R2
+      responses:
+        '200':
+          description: Expected ONU.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExpectedOnu' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Discovery]
+      operationId: cancelExpectedOnu
+      summary: Cancel a pre-registration that is still waiting
+      x-permission: onu:provision
+      x-release: R2
+      responses:
+        '204': { description: Cancelled. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Service catalogue
+  /service-templates:
+    get:
+      tags: [Service catalogue]
+      operationId: listServiceTemplates
+      summary: List service templates
+      x-permission: catalog:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: status, in: query, schema: { type: string, enum: [draft, active, archived] } }
+      responses:
+        '200':
+          description: Templates.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/ServiceTemplate' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Service catalogue]
+      operationId: createServiceTemplate
+      summary: Create a service template (with its first version)
+      x-permission: catalog:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, name, spec]
+              properties:
+                key: { type: string, pattern: '^[a-z0-9][a-z0-9_.-]{1,62}$' }
+                name: { type: string, maxLength: 128 }
+                description: { type: string, maxLength: 1000 }
+                spec: { $ref: '#/components/schemas/ServiceTemplateSpec' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceTemplate' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /service-templates/{template_id}:
+    get:
+      tags: [Service catalogue]
+      operationId: getServiceTemplate
+      summary: Get a service template with its current version
+      x-permission: catalog:read
+      parameters:
+        - { name: template_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Template.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceTemplate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /service-templates/{template_id}/versions:
+    post:
+      tags: [Service catalogue]
+      operationId: createServiceTemplateVersion
+      summary: Publish a new immutable version (existing ONUs keep theirs until a rollout runs)
+      x-permission: catalog:write
+      parameters:
+        - { name: template_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [spec]
+              properties:
+                spec: { $ref: '#/components/schemas/ServiceTemplateSpec' }
+                notes: { type: string, maxLength: 1000 }
+                make_current: { type: boolean, default: true }
+      responses:
+        '201':
+          description: Version created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceTemplate' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /bandwidth-profiles:
+    get:
+      tags: [Service catalogue]
+      operationId: listBandwidthProfiles
+      summary: List bandwidth profiles
+      x-permission: catalog:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Profiles.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/BandwidthProfile' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Service catalogue]
+      operationId: createBandwidthProfile
+      summary: Create a bandwidth profile
+      x-permission: catalog:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BandwidthProfileWrite' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BandwidthProfile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /vlans:
+    get:
+      tags: [Service catalogue]
+      operationId: listVlans
+      summary: List VLANs
+      x-permission: catalog:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: purpose, in: query, schema: { $ref: '#/components/schemas/VlanPurpose' } }
+      responses:
+        '200':
+          description: VLANs.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Vlan' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Service catalogue]
+      operationId: createVlan
+      summary: Create a VLAN
+      x-permission: catalog:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VlanWrite' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vlan' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Jobs
+  /jobs:
+    get:
+      tags: [Jobs]
+      operationId: listJobs
+      summary: List jobs
+      x-permission: job:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: status, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/JobStatus' } } }
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: olt_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: target_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: parent_job_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Jobs, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Job' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /jobs/{job_id}:
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Get a job (supports long-polling with `wait`)
+      x-permission: job:read
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+        - $ref: '#/components/parameters/Wait'
+        - { name: include, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [steps] } } }
+      responses:
+        '200':
+          description: Job.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /jobs/{job_id}/cancel:
+    post:
+      tags: [Jobs]
+      operationId: cancelJob
+      summary: Cancel a queued job, or stop a running one at the next step boundary (with rollback)
+      x-permission: job:cancel
+      x-release: R2
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '202':
+          description: Cancellation requested.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Alarms & incidents
+  /alarms:
+    get:
+      tags: [Alarms & incidents]
+      operationId: listAlarms
+      summary: List alarms
+      x-permission: alarm:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: status, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [active, acknowledged, cleared, closed] }, default: [active, acknowledged] } }
+        - { name: severity, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/Severity' } } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: olt_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: onu_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: incident_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: include_suppressed, in: query, schema: { type: boolean, default: false } }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Alarms.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Alarm' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /alarms/{alarm_id}/acknowledge:
+    post:
+      tags: [Alarms & incidents]
+      operationId: acknowledgeAlarm
+      summary: Acknowledge an alarm
+      x-permission: alarm:acknowledge
+      parameters:
+        - { name: alarm_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody: { $ref: '#/components/requestBodies/OptionalNote' }
+      responses:
+        '200':
+          description: Acknowledged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alarm' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /alarms/{alarm_id}/clear:
+    post:
+      tags: [Alarms & incidents]
+      operationId: clearAlarm
+      summary: Manually clear an alarm
+      x-permission: alarm:clear
+      parameters:
+        - { name: alarm_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody: { $ref: '#/components/requestBodies/OptionalNote' }
+      responses:
+        '200':
+          description: Cleared.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alarm' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /incidents:
+    get:
+      tags: [Alarms & incidents]
+      operationId: listIncidents
+      summary: List incidents (correlated faults)
+      x-permission: alarm:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: status, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/IncidentStatus' }, default: [open, acknowledged] } }
+        - { name: kind, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/IncidentKind' } } }
+        - { name: olt_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: Incidents.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Incident' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /incidents/{incident_id}:
+    get:
+      tags: [Alarms & incidents]
+      operationId: getIncident
+      summary: Get an incident
+      x-permission: alarm:read
+      parameters:
+        - { name: incident_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Incident.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /incidents/{incident_id}/affected-onus:
+    get:
+      tags: [Alarms & incidents]
+      operationId: listIncidentAffectedOnus
+      summary: ONUs affected by an incident, with their external references
+      x-permission: alarm:read
+      parameters:
+        - { name: incident_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Affected ONUs.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          required: [onu_id, failed_at]
+                          properties:
+                            onu_id: { $ref: '#/components/schemas/Id' }
+                            external_ref: { type: [string, 'null'] }
+                            serial_number: { type: [string, 'null'] }
+                            cause: { type: [string, 'null'] }
+                            failed_at: { type: string, format: date-time }
+                            recovered_at: { type: [string, 'null'], format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /incidents/{incident_id}/acknowledge:
+    post:
+      tags: [Alarms & incidents]
+      operationId: acknowledgeIncident
+      summary: Acknowledge an incident (and its child alarms)
+      x-permission: alarm:acknowledge
+      parameters:
+        - { name: incident_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody: { $ref: '#/components/requestBodies/OptionalNote' }
+      responses:
+        '200':
+          description: Acknowledged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Incident' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ---------------------------------------------------------------- Webhooks
+  /webhooks:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhooks
+      summary: List webhook endpoints
+      x-permission: webhook:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Endpoints.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/WebhookEndpoint' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Webhooks]
+      operationId: createWebhook
+      summary: Register a webhook endpoint (the signing secret is shown once)
+      x-permission: webhook:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookEndpointWrite' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/WebhookEndpoint'
+                  - type: object
+                    required: [secret]
+                    properties:
+                      secret: { type: string, description: 'Signing secret (`whsec_…`). Returned only here and on rotation.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /webhooks/{webhook_id}:
+    parameters:
+      - $ref: '#/components/parameters/WebhookId'
+    get:
+      tags: [Webhooks]
+      operationId: getWebhook
+      summary: Get a webhook endpoint
+      x-permission: webhook:read
+      responses:
+        '200':
+          description: Endpoint.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookEndpoint' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Webhooks]
+      operationId: updateWebhook
+      summary: Update a webhook endpoint (including pause/resume through `status`)
+      x-permission: webhook:write
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/WebhookEndpointPatch' }
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookEndpointPatch' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookEndpoint' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+    delete:
+      tags: [Webhooks]
+      operationId: deleteWebhook
+      summary: Delete a webhook endpoint
+      x-permission: webhook:write
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /webhooks/{webhook_id}/rotate-secret:
+    post:
+      tags: [Webhooks]
+      operationId: rotateWebhookSecret
+      summary: Issue a new signing secret; the old one stays valid for an overlap period
+      x-permission: webhook:write
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                overlap_seconds: { type: integer, minimum: 0, maximum: 604800, default: 86400 }
+      responses:
+        '200':
+          description: New secret.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret, previous_secret_expires_at]
+                properties:
+                  secret: { type: string }
+                  previous_secret_expires_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /webhooks/{webhook_id}/test:
+    post:
+      tags: [Webhooks]
+      operationId: testWebhook
+      summary: Send a signed `fibercore.ping` event now and report the result
+      x-permission: webhook:write
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+      responses:
+        '200':
+          description: Result of the test delivery.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookDelivery' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /webhooks/{webhook_id}/deliveries:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookDeliveries
+      summary: Delivery log
+      x-permission: webhook:read
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: status, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [pending, retrying, succeeded, dead, suppressed] } } }
+        - { name: event_type, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Deliveries, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/WebhookDelivery' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver:
+    post:
+      tags: [Webhooks]
+      operationId: redeliverWebhook
+      summary: Queue a delivery again (same event ID; receivers deduplicate on it)
+      x-permission: webhook:write
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+        - { name: delivery_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '202':
+          description: Queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebhookDelivery' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Search & meta
+  /search:
+    get:
+      tags: [Search]
+      operationId: search
+      summary: Global type-ahead search across ONUs, OLTs, sites, splitters and ODN nodes
+      x-permission: search:read
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
+        - { name: types, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [onu, olt, site, splitter, odn_node] } } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: Results, best match first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/SearchResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /event-types:
+    get:
+      tags: [Meta]
+      operationId: listEventTypes
+      summary: Catalogue of webhook / real-time event types with data schema references
+      x-permission: authenticated
+      responses:
+        '200':
+          description: Event types.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [type, description, data_schema]
+                      properties:
+                        type: { type: string, examples: [onu.online] }
+                        description: { type: string }
+                        data_schema: { type: string, description: JSON pointer into this OpenAPI document. }
+                        release: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+# ======================================================================== Webhooks (outbound)
+webhooks:
+  event:
+    post:
+      operationId: receiveEvent
+      summary: Event delivered to a registered endpoint
+      description: |
+        CloudEvents 1.0 structured JSON (`application/cloudevents+json`). Verify `FiberCore-Signature`
+        before trusting the body. Respond `2xx` within 10 s. Anything else is retried with exponential
+        back-off for up to 24 h. Deliveries are at-least-once, so deduplicate on `id`.
+      parameters:
+        - name: FiberCore-Signature
+          in: header
+          required: true
+          description: '`t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">[,v1=<second secret during rotation>]`'
+          schema: { type: string }
+        - { name: FiberCore-Event-Id, in: header, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: FiberCore-Delivery-Attempt, in: header, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/cloudevents+json:
+            schema: { $ref: '#/components/schemas/CloudEvent' }
+      responses:
+        '200': { description: Accepted by receiver (any 2xx). }
+
+# ======================================================================== Components
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: A JWT access token (users, OAuth2 clients) or an API key (`fc_live_…`, `fc_test_…`).
+    apiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Alternative header for API keys, for clients that can't set `Authorization`.
+    oauth2:
+      type: oauth2
+      description: Release R2.
+      flows:
+        clientCredentials:
+          tokenUrl: /api/v1/oauth/token
+          scopes:
+            onu:read: Read ONUs
+            onu:provision: Provision and change ONU services
+            alarm:read: Read alarms and incidents
+
+  headers:
+    Location:
+      description: URL of the created resource (or job).
+      schema: { type: string }
+    ETag:
+      description: 'Weak entity tag derived from the resource version, for example `W/"7"`.'
+      schema: { type: string }
+    RateLimit:
+      description: 'IETF RateLimit header: `limit=600, remaining=598, reset=42`.'
+      schema: { type: string }
+    IdempotentReplayed:
+      description: '`true` when the response replays a stored result for the same Idempotency-Key.'
+      schema: { type: boolean }
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from `page.next_cursor`.
+      schema: { type: string, maxLength: 512 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+    Sort:
+      name: sort
+      in: query
+      description: Comma-separated fields; prefix `-` for descending. Allowed fields are listed per endpoint.
+      schema: { type: string, maxLength: 100 }
+    Tag:
+      name: tag
+      in: query
+      description: Resources carrying all of these tags.
+      style: form
+      explode: false
+      schema: { type: array, items: { type: string }, maxItems: 10 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: Unique per logical operation (8–255 chars, UUID recommended). Stored 24 h. A retry with the same key returns the original result; the same key with a different body returns 422 `idempotency_key_reused`.
+      schema: { type: string, minLength: 8, maxLength: 255 }
+    IfMatch:
+      name: If-Match
+      in: header
+      description: ETag from a previous read. On mismatch the server returns 412.
+      schema: { type: string }
+    Wait:
+      name: wait
+      in: query
+      description: Hold the response up to this many seconds for the job to finish. Returns 200 with the finished job, or 202 if it's still running.
+      schema: { type: integer, minimum: 0, maximum: 60, default: 0 }
+    DryRun:
+      name: dry_run
+      in: query
+      description: Validate and return the plan (with rendered commands for CLI drivers) without touching the device or saving anything.
+      schema: { type: boolean, default: false }
+    From:
+      name: from
+      in: query
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      schema: { type: string, format: date-time }
+    Resolution:
+      name: resolution
+      in: query
+      description: '`auto` picks raw / 1h / 1d from the time range and `max_points`.'
+      schema: { type: string, enum: [auto, raw, 1h, 1d], default: auto }
+    MaxPoints:
+      name: max_points
+      in: query
+      schema: { type: integer, minimum: 10, maximum: 5000, default: 1000 }
+    OltId:
+      name: olt_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    OnuId:
+      name: onu_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    WebhookId:
+      name: webhook_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+
+  requestBodies:
+    ActionReason:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              reason: { type: string, maxLength: 500, description: Stored in the audit log. }
+    OptionalNote:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              note: { type: string, maxLength: 2000 }
+
+  responses:
+    JobAccepted:
+      description: Accepted. The operation runs asynchronously; follow `Location` or subscribe to `job.<id>`.
+      headers:
+        Location: { $ref: '#/components/headers/Location' }
+        Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Job' }
+    JobFinished:
+      description: Finished within `wait`, or a dry run (the job then has `dry_run=true` and a `plan`).
+      headers:
+        Idempotent-Replayed: { $ref: '#/components/headers/IdempotentReplayed' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Job' }
+    BadRequest:
+      description: Malformed request or schema validation failure (`validation_failed`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Missing, invalid or expired credentials.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Authenticated but lacking the permission. Resources outside the caller's tenant or scope return 404 instead.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Not found, or not visible to the caller.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: State conflict (duplicate SN, ONU busy with another job, job already finished, …).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionFailed:
+      description: '`If-Match` does not match the current version.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unprocessable:
+      description: Semantically invalid (capability not supported, template incompatible with model, …).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Rate limited. Retry after `Retry-After` seconds.
+      headers:
+        Retry-After: { schema: { type: integer } }
+        RateLimit: { $ref: '#/components/headers/RateLimit' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    DeviceTimeout:
+      description: The device didn't answer in time (`device_timeout`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    # ---------- primitives
+    Id:
+      type: string
+      format: uuid
+      description: UUIDv7.
+      examples: ['01938a2e-7c4f-7b2a-9d1e-3f5a6b7c8d9e']
+    Timestamp:
+      type: string
+      format: date-time
+    GeoPoint:
+      type: object
+      additionalProperties: false
+      required: [lat, lng]
+      properties:
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lng: { type: number, minimum: -180, maximum: 180 }
+    Tags:
+      type: array
+      maxItems: 50
+      items: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,64}$' }
+    CustomFields:
+      type: object
+      description: Tenant-defined custom fields (validated against their definitions).
+      additionalProperties:
+        type: [string, number, boolean, 'null']
+    Severity:
+      type: string
+      enum: [critical, major, minor, warning, info]
+    SerialNumber:
+      type: string
+      pattern: '^[A-Za-z0-9]{4}[0-9A-Fa-f]{8}$'
+      description: GPON SN, 4-char vendor ID + 8 hex digits. Normalized to upper case.
+      examples: [HWTC1A2B3C4D]
+    MacAddress:
+      type: string
+      pattern: '^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$'
+
+    # ---------- errors & envelopes
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details.
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri, examples: ['urn:fibercore:problem:validation_failed'] }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, description: Stable machine-readable code (see the error catalogue). }
+        request_id: { type: string }
+        errors:
+          type: array
+          description: Field-level errors for `validation_failed`.
+          items:
+            type: object
+            required: [path, code, message]
+            properties:
+              path: { type: string, description: 'JSON Pointer to the field, for example `/services/0/vlan_id`.' }
+              code: { type: string }
+              message: { type: string }
+        device:
+          type: object
+          description: For device errors. Redacted excerpt of the device response.
+          properties:
+            olt_id: { $ref: '#/components/schemas/Id' }
+            step: { type: string }
+            response_excerpt: { type: string }
+        job_id: { $ref: '#/components/schemas/Id' }
+    ListEnvelope:
+      type: object
+      required: [data, page]
+      properties:
+        data: { type: array, items: {} }
+        page:
+          type: object
+          required: [has_more]
+          properties:
+            next_cursor: { type: [string, 'null'] }
+            has_more: { type: boolean }
+            total_estimate: { type: [integer, 'null'], description: Present when cheap to compute. }
+
+    # ---------- auth
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 1024 }
+    TokenResponse:
+      type: object
+      required: [status, access_token, token_type, expires_in]
+      properties:
+        status: { type: string, const: authenticated }
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds. }
+        refresh_token: { type: string, description: Omitted for browser clients (cookie instead). }
+    MfaChallenge:
+      type: object
+      required: [status, challenge_token, methods]
+      properties:
+        status: { type: string, const: mfa_required }
+        challenge_token: { type: string, description: 'Short-lived (5 min), single use.' }
+        methods: { type: array, items: { type: string, enum: [totp, recovery_code, webauthn] } }
+    Principal:
+      type: object
+      required: [type, id, tenant, permissions]
+      properties:
+        type: { type: string, enum: [user, api_key, oauth_client] }
+        id: { $ref: '#/components/schemas/Id' }
+        display_name: { type: string }
+        email: { type: string }
+        tenant:
+          type: object
+          required: [id, slug, name]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            slug: { type: string }
+            name: { type: string }
+        permissions:
+          type: array
+          description: Effective permissions, each with its scope.
+          items:
+            type: object
+            required: [permission, scope_type]
+            properties:
+              permission: { type: string }
+              scope_type: { type: string, enum: [tenant, site, olt] }
+              scope_ids: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        mfa_enabled: { type: boolean }
+        locale: { type: string }
+        timezone: { type: string }
+    ApiKey:
+      type: object
+      required: [id, name, prefix, scopes, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        prefix: { type: string, examples: [fc_live_8f3k2a] }
+        scopes: { type: array, items: { type: string } }
+        allowed_cidrs: { type: array, items: { type: string } }
+        expires_at: { type: [string, 'null'], format: date-time }
+        last_used_at: { type: [string, 'null'], format: date-time }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    ApiKeyCreate:
+      type: object
+      additionalProperties: false
+      required: [name, scopes]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        scopes: { type: array, minItems: 1, items: { type: string, pattern: '^[a-z_]+:[a-z_*]+$' } }
+        allowed_cidrs: { type: array, items: { type: string } }
+        expires_at: { type: string, format: date-time }
+        environment: { type: string, enum: [live, test], default: live }
+    ApiKeyCreated:
+      allOf:
+        - $ref: '#/components/schemas/ApiKey'
+        - type: object
+          required: [secret]
+          properties:
+            secret: { type: string, description: 'Full key `fc_live_<prefix>_<secret>`. Shown once.' }
+
+    # ---------- sites
+    Site:
+      type: object
+      required: [id, kind, code, name, created_at, updated_at, version]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [central_office, pop, cabinet, building, datacenter, other] }
+        code: { type: string }
+        name: { type: string }
+        address: { type: [string, 'null'] }
+        location: { oneOf: [{ $ref: '#/components/schemas/GeoPoint' }, { type: 'null' }] }
+        tags: { $ref: '#/components/schemas/Tags' }
+        custom: { $ref: '#/components/schemas/CustomFields' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        updated_at: { $ref: '#/components/schemas/Timestamp' }
+        version: { type: integer }
+    SiteWrite:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        kind: { type: string, enum: [central_office, pop, cabinet, building, datacenter, other], default: central_office }
+        code: { type: string, minLength: 1, maxLength: 32 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        address: { type: string, maxLength: 500 }
+        location: { $ref: '#/components/schemas/GeoPoint' }
+        tags: { $ref: '#/components/schemas/Tags' }
+        custom: { $ref: '#/components/schemas/CustomFields' }
+    SitePatch:
+      type: object
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [central_office, pop, cabinet, building, datacenter, other] }
+        code: { type: string, minLength: 1, maxLength: 32 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        address: { type: [string, 'null'], maxLength: 500 }
+        location: { oneOf: [{ $ref: '#/components/schemas/GeoPoint' }, { type: 'null' }] }
+        tags: { $ref: '#/components/schemas/Tags' }
+        custom: { $ref: '#/components/schemas/CustomFields' }
+
+    # ---------- OLTs
+    OltLifecycle:
+      type: string
+      enum: [planned, staging, active, maintenance, decommissioned]
+    Reachability:
+      type: string
+      enum: [unknown, reachable, degraded, unreachable]
+    Transport:
+      type: string
+      enum: [ssh, telnet, snmp, netconf, http]
+    CredentialInput:
+      type: object
+      description: Inline credentials. Encrypted at rest and never returned.
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [ssh, telnet, snmp_v2c, snmp_v3, netconf, http_api] }
+        username: { type: string, maxLength: 128 }
+        password: { type: string, maxLength: 256, writeOnly: true }
+        private_key: { type: string, maxLength: 16384, writeOnly: true }
+        enable_password: { type: string, maxLength: 256, writeOnly: true }
+        community: { type: string, maxLength: 128, writeOnly: true }
+        snmp_v3:
+          type: object
+          additionalProperties: false
+          properties:
+            security_level: { type: string, enum: [noAuthNoPriv, authNoPriv, authPriv] }
+            auth_protocol: { type: string, enum: [SHA, SHA-256, SHA-512, MD5] }
+            auth_key: { type: string, writeOnly: true }
+            priv_protocol: { type: string, enum: [AES, AES-256, DES] }
+            priv_key: { type: string, writeOnly: true }
+    OltConnectionParams:
+      type: object
+      additionalProperties: false
+      required: [mgmt_host]
+      properties:
+        mgmt_host: { type: string, maxLength: 253, description: IP address or DNS name. }
+        transports: { type: array, items: { $ref: '#/components/schemas/Transport' }, default: [ssh, snmp] }
+        ssh_port: { type: integer, minimum: 1, maximum: 65535, default: 22 }
+        telnet_port: { type: integer, minimum: 1, maximum: 65535, default: 23 }
+        snmp_port: { type: integer, minimum: 1, maximum: 65535, default: 161 }
+        cli_credentials: { $ref: '#/components/schemas/CredentialInput' }
+        snmp_credentials: { $ref: '#/components/schemas/CredentialInput' }
+        cli_credential_set_id: { $ref: '#/components/schemas/Id' }
+        snmp_credential_set_id: { $ref: '#/components/schemas/Id' }
+        driver_id: { type: string, description: Pin a driver. Omit for auto-detection. }
+        collector_id: { $ref: '#/components/schemas/Id' }
+    OltCreate:
+      allOf:
+        - $ref: '#/components/schemas/OltConnectionParams'
+        - type: object
+          required: [name]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 64 }
+            site_id: { $ref: '#/components/schemas/Id' }
+            lifecycle: { $ref: '#/components/schemas/OltLifecycle' }
+            location: { $ref: '#/components/schemas/GeoPoint' }
+            tags: { $ref: '#/components/schemas/Tags' }
+            notes: { type: string, maxLength: 4000 }
+            auto_discover: { type: boolean, default: true }
+    OltPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+        site_id: { type: [string, 'null'], format: uuid }
+        lifecycle: { $ref: '#/components/schemas/OltLifecycle' }
+        mgmt_host: { type: string, maxLength: 253 }
+        transports: { type: array, items: { $ref: '#/components/schemas/Transport' } }
+        ssh_port: { type: integer, minimum: 1, maximum: 65535 }
+        snmp_port: { type: integer, minimum: 1, maximum: 65535 }
+        cli_credentials: { $ref: '#/components/schemas/CredentialInput' }
+        snmp_credentials: { $ref: '#/components/schemas/CredentialInput' }
+        driver_id: { type: [string, 'null'] }
+        collector_id: { type: [string, 'null'], format: uuid }
+        location: { oneOf: [{ $ref: '#/components/schemas/GeoPoint' }, { type: 'null' }] }
+        tags: { $ref: '#/components/schemas/Tags' }
+        notes: { type: [string, 'null'], maxLength: 4000 }
+        driver_settings:
+          type: object
+          description: Per-OLT tuning (max CLI sessions, poll intervals). Validated against the driver's settings schema.
+          additionalProperties: true
+    Olt:
+      type: object
+      required: [id, name, mgmt_host, transports, lifecycle, reachability, created_at, updated_at, version]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        site_id: { type: [string, 'null'], format: uuid }
+        vendor: { type: [string, 'null'], examples: [huawei] }
+        model: { type: [string, 'null'], examples: [MA5800-X7] }
+        firmware_version: { type: [string, 'null'] }
+        serial_number: { type: [string, 'null'] }
+        driver:
+          type: [object, 'null']
+          properties:
+            id: { type: string, examples: ['@fibercore/driver-huawei'] }
+            version: { type: string }
+            mode: { type: string, enum: [auto, pinned] }
+        mgmt_host: { type: string }
+        transports: { type: array, items: { $ref: '#/components/schemas/Transport' } }
+        insecure_transports: { type: array, items: { type: string }, description: 'For example `telnet`, `snmp_v2c` (NFR-SEC-012).' }
+        collector_id: { type: [string, 'null'], format: uuid }
+        lifecycle: { $ref: '#/components/schemas/OltLifecycle' }
+        reachability: { $ref: '#/components/schemas/Reachability' }
+        reachability_changed_at: { type: [string, 'null'], format: date-time }
+        last_seen_at: { type: [string, 'null'], format: date-time }
+        last_inventory_sync_at: { type: [string, 'null'], format: date-time }
+        last_backup_at: { type: [string, 'null'], format: date-time }
+        pon_technologies: { type: array, items: { $ref: '#/components/schemas/PonTechnology' } }
+        location: { oneOf: [{ $ref: '#/components/schemas/GeoPoint' }, { type: 'null' }] }
+        tags: { $ref: '#/components/schemas/Tags' }
+        notes: { type: [string, 'null'] }
+        counts:
+          type: object
+          description: Present with `include=counts`.
+          properties:
+            onus_total: { type: integer }
+            onus_online: { type: integer }
+            onus_unauthorized: { type: integer }
+            alarms_active: { type: integer }
+        health:
+          type: object
+          description: Present with `include=health`.
+          properties:
+            ts: { $ref: '#/components/schemas/Timestamp' }
+            cpu_pct: { type: [number, 'null'] }
+            memory_pct: { type: [number, 'null'] }
+            temperature_c: { type: [number, 'null'] }
+            uptime_s: { type: [integer, 'null'] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        updated_at: { $ref: '#/components/schemas/Timestamp' }
+        version: { type: integer }
+    PonTechnology:
+      type: string
+      enum: [gpon, xgpon, xgspon, combo_gpon_xgspon, epon, 10gepon]
+    OltPort:
+      type: object
+      required: [id, olt_id, kind, technology, slot, port, name]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        olt_id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, enum: [pon, uplink, mgmt] }
+        technology: { type: string, enum: [gpon, xgpon, xgspon, combo_gpon_xgspon, epon, 10gepon, ethernet] }
+        rack: { type: integer }
+        shelf: { type: integer }
+        slot: { type: integer }
+        port: { type: integer }
+        name: { type: string, examples: ['0/1/3'] }
+        admin_state: { type: [string, 'null'], enum: [up, down, null] }
+        oper_state: { type: [string, 'null'], enum: [up, down, unknown, null] }
+        max_onus: { type: [integer, 'null'] }
+        description: { type: [string, 'null'] }
+        sfp:
+          type: [object, 'null']
+          properties:
+            vendor: { type: string }
+            part_number: { type: string }
+            serial_number: { type: string }
+            module_type: { type: string }
+            tx_dbm: { type: [number, 'null'] }
+            temperature_c: { type: [number, 'null'] }
+        stats:
+          type: [object, 'null']
+          properties:
+            ts: { $ref: '#/components/schemas/Timestamp' }
+            onu_total: { type: integer }
+            onu_online: { type: integer }
+            in_bps: { type: integer }
+            out_bps: { type: integer }
+            utilization_in_pct: { type: number }
+            utilization_out_pct: { type: number }
+    Capabilities:
+      type: object
+      required: [driver_id, operations]
+      properties:
+        driver_id: { type: string }
+        driver_version: { type: string }
+        operations:
+          type: object
+          description: Operation name → supported flag (plus a reason when unsupported).
+          additionalProperties:
+            type: object
+            required: [supported]
+            properties:
+              supported: { type: boolean }
+              reason: { type: string }
+              via: { type: string, enum: [cli, snmp, netconf, acs, api], description: Which channel serves it. }
+          examples:
+            - provision: { supported: true, via: cli }
+              factory_reset: { supported: false, reason: 'Requires ACS (no ACS configured)' }
+        limits:
+          type: object
+          properties:
+            max_onus_per_pon: { type: integer }
+            max_concurrent_cli_sessions: { type: integer }
+
+    # ---------- ONUs
+    OnuOperState:
+      type: string
+      enum: [online, offline, los, dying_gasp, power_off, disabled, unauthorized, unknown]
+    OnuAdminState:
+      type: string
+      enum: [enabled, disabled, suspended]
+    SignalLevel:
+      type: string
+      enum: [ok, warning, critical, overload, unknown]
+    Onu:
+      type: object
+      required: [id, olt_id, pon_port_id, onu_index, admin_state, oper_state, provisioning_status, management_mode, created_at, updated_at, version]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        olt_id: { $ref: '#/components/schemas/Id' }
+        pon_port_id: { $ref: '#/components/schemas/Id' }
+        pon_port_name: { type: string, examples: ['0/1/3'] }
+        onu_index: { type: integer, description: ONU-ID / LLID on the PON port. }
+        serial_number: { type: [string, 'null'] }
+        mac_address: { type: [string, 'null'] }
+        loid: { type: [string, 'null'] }
+        model_id: { type: [string, 'null'], format: uuid }
+        vendor_code: { type: [string, 'null'] }
+        equipment_id: { type: [string, 'null'] }
+        firmware_version: { type: [string, 'null'] }
+        description: { type: [string, 'null'] }
+        external_ref: { type: [string, 'null'], description: Business-system key (customer or subscription). }
+        address: { type: [string, 'null'] }
+        location: { oneOf: [{ $ref: '#/components/schemas/GeoPoint' }, { type: 'null' }] }
+        admin_state: { $ref: '#/components/schemas/OnuAdminState' }
+        oper_state: { $ref: '#/components/schemas/OnuOperState' }
+        oper_state_changed_at: { type: [string, 'null'], format: date-time }
+        last_down_cause: { type: [string, 'null'], examples: [dying_gasp, los] }
+        provisioning_status: { type: string, enum: [pending, provisioning, provisioned, failed, deprovisioning, drift] }
+        management_mode: { type: string, enum: [managed, imported_custom, unmanaged] }
+        service:
+          type: [object, 'null']
+          description: Present with `include=service`.
+          properties:
+            service_template_id: { $ref: '#/components/schemas/Id' }
+            service_template_version: { type: integer }
+            drift_status: { type: string, enum: [in_sync, drift, unknown] }
+        latest:
+          type: [object, 'null']
+          description: Present with `include=latest` (last polled values).
+          properties:
+            optical_ts: { type: [string, 'null'], format: date-time }
+            onu_rx_dbm: { type: [number, 'null'] }
+            onu_tx_dbm: { type: [number, 'null'] }
+            olt_rx_dbm: { type: [number, 'null'] }
+            temperature_c: { type: [number, 'null'] }
+            signal_level: { $ref: '#/components/schemas/SignalLevel' }
+            in_bps: { type: [integer, 'null'] }
+            out_bps: { type: [integer, 'null'] }
+            distance_m: { type: [integer, 'null'] }
+        tags: { $ref: '#/components/schemas/Tags' }
+        custom: { $ref: '#/components/schemas/CustomFields' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        updated_at: { $ref: '#/components/schemas/Timestamp' }
+        version: { type: integer }
+    OnuPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        description: { type: [string, 'null'], maxLength: 64 }
+        external_ref: { type: [string, 'null'], maxLength: 128 }
+        address: { type: [string, 'null'], maxLength: 500 }
+        location: { oneOf: [{ $ref: '#/components/schemas/GeoPoint' }, { type: 'null' }] }
+        model_id: { type: [string, 'null'], format: uuid }
+        tags: { $ref: '#/components/schemas/Tags' }
+        custom: { $ref: '#/components/schemas/CustomFields' }
+    ServiceOverrides:
+      type: object
+      description: 'Per-ONU values for template parameters, for example `{"pppoe_username": "cust123", "internet_vlan": 120}`. Keys must be parameters the template declares.'
+      additionalProperties:
+        type: [string, number, boolean]
+    OnuProvisionRequest:
+      type: object
+      additionalProperties: false
+      required: [olt_id, pon_port_id, service_template_id]
+      properties:
+        olt_id: { $ref: '#/components/schemas/Id' }
+        pon_port_id: { $ref: '#/components/schemas/Id' }
+        onu_index: { type: integer, minimum: 0, maximum: 255, description: Omit to allocate the lowest free index. }
+        serial_number: { $ref: '#/components/schemas/SerialNumber' }
+        mac_address: { $ref: '#/components/schemas/MacAddress' }
+        loid: { type: string, maxLength: 64 }
+        auth_password: { type: string, maxLength: 64, writeOnly: true, description: GPON password / LOID password. }
+        model_id: { $ref: '#/components/schemas/Id' }
+        service_template_id: { $ref: '#/components/schemas/Id' }
+        service_template_version: { type: integer, minimum: 1 }
+        overrides: { $ref: '#/components/schemas/ServiceOverrides' }
+        description: { type: string, maxLength: 64 }
+        external_ref: { type: string, maxLength: 128 }
+        address: { type: string, maxLength: 500 }
+        location: { $ref: '#/components/schemas/GeoPoint' }
+        splitter_id: { $ref: '#/components/schemas/Id' }
+        splitter_port: { type: integer, minimum: 1, maximum: 128 }
+        tags: { $ref: '#/components/schemas/Tags' }
+        custom: { $ref: '#/components/schemas/CustomFields' }
+      anyOf:
+        - required: [serial_number]
+        - required: [mac_address]
+        - required: [loid]
+    OnuDiagnostics:
+      type: object
+      required: [onu_id, read_at, oper_state]
+      properties:
+        onu_id: { $ref: '#/components/schemas/Id' }
+        read_at: { $ref: '#/components/schemas/Timestamp' }
+        cached: { type: boolean }
+        oper_state: { $ref: '#/components/schemas/OnuOperState' }
+        last_down_cause: { type: [string, 'null'] }
+        last_down_at: { type: [string, 'null'], format: date-time }
+        uptime_s: { type: [integer, 'null'] }
+        distance_m: { type: [integer, 'null'] }
+        optical:
+          type: object
+          properties:
+            onu_rx_dbm: { type: [number, 'null'] }
+            onu_tx_dbm: { type: [number, 'null'] }
+            olt_rx_dbm: { type: [number, 'null'] }
+            temperature_c: { type: [number, 'null'] }
+            voltage_v: { type: [number, 'null'] }
+            bias_ma: { type: [number, 'null'] }
+            signal_level: { $ref: '#/components/schemas/SignalLevel' }
+        uni_ports:
+          type: array
+          items:
+            type: object
+            properties:
+              index: { type: integer }
+              type: { type: string, enum: [eth, pots, catv, wifi] }
+              admin_state: { type: string }
+              oper_state: { type: string }
+              speed_mbps: { type: [integer, 'null'] }
+        firmware_version: { type: [string, 'null'] }
+    UnauthorizedOnu:
+      type: object
+      required: [id, olt_id, pon_port_id, status, first_seen_at, last_seen_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        olt_id: { $ref: '#/components/schemas/Id' }
+        olt_name: { type: string }
+        pon_port_id: { $ref: '#/components/schemas/Id' }
+        pon_port_name: { type: string }
+        serial_number: { type: [string, 'null'] }
+        mac_address: { type: [string, 'null'] }
+        loid: { type: [string, 'null'] }
+        vendor_code: { type: [string, 'null'] }
+        equipment_id: { type: [string, 'null'] }
+        suggested_model_id: { type: [string, 'null'], format: uuid }
+        rx_dbm: { type: [number, 'null'] }
+        expected_onu_id: { type: [string, 'null'], format: uuid, description: Set when it matches a pre-registration. }
+        status: { type: string, enum: [pending, authorizing, ignored, gone] }
+        first_seen_at: { $ref: '#/components/schemas/Timestamp' }
+        last_seen_at: { $ref: '#/components/schemas/Timestamp' }
+    ExpectedOnuCreate:
+      type: object
+      additionalProperties: false
+      required: [service_template_id]
+      properties:
+        serial_number: { $ref: '#/components/schemas/SerialNumber' }
+        mac_address: { $ref: '#/components/schemas/MacAddress' }
+        loid: { type: string, maxLength: 64 }
+        service_template_id: { $ref: '#/components/schemas/Id' }
+        overrides: { $ref: '#/components/schemas/ServiceOverrides' }
+        external_ref: { type: string, maxLength: 128 }
+        description: { type: string, maxLength: 64 }
+        scope:
+          type: object
+          additionalProperties: false
+          required: [type, id]
+          properties:
+            type: { type: string, enum: [site, olt, pon_port] }
+            id: { $ref: '#/components/schemas/Id' }
+        expires_at: { type: string, format: date-time }
+      anyOf:
+        - required: [serial_number]
+        - required: [mac_address]
+        - required: [loid]
+    ExpectedOnu:
+      allOf:
+        - $ref: '#/components/schemas/ExpectedOnuCreate'
+        - type: object
+          required: [id, status, created_at]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            status: { type: string, enum: [waiting, matched, provisioned, failed, expired, cancelled] }
+            matched_onu_id: { type: [string, 'null'], format: uuid }
+            matched_at: { type: [string, 'null'], format: date-time }
+            job_id: { type: [string, 'null'], format: uuid }
+            created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    # ---------- service catalogue
+    VlanPurpose:
+      type: string
+      enum: [internet, iptv, voip, management, tr069, walled_garden, transit, other]
+    VlanWrite:
+      type: object
+      additionalProperties: false
+      required: [vlan_id, name, purpose]
+      properties:
+        vlan_id: { type: integer, minimum: 1, maximum: 4094 }
+        outer_vlan_id: { type: integer, minimum: 1, maximum: 4094, description: Q-in-Q S-VLAN. }
+        name: { type: string, maxLength: 64 }
+        purpose: { $ref: '#/components/schemas/VlanPurpose' }
+        scope:
+          type: object
+          additionalProperties: false
+          required: [type, id]
+          properties:
+            type: { type: string, enum: [site, olt] }
+            id: { $ref: '#/components/schemas/Id' }
+        description: { type: string, maxLength: 500 }
+    Vlan:
+      allOf:
+        - $ref: '#/components/schemas/VlanWrite'
+        - type: object
+          required: [id, created_at, version]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            created_at: { $ref: '#/components/schemas/Timestamp' }
+            version: { type: integer }
+    BandwidthProfileWrite:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 64 }
+        up_dba_type: { type: string, enum: [fixed, assured, assured_max, max, fixed_assured_max], default: max }
+        up_fixed_kbps: { type: integer, minimum: 0 }
+        up_assured_kbps: { type: integer, minimum: 0 }
+        up_max_kbps: { type: integer, minimum: 1 }
+        down_cir_kbps: { type: integer, minimum: 0 }
+        down_pir_kbps: { type: integer, minimum: 1 }
+        burst_kbytes: { type: integer, minimum: 0 }
+        priority: { type: integer, minimum: 0, maximum: 7 }
+    BandwidthProfile:
+      allOf:
+        - $ref: '#/components/schemas/BandwidthProfileWrite'
+        - type: object
+          required: [id, created_at, version]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            created_at: { $ref: '#/components/schemas/Timestamp' }
+            version: { type: integer }
+    ServiceTemplateSpec:
+      type: object
+      description: |
+        Vendor-neutral service definition. Drivers turn it into vendor configuration (FR-PRV-014).
+        Values can reference declared `parameters` as `{{name}}`.
+      additionalProperties: false
+      required: [technology, services]
+      properties:
+        technology: { type: string, enum: [gpon, xgspon, epon, any] }
+        applies_to:
+          type: object
+          additionalProperties: false
+          properties:
+            device_types: { type: array, items: { type: string, enum: [sfu, hgu, mdu, sbu, sfp_onu] } }
+            model_ids: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        parameters:
+          type: array
+          description: Per-ONU inputs (supplied as `overrides`).
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, type]
+            properties:
+              name: { type: string, pattern: '^[a-z][a-z0-9_]{0,62}$' }
+              type: { type: string, enum: [string, integer, boolean, vlan, secret] }
+              required: { type: boolean, default: false }
+              default: { type: [string, integer, boolean] }
+        services:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, kind, vlan]
+            properties:
+              name: { type: string, maxLength: 32 }
+              kind: { type: string, enum: [internet, iptv, voip, management, tr069, other] }
+              vlan: { description: 'VLAN ID or a parameter reference such as "{{internet_vlan}}".', oneOf: [{ type: integer, minimum: 1, maximum: 4094 }, { type: string, pattern: '^\{\{[a-z][a-z0-9_]*\}\}$' }] }
+              user_vlan: { type: integer, minimum: 0, maximum: 4094, description: VLAN on the UNI side (translation). 0 = untagged. }
+              bandwidth_profile_id: { $ref: '#/components/schemas/Id' }
+              uni_mode: { type: string, enum: [access, trunk, translate, transparent, qinq], default: access }
+              uni_ports: { type: array, items: { type: integer, minimum: 1, maximum: 24 }, description: Empty = all Ethernet UNIs. }
+              multicast: { type: boolean, default: false }
+        wan:
+          type: object
+          additionalProperties: false
+          description: Routed ONUs (HGU), configured over OMCI or ACS.
+          properties:
+            mode: { type: string, enum: [bridge, pppoe, dhcp, static] }
+            service: { type: string, description: Name of the service the WAN binds to. }
+            pppoe_username: { type: string }
+            pppoe_password: { type: string, writeOnly: true }
+            nat: { type: boolean, default: true }
+            ipv6: { type: boolean, default: false }
+        acs_preset_id: { $ref: '#/components/schemas/Id' }
+    ServiceTemplate:
+      type: object
+      required: [id, key, name, status, current_version, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        key: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        status: { type: string, enum: [draft, active, archived] }
+        current_version:
+          type: object
+          required: [version_no, spec, created_at]
+          properties:
+            version_no: { type: integer }
+            spec: { $ref: '#/components/schemas/ServiceTemplateSpec' }
+            notes: { type: [string, 'null'] }
+            created_at: { $ref: '#/components/schemas/Timestamp' }
+        onu_count: { type: integer, description: ONUs using any version of this template. }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    # ---------- jobs
+    JobStatus:
+      type: string
+      enum: [queued, running, succeeded, succeeded_with_warnings, failed, rolled_back, cancelled]
+    Job:
+      type: object
+      required: [id, kind, status, dry_run, progress, queued_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kind: { type: string, examples: [onu.provision] }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        dry_run: { type: boolean }
+        target:
+          type: [object, 'null']
+          properties:
+            type: { type: string }
+            id: { $ref: '#/components/schemas/Id' }
+        olt_id: { type: [string, 'null'], format: uuid }
+        parent_job_id: { type: [string, 'null'], format: uuid }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        children:
+          type: [object, 'null']
+          properties:
+            total: { type: integer }
+            done: { type: integer }
+            failed: { type: integer }
+        plan:
+          type: [array, 'null']
+          description: Ordered plan (always present for dry runs).
+          items: { $ref: '#/components/schemas/JobStep' }
+        steps:
+          type: [array, 'null']
+          description: Present with `include=steps`.
+          items: { $ref: '#/components/schemas/JobStep' }
+        result:
+          type: [object, 'null']
+          description: 'Kind-specific result, for example `{ "onu_id": "…" }` for provisioning.'
+          additionalProperties: true
+        error: { oneOf: [{ $ref: '#/components/schemas/Problem' }, { type: 'null' }] }
+        warnings: { type: array, items: { type: string } }
+        queued_at: { $ref: '#/components/schemas/Timestamp' }
+        started_at: { type: [string, 'null'], format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+    JobStep:
+      type: object
+      required: [seq, name, kind, status]
+      properties:
+        seq: { type: integer }
+        name: { type: string, examples: ['Create service port 1 (VLAN 100)'] }
+        kind: { type: string, enum: [device, verify, compensate, internal] }
+        status: { type: string, enum: [pending, running, succeeded, failed, skipped, compensated] }
+        commands: { type: array, items: { type: string }, description: Rendered vendor commands (redacted) for CLI drivers. }
+        compensation: { type: array, items: { type: string }, description: Commands that undo this step. }
+        output_excerpt: { type: [string, 'null'] }
+        started_at: { type: [string, 'null'], format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+
+    # ---------- telemetry
+    MetricSeriesSet:
+      type: object
+      required: [resolution, from, to, series]
+      properties:
+        resolution: { type: string, enum: [raw, 1h, 1d] }
+        from: { $ref: '#/components/schemas/Timestamp' }
+        to: { $ref: '#/components/schemas/Timestamp' }
+        series:
+          type: array
+          items:
+            type: object
+            required: [metric, unit, points]
+            properties:
+              metric: { type: string, examples: [onu_rx_dbm] }
+              unit: { type: string, examples: [dBm, bps, '%', '°C'] }
+              aggregation: { type: string, enum: [raw, avg, min, max, last, p95] }
+              points:
+                type: array
+                description: '`[unix_ms, value]` pairs (compact for charting).'
+                items:
+                  type: array
+                  prefixItems:
+                    - { type: integer }
+                    - { type: [number, 'null'] }
+                  minItems: 2
+                  maxItems: 2
+        thresholds:
+          type: object
+          description: Effective thresholds for drawing reference lines.
+          additionalProperties:
+            type: object
+            properties:
+              warning: { type: [number, 'null'] }
+              critical: { type: [number, 'null'] }
+
+    # ---------- faults
+    Alarm:
+      type: object
+      required: [id, type, severity, status, object, summary, occurrence_count, first_seen_at, last_seen_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        type: { type: string, examples: [onu.los] }
+        severity: { $ref: '#/components/schemas/Severity' }
+        status: { type: string, enum: [active, acknowledged, cleared, closed] }
+        object:
+          type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [onu, pon_port, olt, board, uplink, collector] }
+            id: { type: [string, 'null'], format: uuid }
+            name: { type: string }
+        olt_id: { type: [string, 'null'], format: uuid }
+        onu_id: { type: [string, 'null'], format: uuid }
+        summary: { type: string }
+        details: { type: object, additionalProperties: true }
+        occurrence_count: { type: integer }
+        first_seen_at: { $ref: '#/components/schemas/Timestamp' }
+        last_seen_at: { $ref: '#/components/schemas/Timestamp' }
+        acknowledged_at: { type: [string, 'null'], format: date-time }
+        cleared_at: { type: [string, 'null'], format: date-time }
+        incident_id: { type: [string, 'null'], format: uuid }
+        suppressed: { type: boolean }
+        suppressed_reason: { type: [string, 'null'], enum: [incident, maintenance, flapping, parent_down, null] }
+        external_ticket_ref: { type: [string, 'null'] }
+    IncidentStatus:
+      type: string
+      enum: [open, acknowledged, resolved, closed]
+    IncidentKind:
+      type: string
+      enum: [fiber_fault, power_outage, pon_outage, olt_outage, uplink_outage, degradation, mass_outage, other]
+    Incident:
+      type: object
+      required: [id, ref, kind, status, severity, title, affected_onu_count, started_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        ref: { type: string, examples: [INC-1042] }
+        kind: { $ref: '#/components/schemas/IncidentKind' }
+        status: { $ref: '#/components/schemas/IncidentStatus' }
+        severity: { $ref: '#/components/schemas/Severity' }
+        title: { type: string, examples: ['Probable fibre fault upstream of splitter SP-17'] }
+        probable_cause: { type: [string, 'null'] }
+        confidence: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        location:
+          type: [object, 'null']
+          properties:
+            type: { type: string, enum: [tree_node, pon_port, olt, site, area] }
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+            point: { $ref: '#/components/schemas/GeoPoint' }
+        olt_id: { type: [string, 'null'], format: uuid }
+        pon_port_id: { type: [string, 'null'], format: uuid }
+        affected_onu_count: { type: integer }
+        recovered_onu_count: { type: integer }
+        in_maintenance: { type: boolean }
+        started_at: { $ref: '#/components/schemas/Timestamp' }
+        acknowledged_at: { type: [string, 'null'], format: date-time }
+        resolved_at: { type: [string, 'null'], format: date-time }
+        external_ticket_ref: { type: [string, 'null'] }
+
+    # ---------- configuration
+    ConfigSnapshot:
+      type: object
+      required: [id, olt_id, captured_at, trigger, changed, size_bytes]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        olt_id: { $ref: '#/components/schemas/Id' }
+        captured_at: { $ref: '#/components/schemas/Timestamp' }
+        trigger: { type: string, enum: [scheduled, manual, pre_change, post_change, restore] }
+        changed: { type: boolean }
+        size_bytes: { type: integer }
+        diff_summary:
+          type: [object, 'null']
+          properties:
+            added_lines: { type: integer }
+            removed_lines: { type: integer }
+
+    # ---------- webhooks
+    WebhookEndpointWrite:
+      type: object
+      additionalProperties: false
+      required: [name, url, event_types]
+      properties:
+        name: { type: string, maxLength: 100 }
+        url: { type: string, format: uri, maxLength: 2048 }
+        event_types: { type: array, minItems: 1, items: { type: string, pattern: '^[a-z_]+(\.[a-z_]+)*(\.\*)?$|^\*$' }, examples: [[onu.online, onu.offline, 'incident.*']] }
+        filter:
+          type: object
+          additionalProperties: false
+          properties:
+            site_ids: { type: array, items: { $ref: '#/components/schemas/Id' } }
+            olt_ids: { type: array, items: { $ref: '#/components/schemas/Id' } }
+            tags: { $ref: '#/components/schemas/Tags' }
+        timeout_ms: { type: integer, minimum: 1000, maximum: 30000, default: 10000 }
+    WebhookEndpointPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 100 }
+        url: { type: string, format: uri, maxLength: 2048 }
+        event_types: { type: array, minItems: 1, items: { type: string } }
+        filter: { type: object, additionalProperties: true }
+        timeout_ms: { type: integer, minimum: 1000, maximum: 30000 }
+        status: { type: string, enum: [active, paused] }
+    WebhookEndpoint:
+      allOf:
+        - $ref: '#/components/schemas/WebhookEndpointWrite'
+        - type: object
+          required: [id, status, created_at, version]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            status: { type: string, enum: [active, paused, disabled_failing] }
+            consecutive_failures: { type: integer }
+            last_success_at: { type: [string, 'null'], format: date-time }
+            last_failure_at: { type: [string, 'null'], format: date-time }
+            created_at: { $ref: '#/components/schemas/Timestamp' }
+            version: { type: integer }
+    WebhookDelivery:
+      type: object
+      required: [id, event_id, event_type, status, attempts, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        event_id: { $ref: '#/components/schemas/Id' }
+        event_type: { type: string }
+        status: { type: string, enum: [pending, retrying, succeeded, dead, suppressed] }
+        attempts: { type: integer }
+        next_attempt_at: { type: [string, 'null'], format: date-time }
+        last_response_status: { type: [integer, 'null'] }
+        last_latency_ms: { type: [integer, 'null'] }
+        last_error: { type: [string, 'null'] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        completed_at: { type: [string, 'null'], format: date-time }
+    CloudEvent:
+      type: object
+      description: CloudEvents 1.0 envelope used for webhooks, WebSocket and SSE alike.
+      required: [specversion, id, source, type, time, subject, tenantid, sequence, data]
+      properties:
+        specversion: { type: string, const: '1.0' }
+        id: { $ref: '#/components/schemas/Id' }
+        source: { type: string, examples: ['/fibercore/<installation-id>/tenants/<tenant-id>'] }
+        type: { type: string, examples: [onu.offline] }
+        time: { $ref: '#/components/schemas/Timestamp' }
+        subject: { type: string, description: 'Resource path, for example `onus/<id>`.' }
+        tenantid: { $ref: '#/components/schemas/Id' }
+        sequence: { type: string, description: Per-subject monotonically increasing sequence (decimal string). }
+        datacontenttype: { type: string, const: application/json }
+        dataschema: { type: string }
+        data:
+          description: Event-specific payload; schema per type in `/event-types`.
+          oneOf:
+            - $ref: '#/components/schemas/OnuStatusEventData'
+            - $ref: '#/components/schemas/OnuSignalEventData'
+            - $ref: '#/components/schemas/OnuLifecycleEventData'
+            - $ref: '#/components/schemas/OltStatusEventData'
+            - $ref: '#/components/schemas/AlarmEventData'
+            - $ref: '#/components/schemas/IncidentEventData'
+            - $ref: '#/components/schemas/ConfigurationChangedEventData'
+            - $ref: '#/components/schemas/JobEventData'
+    OnuRef:
+      type: object
+      required: [id, olt_id, pon_port_id]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        serial_number: { type: [string, 'null'] }
+        external_ref: { type: [string, 'null'] }
+        olt_id: { $ref: '#/components/schemas/Id' }
+        pon_port_id: { $ref: '#/components/schemas/Id' }
+    OnuStatusEventData:
+      type: object
+      description: 'onu.online, onu.offline'
+      required: [kind, onu, oper_state, previous_state]
+      properties:
+        kind: { type: string, const: onu_status }
+        onu: { $ref: '#/components/schemas/OnuRef' }
+        oper_state: { $ref: '#/components/schemas/OnuOperState' }
+        previous_state: { $ref: '#/components/schemas/OnuOperState' }
+        cause: { type: [string, 'null'], examples: [dying_gasp, los] }
+        incident_id: { type: [string, 'null'], format: uuid, description: Set when the event belongs to a correlated incident. }
+    OnuSignalEventData:
+      type: object
+      description: 'onu.signal.warning, onu.signal.critical'
+      required: [kind, onu, metric, value, threshold]
+      properties:
+        kind: { type: string, const: onu_signal }
+        onu: { $ref: '#/components/schemas/OnuRef' }
+        metric: { type: string, enum: [onu_rx_dbm, olt_rx_dbm] }
+        value: { type: number }
+        threshold: { type: number }
+        level: { $ref: '#/components/schemas/SignalLevel' }
+    OnuLifecycleEventData:
+      type: object
+      description: 'onu.provisioned, onu.deleted, onu.rebooted, onu.suspended, onu.resumed, onu.discovered, onu.service.changed'
+      required: [kind, onu]
+      properties:
+        kind: { type: string, const: onu_lifecycle }
+        onu: { $ref: '#/components/schemas/OnuRef' }
+        job_id: { type: [string, 'null'], format: uuid }
+        service_template_id: { type: [string, 'null'], format: uuid }
+        actor: { type: object, properties: { type: { type: string }, id: { type: [string, 'null'] } } }
+    OltStatusEventData:
+      type: object
+      description: 'olt.online, olt.offline'
+      required: [kind, olt_id, reachability]
+      properties:
+        kind: { type: string, const: olt_status }
+        olt_id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        reachability: { $ref: '#/components/schemas/Reachability' }
+        affected_onu_count: { type: integer }
+    AlarmEventData:
+      type: object
+      description: 'alarm.created, alarm.acknowledged, alarm.cleared'
+      required: [kind, alarm]
+      properties:
+        kind: { type: string, const: alarm }
+        alarm: { $ref: '#/components/schemas/Alarm' }
+    IncidentEventData:
+      type: object
+      description: 'incident.created, incident.updated, incident.cleared'
+      required: [kind, incident]
+      properties:
+        kind: { type: string, const: incident }
+        incident: { $ref: '#/components/schemas/Incident' }
+        affected_external_refs:
+          type: array
+          items: { type: string }
+          description: Up to 1000 refs inline. Fetch the full list from `/incidents/{id}/affected-onus`.
+        affected_external_refs_truncated: { type: boolean }
+    ConfigurationChangedEventData:
+      type: object
+      description: configuration.changed
+      required: [kind, olt_id, snapshot_id]
+      properties:
+        kind: { type: string, const: configuration_changed }
+        olt_id: { $ref: '#/components/schemas/Id' }
+        snapshot_id: { $ref: '#/components/schemas/Id' }
+        previous_snapshot_id: { type: [string, 'null'], format: uuid }
+        added_lines: { type: integer }
+        removed_lines: { type: integer }
+        origin: { type: string, enum: [fibercore, external], description: '`external` = changed outside FiberCore (for example a direct CLI edit).' }
+    JobEventData:
+      type: object
+      description: 'job.succeeded, job.failed'
+      required: [kind, job]
+      properties:
+        kind: { type: string, const: job }
+        job: { $ref: '#/components/schemas/Job' }
+
+    # ---------- search
+    SearchResult:
+      type: object
+      required: [type, id, label]
+      properties:
+        type: { type: string, enum: [onu, olt, site, splitter, odn_node] }
+        id: { $ref: '#/components/schemas/Id' }
+        label: { type: string }
+        sublabel: { type: [string, 'null'] }
+        status: { type: [string, 'null'] }
+        score: { type: number }

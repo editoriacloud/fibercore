@@ -6,7 +6,7 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 |---|---|---|---|---|
 | D1 | 2026-12-12 | PostgreSQL is the only supported database for v1. All SQL stays behind repositories, so a MySQL/MariaDB adapter for transactional data can be added later if there is demand. | P1 §7.1 | Approved |
 | D2 | 2026-12-12 | Redis is optional. A `QueuePort` has two adapters: BullMQ (Redis) and a PostgreSQL-backed queue. Cache, rate-limit and pub/sub ports follow the same pattern. | P1 §7.2 | Approved |
-| D3 | 2026-12-12 | Prisma is used for transactional data. Metrics use Kysely/raw SQL, native PostgreSQL partitioning by default, and TimescaleDB when it is detected. | P1 §7.3 | Approved |
+| D3 | 2026-12-12 | ~~Prisma is used for transactional data.~~ (superseded by D18) Metrics use Kysely/raw SQL, native PostgreSQL partitioning by default, and TimescaleDB when it is detected. | P1 §7.3 | Approved |
 | D4 | 2026-12-12 | cPanel is a supported small deployment tier (about 20 OLTs / 5,000 ONUs), running one process in the `all` role, with its limits documented. | P1 §7.4 | Approved |
 | D5 | 2026-12-12 | ONU-side configuration goes through TR-069 via a GenieACS adapter running as a separate service, reached over its NBI API. Native TR-369 (USP) is on the roadmap. | P1 §7.5 | Approved |
 | D6 | 2026-12-12 | Drivers are split into capability interfaces with a manifest. Provisioning follows intent → plan → apply → verify → rollback. | P1 §7.6 | Approved |
@@ -21,8 +21,15 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D15 | 2026-12-12 | The UI uses an i18n framework from day one. English ships at launch, and es, pt, fr, sw and ar (right-to-left) are next. | P1 §12 Q4 | Approved (default) |
 | D16 | 2026-12-12 | Integrations are generic first: REST, webhooks, and TypeScript, PHP and Python SDKs. No billing vendor gets special treatment in the core. | P1 §12 Q5 | Approved (default) |
 | D17 | 2026-12-12 | The product goal is to be **universal**: any vendor (through drivers), any PON technology (GPON, XG(S)-PON, EPON, 10G-EPON), any deployment target (cPanel → Kubernetes), and any business system (through the API). Every design decision is checked against this goal. | Owner directive | Approved |
-| D18 | 2026-12-12 | SQL-first versioned migrations (built-in runner) and Kysely as the single data-access layer. Prisma is removed. This supersedes the "Prisma for transactional data" part of D3. | P3 §11 | **Proposed** |
-| D19 | 2026-12-12 | Telemetry retention profiles per deployment tier (`small`, `standard`, `large-native`, `timescale`), amending SRS FR-TEL-006 defaults. | P3 §7.5 | **Proposed** |
-| D20 | 2026-12-12 | Fuzzy search and tag filters run on the trigger-maintained `inv.search_doc` projection, which has no RLS, is restricted to the search module, and always takes an explicit tenant filter. | P3 §5.3–5.4 | **Proposed** |
-| D21 | 2026-12-12 | The logical PON tree is stored as an adjacency list plus a trigger-maintained closure table. | P3 §6.2 | **Proposed** |
-| D22 | 2026-12-12 | One PostgreSQL schema per bounded context, composite tenant FKs, and RLS forced on all tenant tables. | P3 §2, §5 | **Proposed** |
+| D18 | 2026-12-12 | SQL-first versioned migrations (built-in runner) and Kysely as the single data-access layer. Prisma is removed. This supersedes the "Prisma for transactional data" part of D3. | P3 §11 | Approved |
+| D19 | 2026-12-12 | Telemetry retention profiles per deployment tier (`small`, `standard`, `large-native`, `timescale`), amending SRS FR-TEL-006 defaults. | P3 §7.5 | Approved |
+| D20 | 2026-12-12 | Fuzzy search and tag filters run on the trigger-maintained `inv.search_doc` projection, which has no RLS, is restricted to the search module, and always takes an explicit tenant filter. | P3 §5.3–5.4 | Approved |
+| D21 | 2026-12-12 | The logical PON tree is stored as an adjacency list plus a trigger-maintained closure table. | P3 §6.2 | Approved |
+| D22 | 2026-12-12 | One PostgreSQL schema per bounded context, composite tenant FKs, and RLS forced on all tenant tables. | P3 §2, §5 | Approved |
+| D23 | 2026-12-12 | JSON field naming is `snake_case` everywhere (API, events, DB), with no mapping layer. | P4 §3 | **Proposed** |
+| D24 | 2026-12-12 | Device-state changes are POST action sub-resources that return Jobs, with `wait`, `dry_run` and `Idempotency-Key`. | P4 §7–8 | **Proposed** |
+| D25 | 2026-12-12 | Collections use explicit, index-backed filter parameters and cursor pagination. Fuzzy text goes only through `/search`. No generic filter DSL. | P4 §5 | **Proposed** |
+| D26 | 2026-12-12 | Errors use RFC 9457 with a stable `code` and `urn:fibercore:problem:*` types. | P4 §6 | **Proposed** |
+| D27 | 2026-12-12 | Webhooks, WebSocket and SSE all use CloudEvents 1.0. Webhooks are signed with `FiberCore-Signature` (HMAC-SHA256 over `t.body`). | P4 §10 | **Proposed** |
+| D28 | 2026-12-12 | EdDSA JWT access tokens (15 min) plus rotating refresh tokens (HttpOnly cookie for browsers). Permissions are resolved server-side, not embedded in the token. | P4 §4 | **Proposed** |
+| D29 | 2026-12-12 | The OpenAPI document is generated from TypeBox and checked against the Phase 4 contract, with an `oasdiff` breaking-change gate in CI. | P4 §1, §11 | **Proposed** |

@@ -13,5 +13,6 @@ Design phase. See [`docs/`](docs/):
 
 - Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(approved)*
 - Phase 2 — [Software Requirements Specification](docs/phase-2/01-software-requirements-specification.md) *(approved)*
-- Phase 3 — [Database design](docs/phase-3/01-database-design.md) + [reference DDL](docs/phase-3/ddl/) *(awaiting approval)*
+- Phase 3 — [Database design](docs/phase-3/01-database-design.md) + [reference DDL](docs/phase-3/ddl/) *(approved)*
+- Phase 4 — [API design](docs/phase-4/01-api-design.md) + [OpenAPI 3.1 contract](docs/phase-4/openapi/fibercore-v1.yaml) *(awaiting approval)*
 - [Architecture decision log](docs/decisions.md)
