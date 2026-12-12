@@ -4,7 +4,7 @@
 |----------|-------------------------------------------------------------------|
 | Document | FC-P2-001                                                         |
 | Phase    | 2 — Software Requirements Specification                           |
-| Version  | 1.0 (draft)                                                       |
+| Version  | 1.1 (amended by D18–D20)                                          |
 | Status   | **Approved 2026-12-12**                                           |
 | Date     | 2026-12-12                                                        |
 | Inputs   | Master brief; FC-P1-001 (Phase 1); `docs/decisions.md` (D1–D17)   |
@@ -187,7 +187,7 @@ flowchart TB
 |---|---|
 | CON-01 | Backend in **TypeScript (strict mode) on Node.js**, using **Fastify**. |
 | CON-02 | Frontend in **React + TypeScript + TailwindCSS**, consuming only the public API. |
-| CON-03 | **PostgreSQL** is the system of record (D1). Prisma for transactional data, SQL builder for metrics (D3). |
+| CON-03 | **PostgreSQL** is the system of record (D1). SQL-first versioned migrations; Kysely is the single data-access layer (D18, amends D3). |
 | CON-04 | The core shall **not contain vendor-specific commands, OIDs or parsing**. Vendor logic lives only in driver packages. |
 | CON-05 | One codebase and one build artifact for all deployment targets. Behaviour differs only by configuration. |
 | CON-06 | Startup file `server.js`. Listens on `PORT`. No PM2 dependency. No hardcoded paths. |
@@ -402,7 +402,7 @@ The exact model and firmware coverage per driver is fixed in Phase 5 and publish
 | FR-TEL-003 | The system shall collect **ONU traffic** counters (in/out octets, and errors where available) per ONU, and per UNI where available, and compute rates. Default interval 5 min. | M | MVP | T |
 | FR-TEL-004 | The system shall collect **OLT health** (CPU, memory, temperature, fan/power status per board/chassis), **PON port metrics** (traffic, utilization against capacity, ONU count, optical Tx of the PON SFP) and **uplink port traffic**. | M | MVP | T |
 | FR-TEL-005 | The system shall provide **on-demand live reads** (for example "refresh signal now"), bypassing the polling interval and subject to per-OLT rate limits. | M | MVP | T |
-| FR-TEL-006 | The system shall store raw samples (default retention 7 days), **hourly rollups** (min/avg/max/last, default 13 months) and **daily rollups** (default 5 years), with retention configurable per tenant within platform limits. | M | MVP | T |
+| FR-TEL-006 | The system shall store raw samples, **hourly rollups** (min/avg/max/last/p95) and **daily rollups**. Default retention follows the deployment's **retention profile** (D19): `small`, `standard`, `large-native` or `timescale` (for example `timescale`: raw 7 d, hourly 13 months, daily 5 years). Retention is configurable per tenant within platform limits. | M | MVP | T |
 | FR-TEL-007 | The system shall serve time series through the API with automatic resolution selection (raw/hourly/daily by range) and a maximum-points parameter. | M | MVP | T |
 | FR-TEL-008 | The system shall evaluate **thresholds** on metrics (static, per tenant/OLT/template/ONU model, with hysteresis). Defaults: ONU Rx warning ≤ −25 dBm, critical ≤ −27 dBm, overload ≥ −8 dBm; OLT CPU ≥ 85 %; temperature per vendor. Threshold crossings raise alarms (§3.12). | M | MVP | T |
 | FR-TEL-009 | The system should detect **signal degradation trends** (for example Rx dropping by ≥ 3 dB over 7 days) per ONU and per splitter group. | S | R3 | T |
@@ -532,7 +532,7 @@ The exact model and firmware coverage per driver is fixed in Phase 5 and publish
 | FR-IMP-001 | The system shall import OLTs, ONUs (pre-registration), ODN objects and sites from CSV/XLSX, with field mapping, validation preview, row-level error report and dry-run. | M | R2 | T |
 | FR-IMP-002 | The system shall provide a migration importer for SmartOLT exports/API (ONU list with SN, port, profile, external ID) to ease competitor migration. | S | R2 | T |
 | FR-IMP-003 | All list views and API collections shall be exportable to CSV/XLSX/JSON. | M | MVP | T |
-| FR-SRC-001 | The system shall provide **global search** across ONUs (SN, MAC, LOID, description, external reference, address), OLTs, splitters, sites and incidents, with type-ahead (p95 ≤ 300 ms at 100k ONUs). | M | MVP | T |
+| FR-SRC-001 | The system shall provide **global search** across ONUs (SN, MAC, LOID, description, external reference, address), OLTs, splitters, sites and incidents, with type-ahead (p95 ≤ 300 ms at 100k ONUs). Implemented on the search projection (D20). | M | MVP | T |
 
 ### 3.22 User interface (UI)
 
@@ -717,8 +717,8 @@ Phase 3 turns this into the physical schema.
 
 | Data | Default | Configurable range |
 |---|---|---|
-| Raw telemetry | 7 days | 1–90 days |
-| Hourly rollups | 13 months | 1–60 months |
+| Raw telemetry | per retention profile (D19), 2–7 days | 1–90 days |
+| Hourly rollups | per retention profile (D19), 90 days – 13 months | 1–60 months |
 | Daily rollups | 5 years | 1 year – unlimited |
 | Raw events | 90 days | 7 days – 2 years |
 | Alarms / incidents | 400 days | 90 days – unlimited |
@@ -762,7 +762,7 @@ These volumes justify partitioning (D3). The Phase 3 design will confirm the sto
 
 ### UC-02 — Billing system suspends a non-paying customer (integration)
 
-1. Billing calls `POST /api/v1/onus/{id}:suspend` (or looks up by `external_ref`), with an API key and Idempotency-Key.
+1. Billing calls `POST /api/v1/onus/{id}/suspend` (or looks up by `external_ref`), with an API key and Idempotency-Key.
 2. The system applies the tenant's suspend policy (FR-PRV-008) as a job and returns 202.
 3. When finished, the system emits `onu.suspended` to the billing webhook, signed. Billing marks the subscription suspended.
 4. A retry with the same Idempotency-Key returns the same job, with no duplicate action.
