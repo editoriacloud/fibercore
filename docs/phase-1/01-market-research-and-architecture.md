@@ -4,7 +4,7 @@
 |----------|-----------------------------------------------------------|
 | Document | FC-P1-001                                                 |
 | Phase    | 1 — Market research, competitive analysis, architecture   |
-| Status   | **Draft, awaiting approval**                              |
+| Status   | **Approved 2026-12-12** (see `docs/decisions.md`)          |
 | Date     | 2026-12-12                                                |
 | Next     | Phase 2 — Software Requirements Specification (SRS)       |
 

@@ -11,4 +11,6 @@ integrates through its public REST API and signed webhooks.
 
 Design phase. See [`docs/`](docs/):
 
-- Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(awaiting approval)*
+- Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(approved)*
+- Phase 2 — [Software Requirements Specification](docs/phase-2/01-software-requirements-specification.md) *(awaiting approval)*
+- [Architecture decision log](docs/decisions.md)
