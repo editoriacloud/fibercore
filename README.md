@@ -1,2 +1,14 @@
-# fibercore
-Fiber Billing System
+# FiberCore OSS
+
+API-first, vendor-neutral GPON/EPON fiber network management platform.
+
+FiberCore is the network management layer between physical PON networks
+(OLTs, ONUs, splitters, fiber) and external business software (billing, CRM,
+ERP). It is **not** a billing system; everything outside network management
+integrates through its public REST API and signed webhooks.
+
+## Status
+
+Design phase. See [`docs/`](docs/):
+
+- Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(awaiting approval)*
