@@ -33,10 +33,16 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D27 | 2026-12-12 | Webhooks, WebSocket and SSE all use CloudEvents 1.0. Webhooks are signed with `FiberCore-Signature` (HMAC-SHA256 over `t.body`). | P4 §10 | Approved |
 | D28 | 2026-12-12 | EdDSA JWT access tokens (15 min) plus rotating refresh tokens (HttpOnly cookie for browsers). Permissions are resolved server-side, not embedded in the token. | P4 §4 | Approved |
 | D29 | 2026-12-12 | The OpenAPI document is generated from TypeBox and checked against the Phase 4 contract, with an `oasdiff` breaking-change gate in CI. | P4 §1, §11 | Approved |
-| D30 | 2026-12-12 | Capability-based Driver SDK: manifest plus optional facets. The brief's 16 driver methods are mapped onto it (`BRIEF_METHOD_MAP`). | P5 §1, §6 | **Proposed** |
-| D31 | 2026-12-12 | Drivers return serialisable Plans with compensations. The core's PlanExecutor applies them with one writer per OLT, per-step persistence, reverse compensation, read-back verify and crash resume. | P5 §7 | **Proposed** |
-| D32 | 2026-12-12 | All device input passes typed SafeToken validators (reject, never escape); commands are built only with the `cmd` template; raw CLI is `olt:cli`-gated and audited. | P5 §13 | **Proposed** |
-| D33 | 2026-12-12 | SNMP bulk walks for telemetry, traps for fast state changes, CLI for configuration. Drivers decode vendor indexes; the core does rates and thresholds. | P5 §10 | **Proposed** |
-| D34 | 2026-12-12 | Declarative driver profiles (data only, same engine, validators and conformance suite) for long-tail and white-label OLTs. | P5 §12.4 | **Proposed** |
-| D35 | 2026-12-12 | Certification by recorded fixtures, simulator and conformance suite; families labelled certified / community / experimental; support matrix generated from code. | P5 §11 | **Proposed** |
-| D36 | 2026-12-12 | Drivers run in-process in worker/poller roles; first-party bundled, third-party admin-installed with integrity pinning; no runtime code download; out-of-process host deferred. | P5 §4.2 | **Proposed** |
+| D30 | 2026-12-12 | Capability-based Driver SDK: manifest plus optional facets. The brief's 16 driver methods are mapped onto it (`BRIEF_METHOD_MAP`). | P5 §1, §6 | Approved |
+| D31 | 2026-12-12 | Drivers return serialisable Plans with compensations. The core's PlanExecutor applies them with one writer per OLT, per-step persistence, reverse compensation, read-back verify and crash resume. | P5 §7 | Approved |
+| D32 | 2026-12-12 | All device input passes typed SafeToken validators (reject, never escape); commands are built only with the `cmd` template; raw CLI is `olt:cli`-gated and audited. | P5 §13 | Approved |
+| D33 | 2026-12-12 | SNMP bulk walks for telemetry, traps for fast state changes, CLI for configuration. Drivers decode vendor indexes; the core does rates and thresholds. | P5 §10 | Approved |
+| D34 | 2026-12-12 | Declarative driver profiles (data only, same engine, validators and conformance suite) for long-tail and white-label OLTs. | P5 §12.4 | Approved |
+| D35 | 2026-12-12 | Certification by recorded fixtures, simulator and conformance suite; families labelled certified / community / experimental; support matrix generated from code. | P5 §11 | Approved |
+| D36 | 2026-12-12 | Drivers run in-process in worker/poller roles; first-party bundled, third-party admin-installed with integrity pinning; no runtime code download; out-of-process host deferred. | P5 §4.2 | Approved |
+| D37 | 2026-12-12 | React 19 + Vite + TypeScript SPA (TanStack Router/Query/Table/Virtual, Radix primitives, Tailwind over CSS-variable tokens); AdminLTE-inspired layout built natively; static build served same-origin by Fastify. | P6 §12 | **Proposed** |
+| D38 | 2026-12-12 | Design tokens with chosen light and dark sets; reserved status palette with shape + label per level; validated chart palette; tenant branding limited to logo, name and one contrast-checked accent. | P6 §5 | **Proposed** |
+| D39 | 2026-12-12 | The URL holds all view state; saved views stored server-side; UI routes mirror API paths. | P6 §4.3 | **Proposed** |
+| D40 | 2026-12-12 | Device-unsupported actions visible but disabled with the capability reason; actions without permission not rendered. | P6 §8.3 | **Proposed** |
+| D41 | 2026-12-12 | No optimistic UI for device state: changes are jobs with live steps; dry-run preview for every plan; confirmation scaled to risk. | P6 §8.1–8.2 | **Proposed** |
+| D42 | 2026-12-12 | WCAG 2.2 AA for all screens from the MVP, enforced in CI (axe + keyboard e2e, light/dark/phone); every chart has a table view. Amends FR-UI-008. | P6 §10 | **Proposed** |

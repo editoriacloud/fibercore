@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P5-001 |
 | Phase     | 5 — Vendor driver architecture |
-| Status    | **Awaiting approval** (decisions D30–D36) |
+| Status    | **Approved 2026-12-12** (D30–D36) |
 | Date      | 2026-12-12 |
 | Inputs    | SRS FC-P2-001 v1.1 (FR-DRV-*, FR-PRV-*, FR-TEL-*), database design FC-P3-001, API design FC-P4-001, decisions D1–D29 |
 | Artifacts | [`driver-sdk/`](driver-sdk/): reference TypeScript for the SDK contracts, the injection-safe command builder, the plan executor, the CLI session engine, Huawei/ZTE dialects, a scripted device simulator, a reference Huawei planner, and 36 tests |
