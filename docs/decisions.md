@@ -1,0 +1,23 @@
+# FiberCore OSS — Architecture Decision Log
+
+Decisions that have been approved. Any change to one of them needs a new entry that supersedes it.
+
+| ID | Date | Decision | Rationale (see) | Status |
+|---|---|---|---|---|
+| D1 | 2026-12-12 | PostgreSQL is the only supported database for v1. All SQL stays behind repositories, so a MySQL/MariaDB adapter for transactional data can be added later if there is demand. | P1 §7.1 | Approved |
+| D2 | 2026-12-12 | Redis is optional. A `QueuePort` has two adapters: BullMQ (Redis) and a PostgreSQL-backed queue. Cache, rate-limit and pub/sub ports follow the same pattern. | P1 §7.2 | Approved |
+| D3 | 2026-12-12 | Prisma is used for transactional data. Metrics use Kysely/raw SQL, native PostgreSQL partitioning by default, and TimescaleDB when it is detected. | P1 §7.3 | Approved |
+| D4 | 2026-12-12 | cPanel is a supported small deployment tier (about 20 OLTs / 5,000 ONUs), running one process in the `all` role, with its limits documented. | P1 §7.4 | Approved |
+| D5 | 2026-12-12 | ONU-side configuration goes through TR-069 via a GenieACS adapter running as a separate service, reached over its NBI API. Native TR-369 (USP) is on the roadmap. | P1 §7.5 | Approved |
+| D6 | 2026-12-12 | Drivers are split into capability interfaces with a manifest. Provisioning follows intent → plan → apply → verify → rollback. | P1 §7.6 | Approved |
+| D7 | 2026-12-12 | The remote collector is part of the core architecture. It is designed now and delivered in v0.3. | P1 §8.6 | Approved |
+| D8 | 2026-12-12 | TypeBox schemas are the single source for validation, types and OpenAPI. | P1 §8.8 | Approved |
+| D9 | 2026-12-12 | Apache ECharts is the charting library. | P1 §8.11 | Approved |
+| D10 | 2026-12-12 | The repository is a pnpm workspaces + Turborepo monorepo. | P1 §8.4 | Approved |
+| D11 | 2026-12-12 | MVP vendors are Huawei, ZTE and VSOL. | P1 §10 | Approved |
+| D12 | 2026-12-12 | "OSS" means *Operations Support System*. The licence decision is deferred. Until it is made, runtime dependencies are limited to permissive licences (MIT, Apache-2.0, BSD, ISC), so every licensing option (proprietary, open core, Apache, AGPL) stays open. Copyleft components (for example GenieACS) may only run as separate services. | Owner: "proceed with the best way" | Approved (default) |
+| D13 | 2026-12-12 | Multi-tenancy is built in from v1 (row-level security). Self-hosted single-tenant deployment means one tenant, so the same code also supports a hosted SaaS. | P1 §12 Q2 | Approved (default) |
+| D14 | 2026-12-12 | Driver development uses recorded device fixtures and the SDK simulator. Real lab hardware is used to validate before each driver is released. | P1 §12 Q3 | Approved (default) |
+| D15 | 2026-12-12 | The UI uses an i18n framework from day one. English ships at launch, and es, pt, fr, sw and ar (right-to-left) are next. | P1 §12 Q4 | Approved (default) |
+| D16 | 2026-12-12 | Integrations are generic first: REST, webhooks, and TypeScript, PHP and Python SDKs. No billing vendor gets special treatment in the core. | P1 §12 Q5 | Approved (default) |
+| D17 | 2026-12-12 | The product goal is to be **universal**: any vendor (through drivers), any PON technology (GPON, XG(S)-PON, EPON, 10G-EPON), any deployment target (cPanel → Kubernetes), and any business system (through the API). Every design decision is checked against this goal. | Owner directive | Approved |
