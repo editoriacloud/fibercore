@@ -1,6 +1,6 @@
 # FiberCore OSS — Architecture Decision Log
 
-Decisions that have been approved. Any change to one of them needs a new entry that supersedes it.
+Approved and proposed decisions. Any change to an approved decision needs a new entry that supersedes it.
 
 | ID | Date | Decision | Rationale (see) | Status |
 |---|---|---|---|---|
@@ -21,3 +21,8 @@ Decisions that have been approved. Any change to one of them needs a new entry t
 | D15 | 2026-12-12 | The UI uses an i18n framework from day one. English ships at launch, and es, pt, fr, sw and ar (right-to-left) are next. | P1 §12 Q4 | Approved (default) |
 | D16 | 2026-12-12 | Integrations are generic first: REST, webhooks, and TypeScript, PHP and Python SDKs. No billing vendor gets special treatment in the core. | P1 §12 Q5 | Approved (default) |
 | D17 | 2026-12-12 | The product goal is to be **universal**: any vendor (through drivers), any PON technology (GPON, XG(S)-PON, EPON, 10G-EPON), any deployment target (cPanel → Kubernetes), and any business system (through the API). Every design decision is checked against this goal. | Owner directive | Approved |
+| D18 | 2026-12-12 | SQL-first versioned migrations (built-in runner) and Kysely as the single data-access layer. Prisma is removed. This supersedes the "Prisma for transactional data" part of D3. | P3 §11 | **Proposed** |
+| D19 | 2026-12-12 | Telemetry retention profiles per deployment tier (`small`, `standard`, `large-native`, `timescale`), amending SRS FR-TEL-006 defaults. | P3 §7.5 | **Proposed** |
+| D20 | 2026-12-12 | Fuzzy search and tag filters run on the trigger-maintained `inv.search_doc` projection, which has no RLS, is restricted to the search module, and always takes an explicit tenant filter. | P3 §5.3–5.4 | **Proposed** |
+| D21 | 2026-12-12 | The logical PON tree is stored as an adjacency list plus a trigger-maintained closure table. | P3 §6.2 | **Proposed** |
+| D22 | 2026-12-12 | One PostgreSQL schema per bounded context, composite tenant FKs, and RLS forced on all tenant tables. | P3 §2, §5 | **Proposed** |

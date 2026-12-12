@@ -5,7 +5,7 @@
 | Document | FC-P2-001                                                         |
 | Phase    | 2 — Software Requirements Specification                           |
 | Version  | 1.0 (draft)                                                       |
-| Status   | **Awaiting approval**                                             |
+| Status   | **Approved 2026-12-12**                                           |
 | Date     | 2026-12-12                                                        |
 | Inputs   | Master brief; FC-P1-001 (Phase 1); `docs/decisions.md` (D1–D17)   |
 | Next     | Phase 3 — Database design                                         |
