@@ -1,0 +1,11 @@
+{
+  "name": "@fibercore/driver-sdk",
+  "private": true,
+  "type": "module",
+  "description": "FiberCore Driver SDK core: driver contracts, injection-safe command builder, plan executor, CLI session engine, simulator.",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

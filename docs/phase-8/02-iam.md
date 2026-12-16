@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P8-002 |
 | Phase     | 8 — Backend modules (module 2 of 8) |
-| Status    | **Awaiting approval** (D56–D63) |
+| Status    | **Approved 2026-12-16** (D56–D63) |
 | Date      | 2026-12-16 |
 | Inputs    | SRS FR-IAM-001…014, FR-SYS-001; database design FC-P3-001 (`iam` schema); API design FC-P4-001 §3 (auth), §12.1–12.2; D28 (EdDSA JWT + rotating refresh), D49 (scrypt), D51–D55 |
 | Code      | [`server/src/modules/iam/`](../../server/src/modules/iam/); migration [`server/migrations/210_iam.sql`](../../server/migrations/210_iam.sql); tests [`server/test/iam.test.ts`](../../server/test/iam.test.ts) |

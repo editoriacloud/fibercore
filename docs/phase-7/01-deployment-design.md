@@ -7,7 +7,7 @@
 | Status    | **Approved 2026-12-16** (D43–D50) |
 | Date      | 2026-12-12 |
 | Inputs    | SRS FC-P2-001 v1.2 (G5, FR-SYS-*, NFR-AVL-*, NFR-SEC-*, NFR-OBS-*, NFR-PORT-001, NFR-SCAL-004, NFR-REL-005, UC-07), database design FC-P3-001, API design FC-P4-001, driver design FC-P5-001, UI design FC-P6-001, decisions D1–D42 |
-| Artifacts | [`reference/`](reference/): working deployment skeleton. It builds the single-file artefact and includes config loader, migration runner, leader election, envelope encryption, health and metrics, graceful shutdown, Socket.IO, and a CLI. [`reference/deploy/`](reference/deploy/): Dockerfile, Compose, systemd unit, Caddy and nginx configs, env catalogue. [`reference/verify.sh`](reference/verify.sh): the checks in §16 |
+| Artifacts | [`server/`](../../server/): working deployment skeleton. It builds the single-file artefact and includes config loader, migration runner, leader election, envelope encryption, health and metrics, graceful shutdown, Socket.IO, and a CLI. [`server/deploy/`](../../server/deploy/): Dockerfile, Compose, systemd unit, Caddy and nginx configs, env catalogue. [`server/verify.sh`](../../server/verify.sh): the checks in §16 |
 | Next      | Phase 8 — Backend modules, one at a time |
 
 ---
@@ -26,7 +26,7 @@ The brief asks for one product that runs on shared cPanel hosting, a plain Linux
 
 ### 1.1 What was built and checked
 
-[`reference/`](reference/) is a runnable skeleton of the production server. It has every deployment-relevant part and none of the business modules (Phase 8 adds those). `verify.sh` builds it and tests the **built artefact**, copied to an empty folder with no `node_modules` anywhere, against a real PostgreSQL 16 as a non-superuser. It also builds the container image and runs the Compose stack.
+The deployment skeleton first built for this phase now lives on as [`server/`](../../server/) (D54); at approval time it was a runnable skeleton of the production server. It has every deployment-relevant part and none of the business modules (Phase 8 adds those). `verify.sh` builds it and tests the **built artefact**, copied to an empty folder with no `node_modules` anywhere, against a real PostgreSQL 16 as a non-superuser. It also builds the container image and runs the Compose stack.
 
 | Check | Result |
 |---|---|
@@ -189,7 +189,7 @@ All configuration comes from **environment variables**, as FR-SYS-002 requires.
 | `FC_COLLECTOR_CORE_URL`, `FC_COLLECTOR_TOKEN` / `_FILE` | — | Collector role only |
 | `FC_TEST_ROUTES` | `false` | Test endpoints. Refused in production |
 
-The full commented catalogue ships as [`.env.example`](reference/deploy/env.example).
+The full commented catalogue ships as [`.env.example`](../../server/deploy/env.example).
 
 ---
 
@@ -242,7 +242,7 @@ MySQL/MariaDB, the database cPanel always has, is **not** supported. The schema 
 
 ### 7.1 systemd (standard tier, bare metal or VM)
 
-[`fibercore.service`](reference/deploy/fibercore.service):
+[`fibercore.service`](../../server/deploy/fibercore.service):
 
 - **Runtime:** runs as a dedicated `fibercore` user; `/opt/fibercore` is read-only; `/var/lib/fibercore` is writable.
 - **Hardening:** `ProtectSystem=strict`, `NoNewPrivileges`, no capabilities, private `/tmp` and devices, native syscalls only.
@@ -256,14 +256,14 @@ Supported distributions: Ubuntu 22.04/24.04, Debian 12/13, RHEL/Rocky/Alma 9/10,
 
 ### 7.2 Docker and Compose (D50)
 
-**[`Dockerfile`](reference/deploy/Dockerfile).** The build context is the repository root.
+**[`Dockerfile`](../../server/deploy/Dockerfile).** The build context is the repository root.
 
 - The build stage runs `npm ci` with scripts disabled and then the same `build.mjs`.
 - The runtime stage is `node:22-alpine` with npm, npx and yarn removed. It holds only `dist/`, runs as the unprivileged `node` user, has `HEALTHCHECK node server.js health`, and stops on `SIGTERM`.
 - The container runs **the same `server.js` as the tarball**.
 - Behind a TLS-inspecting corporate proxy, its CA is passed as a BuildKit secret, which never ends up in a layer.
 
-**[`compose.yaml`](reference/deploy/compose.yaml)** is the standard single-VM stack:
+**[`compose.yaml`](../../server/deploy/compose.yaml)** is the standard single-VM stack:
 
 - PostgreSQL 16 with a health check and its port not published. A first-run init script creates the app's own **non-superuser** owner role (D47).
 - The app waits for the database to be healthy and has `stop_grace_period: 40s`, which is longer than the drain.
@@ -346,7 +346,7 @@ The collector is what makes the cPanel tier usable for real networks. It is also
 TLS always ends at a proxy in front of FiberCore:
 
 - **cPanel:** AutoSSL with Apache or LiteSpeed.
-- **VM:** [Caddy](reference/deploy/Caddyfile), which gets certificates automatically, or [nginx](reference/deploy/nginx.conf) with Let's Encrypt.
+- **VM:** [Caddy](../../server/deploy/Caddyfile), which gets certificates automatically, or [nginx](../../server/deploy/nginx.conf) with Let's Encrypt.
 - **Kubernetes:** an ingress controller.
 
 The proxy configs pass WebSocket upgrades, keep `X-Forwarded-*` headers, raise the read timeout to 75 s (longer than Socket.IO's ping interval), and keep `/metrics` internal. FiberCore sets HSTS when it sees `https` through `X-Forwarded-Proto` (NFR-SEC-004, Phase 8 security module). In production it refuses an `http://` public URL.
@@ -393,7 +393,7 @@ Restore is the ordinary PostgreSQL restore followed by starting the app. Migrati
 
 ### 11.2 The master key (D49)
 
-Device credentials, webhook secrets and integration tokens are stored with **envelope encryption** (NFR-SEC-002), implemented in [`crypto.ts`](reference/src/crypto.ts) with `node:crypto` only:
+Device credentials, webhook secrets and integration tokens are stored with **envelope encryption** (NFR-SEC-002), implemented in [`crypto.ts`](../../server/src/platform/crypto.ts) with `node:crypto` only:
 
 - Each secret gets a fresh 256-bit **data key** and is encrypted with AES-256-GCM.
 - The data key is wrapped with the **master key** (AES-256-GCM).
@@ -500,7 +500,7 @@ The deployment skeleton becomes the composition root, and modules are added one 
 Run it with:
 
 ```bash
-cd docs/phase-7/reference
+cd server
 npm ci --ignore-scripts --omit=optional
 ./verify.sh            # needs Node 22+, a local PostgreSQL 15+; Docker optional
 ```
@@ -509,8 +509,8 @@ The script:
 
 1. type-checks and builds;
 2. creates a **non-superuser** role and two databases;
-3. runs the unit tests ([`test/`](reference/test/));
-4. copies `dist/` to an empty temporary folder, rejects any `.node` file, and runs [`verify/e2e.mjs`](reference/verify/e2e.mjs) against it;
+3. runs the unit tests ([`test/`](../../server/test/));
+4. copies `dist/` to an empty temporary folder, rejects any `.node` file, and runs [`verify/e2e.mjs`](../../server/verify/e2e.mjs) against it;
 5. if Docker is available, builds the image, checks selftest and the absence of npm, runs the Compose stack until healthy, checks that the app's database login is not a superuser, and stops it gracefully.
 
 Results from the run on 2026-12-12 (Node 22.23, PostgreSQL 16.15, Docker 29.9) are in §1.1. The Passenger harness reproduces the loader's observable behaviour: the `PhusionPassenger` global, foreign `argv` and `cwd`, an intercepted `listen()`, and configuration from `.env`. It does not reproduce Passenger's process manager. The process-manager behaviours (multiple processes, idle stop, restart) are covered by the two-instance, failover and drain checks, and installation on a real cPanel host is part of the release acceptance list (SRS §12, item 7).
