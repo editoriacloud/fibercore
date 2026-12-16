@@ -54,6 +54,7 @@ A prebuilt release (no build step, for cPanel uploads) is in [`deliverables/`](d
 | `npm run setup-token` | Print the first-run setup token |
 | `node server/dist/server.js audit-verify` | Check every tenant's audit hash chain (exit 1 if broken) |
 | `node server/dist/server.js reset-password <email>` | Give a locked-out user a temporary password |
+| `node server/dist/server.js simulate-olt` | Run a simulated Huawei MA5800 on SSH port 2222 (user/password `admin`) to try FiberCore without hardware; set `FC_DEVICE_HOST_ALLOW=127.0.0.1` on the server to manage it |
 | `npm test` | Unit and integration tests (set `FC_TEST_DATABASE_URL` to an empty database to include the database tests) |
 | `npm run verify` | Full check: tests, end-to-end on the built artefact, container image (needs local PostgreSQL; Docker optional) |
 
@@ -65,12 +66,13 @@ fibercore/
 ├── server/                 the FiberCore server (one artefact for every role)
 │   ├── src/main.ts         composition root and CLI
 │   ├── src/platform/       platform core: config, database + tenant isolation, jobs, outbox, realtime, crypto
-│   ├── src/modules/        business modules (iam/, audit/, inventory/, then drivers, provisioning, ...)
+│   ├── src/modules/        business modules (iam/, audit/, inventory/, jobs/, drivers/, then provisioning, ...)
 │   ├── migrations/         the database schema (source of truth, applied in order)
 │   ├── test/               unit and integration tests
 │   ├── deploy/             Dockerfile, Compose, systemd, Caddy, nginx, env.example
 │   └── verify.sh           full verification script
 ├── packages/driver-sdk/    OLT driver SDK: contracts, safe command builder, plan executor, CLI engine, simulator
+├── packages/drivers/       drivers bundled with the server: Huawei SmartAX, generic SNMP
 ├── docs/                   design documents, one folder per phase, and the decision log
 └── deliverables/           prebuilt release zip
 ```
@@ -90,5 +92,6 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
   - Module 1 — [Platform core](docs/phase-8/01-platform-core.md) *(approved)*
   - Module 2 — [Identity and access](docs/phase-8/02-iam.md) *(approved)*
   - Module 3 — [Audit](docs/phase-8/03-audit.md) *(approved)*
-  - Module 4 — [Inventory](docs/phase-8/04-inventory.md) *(awaiting approval)*
+  - Module 4 — [Inventory](docs/phase-8/04-inventory.md) *(approved)*
+  - Module 5 — [Driver runtime and the first driver family](docs/phase-8/05-drivers.md) *(awaiting approval: D77–D84)*
 - [Architecture decision log](docs/decisions.md)

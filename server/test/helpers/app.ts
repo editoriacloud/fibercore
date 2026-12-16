@@ -7,18 +7,20 @@ import { buildApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/platform/config.ts';
 import type { Database } from '../../src/platform/db.ts';
 import type { FcModule } from '../../src/platform/modules.ts';
+import type { JobHandler } from '../../src/platform/jobs.ts';
 import { deriveSetupToken } from '../../src/modules/iam/setup.ts';
 import { TEST_URL, quietLog } from './db.ts';
 
 export const MASTER = randomBytes(32);
 export const PW = 'correct horse battery staple';
 
-export async function buildTestApp(db: Database, modules: FcModule[]): Promise<FastifyInstance> {
+/** Job handlers registered by the modules are put in `jobs` when given (tests run their own JobRunner). */
+export async function buildTestApp(db: Database, modules: FcModule[], jobs?: Map<string, JobHandler>): Promise<FastifyInstance> {
   const cfg = loadConfig({ env: { DATABASE_URL: TEST_URL ?? 'postgres://x@y/z', FC_MASTER_KEY: MASTER.toString('base64'), NODE_ENV: 'test' }, appDir: '/nonexistent', fileExists: () => false });
   const app = buildApp({ cfg, version: 't', appDir: '/nonexistent', db, isReady: () => true, isDraining: () => false, logger: false });
   const routes: { p: (api: FastifyInstance) => Promise<void> | void; root: boolean }[] = [];
   const hooks: ((app: FastifyInstance) => void)[] = [];
-  for (const m of modules) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job() {}, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {} });
+  for (const m of modules) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job(k, h) { jobs?.set(k, h); }, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {} });
   for (const h of hooks) h(app);
   for (const r of routes) await app.register(async (api) => { await r.p(api); }, r.root ? {} : { prefix: '/api/v1' });
   await app.ready();

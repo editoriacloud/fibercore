@@ -1,0 +1,10 @@
+{
+  "name": "@fibercore/drivers",
+  "private": true,
+  "type": "module",
+  "description": "Drivers bundled with FiberCore: Huawei SmartAX (MA56xx/MA58xx) and a generic SNMP fallback. Built on @fibercore/driver-sdk.",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\""
+  }
+}

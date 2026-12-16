@@ -283,6 +283,12 @@ async function main() {
     if (!/^\d+$/.test(port)) process.exit(0);
     try { const r = await fetch(`http://127.0.0.1:${port}/health/live`, { signal: AbortSignal.timeout(3000) }); process.exit(r.ok ? 0 : 1); } catch { process.exit(1); }
   }
+  const standalone = MODULES.find((m) => m.commands?.[cmd]?.noDatabase)?.commands?.[cmd];
+  if (standalone) {
+    // Needs neither configuration nor a database (e.g. simulate-olt).
+    const noop = () => undefined;
+    process.exit(await standalone.run({ cfg: null as never, roles: new Set(), db: null as never, log: { info: noop, warn: noop, error: noop }, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop }, process.argv.slice(3)));
+  }
   const cfg = config();
   if (cmd === 'config') { process.stdout.write(JSON.stringify(redacted(cfg), null, 2) + '\n'); return; }
   if (cmd === 'migrate') { await runMigrations(cfg); return; }
@@ -298,10 +304,11 @@ async function main() {
 /** Module CLI commands (`node server.js <command> [args]`), run with a database but no HTTP. */
 async function runModuleCommand(cfg: Config, cmd: string, args: string[]): Promise<number> {
   const mod = MODULES.find((m) => m.commands?.[cmd]);
-  if (!mod || !cfg.databaseUrl) return -1;
+  if (!mod) return -1;
+  if (!cfg.databaseUrl) return -1;
+  const noop = () => undefined;
   const db = new Database({ connectionString: cfg.databaseUrl, max: 2, applicationName: `fibercore-cli-${cmd}` });
   const quiet = { info: () => undefined, warn: (o: object, m?: string) => log('warn', o, m ?? ''), error: (o: object, m?: string) => log('error', o, m ?? '') };
-  const noop = () => undefined;
   try {
     return await mod.commands![cmd]!.run({ cfg, roles: cfg.roles, db, log: quiet, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop }, args);
   } finally { await db.close(); }

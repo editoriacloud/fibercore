@@ -42,5 +42,5 @@ export interface FcModule {
   /** Called once the process is listening (e.g. first-run notices). */
   started?(): void | Promise<void>;
   /** CLI commands: `node server.js <name> [args]`. They get a context without HTTP. */
-  readonly commands?: Readonly<Record<string, { readonly help: string; run(ctx: ModuleContext, args: readonly string[]): Promise<number> }>>;
+  readonly commands?: Readonly<Record<string, { readonly help: string; readonly noDatabase?: boolean; run(ctx: ModuleContext, args: readonly string[]): Promise<number> }>>;
 }
