@@ -67,9 +67,16 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D61 | 2026-12-16 | scrypt hashing with bounded concurrency (2 running, 50 queued, then 429) and a dummy hash for unknown accounts; confirms D49 scrypt in place of FR-IAM-001's argon2id. | P8-2 §4 | Approved |
 | D62 | 2026-12-16 | Additive endpoints: `/auth/sessions`, `/auth/password`, `/auth/mfa/totp*`, `/setup`, `/users/{id}/mfa`, `/users/{id}/sessions`; CLI `setup-token` and `reset-password`. | P8-2 §4 | Approved |
 | D63 | 2026-12-16 | Every `/api/v1` route declares `config.permission`; the server refuses to start otherwise (FR-IAM-014). | P8-2 §4 | Approved |
-| D64 | 2026-12-16 | Audit entries from an HTTP hook for every non-GET request (including denied and failed), from services for security events, and from domain modules via `recordAudit(tx)` in their transaction; hook write failures are logged and counted. | P8-3 §7 | Proposed |
-| D65 | 2026-12-16 | The audit hash chain follows the sealer-assigned `seq`; canonical form, sealing and verification are SQL functions, exposed through the API and the `audit-verify` CLI. | P8-3 §7 | Proposed |
-| D66 | 2026-12-16 | Each sealing run logs the chain head as an external anchor against a full rewrite by a database administrator. | P8-3 §7 | Proposed |
-| D67 | 2026-12-16 | Partition maintenance at every start and hourly on the leader; `ModuleContext.periodic` for leader-only periodic tasks. | P8-3 §7 | Proposed |
-| D68 | 2026-12-16 | Audit entries kept indefinitely until the R2 archive-then-drop (FR-AUD-005); device commands 400 days. | P8-3 §7 | Proposed |
-| D69 | 2026-12-16 | Sign-in failures for unknown emails are not in any tenant's audit log; rate limits and the server log cover them. | P8-3 §7 | Proposed |
+| D64 | 2026-12-16 | Audit entries from an HTTP hook for every non-GET request (including denied and failed), from services for security events, and from domain modules via `recordAudit(tx)` in their transaction; hook write failures are logged and counted. | P8-3 §7 | Approved |
+| D65 | 2026-12-16 | The audit hash chain follows the sealer-assigned `seq`; canonical form, sealing and verification are SQL functions, exposed through the API and the `audit-verify` CLI. | P8-3 §7 | Approved |
+| D66 | 2026-12-16 | Each sealing run logs the chain head as an external anchor against a full rewrite by a database administrator. | P8-3 §7 | Approved |
+| D67 | 2026-12-16 | Partition maintenance at every start and hourly on the leader; `ModuleContext.periodic` for leader-only periodic tasks. | P8-3 §7 | Approved |
+| D68 | 2026-12-16 | Audit entries kept indefinitely until the R2 archive-then-drop (FR-AUD-005); device commands 400 days. | P8-3 §7 | Approved |
+| D69 | 2026-12-16 | Sign-in failures for unknown emails are not in any tenant's audit log; rate limits and the server log cover them. | P8-3 §7 | Approved |
+| D70 | 2026-12-16 | Credential secrets are write-only, sealed per row (row id as AAD) and validated per kind; the API shows only which secret fields are set; `openCredential()` is the only plaintext path. | P8-4 §7 | Proposed |
+| D71 | 2026-12-16 | Management addresses that are loopback, link-local (cloud metadata), unspecified or multicast are refused; `FC_DEVICE_HOST_ALLOW` lists exceptions; drivers re-check after DNS. | P8-4 §7 | Proposed |
+| D72 | 2026-12-16 | ONU model equipment-ID patterns are case-insensitive globs, not regular expressions; built-in models synced from code and read-only; tenant models win. | P8-4 §7 | Proposed |
+| D73 | 2026-12-16 | Physical inventory reconciled from driver snapshots without deleting rows, with asset history and `olt.inventory_synced` / `olt.inventory_changed` events. | P8-4 §7 | Proposed |
+| D74 | 2026-12-16 | Scopes: site grants cover their OLTs and ONUs; out of scope is 404; tenant-level objects need tenant-wide permission; delegated ONUs need tenant-wide permission. | P8-4 §7 | Proposed |
+| D75 | 2026-12-16 | OLT removal is a soft delete refused while ONUs remain; `setOnuOperState()` is the only writer of ONU state and ignores stale observations. | P8-4 §7 | Proposed |
+| D76 | 2026-12-16 | `auditInTx()` records domain changes inside their transaction; additive endpoints `/regions`, `/olts/{id}/boards`, `/olts/{id}/asset-history`. | P8-4 §7 | Proposed |

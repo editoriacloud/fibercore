@@ -65,7 +65,7 @@ fibercore/
 ├── server/                 the FiberCore server (one artefact for every role)
 │   ├── src/main.ts         composition root and CLI
 │   ├── src/platform/       platform core: config, database + tenant isolation, jobs, outbox, realtime, crypto
-│   ├── src/modules/        business modules (iam/, audit/, then inventory, drivers, provisioning, ...)
+│   ├── src/modules/        business modules (iam/, audit/, inventory/, then drivers, provisioning, ...)
 │   ├── migrations/         the database schema (source of truth, applied in order)
 │   ├── test/               unit and integration tests
 │   ├── deploy/             Dockerfile, Compose, systemd, Caddy, nginx, env.example
@@ -89,5 +89,6 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
 - Phase 8 — Backend modules ([`server/`](server/)):
   - Module 1 — [Platform core](docs/phase-8/01-platform-core.md) *(approved)*
   - Module 2 — [Identity and access](docs/phase-8/02-iam.md) *(approved)*
-  - Module 3 — [Audit](docs/phase-8/03-audit.md) *(awaiting approval)*
+  - Module 3 — [Audit](docs/phase-8/03-audit.md) *(approved)*
+  - Module 4 — [Inventory](docs/phase-8/04-inventory.md) *(awaiting approval)*
 - [Architecture decision log](docs/decisions.md)

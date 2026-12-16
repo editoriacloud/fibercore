@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P8-003 |
 | Phase     | 8 — Backend modules (module 3 of 8, FC-P7-001 §15) |
-| Status    | **Awaiting approval** (D64–D69) |
+| Status    | **Approved 2026-12-16** (D64–D69) |
 | Date      | 2026-12-16 |
 | Inputs    | SRS FR-AUD-001…006; database design FC-P3-001 (`audit` schema, 020_audit.sql, partition policy); API design FC-P4-001 §11–12; D51–D63 |
 | Code      | [`server/src/modules/audit/`](../../server/src/modules/audit/), [`server/src/platform/partitions.ts`](../../server/src/platform/partitions.ts); migration [`server/migrations/220_audit.sql`](../../server/migrations/220_audit.sql); tests [`server/test/audit.test.ts`](../../server/test/audit.test.ts) |

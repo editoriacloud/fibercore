@@ -1,3 +1,4 @@
+import { inventoryModule } from './inventory/index.ts';
 import { auditModule } from './audit/index.ts';
 import { iamModule } from './iam/index.ts';
 /**
@@ -6,4 +7,4 @@ import { iamModule } from './iam/index.ts';
  */
 import type { FcModule } from '../platform/modules.ts';
 
-export const MODULES: readonly FcModule[] = [iamModule, auditModule];
+export const MODULES: readonly FcModule[] = [iamModule, auditModule, inventoryModule];
