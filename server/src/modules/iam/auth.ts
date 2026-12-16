@@ -15,11 +15,12 @@ import { open, seal, keyId, type Sealed } from '../../platform/crypto.ts';
 import type { SigningKeys } from './tokens.ts';
 import type { Hasher } from './passwords.ts';
 import { verifyTotp } from './totp.ts';
+import { recordAudit, type Outcome } from '../audit/service.ts';
 
 export const sha256 = (s: string | Buffer) => createHash('sha256').update(s).digest();
 export const newToken = () => randomBytes(32).toString('base64url');
 
-export interface ClientMeta { readonly ip: string | null; readonly userAgent: string | null }
+export interface ClientMeta { readonly ip: string | null; readonly userAgent: string | null; readonly requestId?: string }
 export interface Tokens { status: 'authenticated'; access_token: string; token_type: 'Bearer'; expires_in: number; refresh_token: string; session_id: string }
 export interface Challenge { status: 'mfa_required'; challenge_token: string; methods: ('totp' | 'recovery_code')[] }
 
@@ -55,31 +56,45 @@ export class AuthService {
        WHERE lower(u.email) = lower(${email})`.execute(tx)).rows[0] ?? null);
   }
 
+  /** Security event (FR-AUD-006), in the given transaction or a new one. */
+  private async sec(tx: Tx | null, tenantId: string, userId: string, action: string, outcome: Outcome, meta: ClientMeta, metadata?: Record<string, unknown>) {
+    const e = { tenantId, actor: { type: 'user' as const, id: userId }, action, outcome, targetType: 'user', targetId: userId, metadata: metadata ?? null, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId ?? null };
+    if (tx) await recordAudit(tx, e); else await this.db.system((t) => recordAudit(t, e));
+  }
+
   async login(email: string, password: string, meta: ClientMeta): Promise<Tokens | Challenge> {
     const u = await this.loadByEmail(email);
     const locked = !!u?.locked_until && u.locked_until.getTime() > Date.now();
     // Always pay for one hash, whatever the account state (no timing oracle).
     const ok = await this.hasher.verify(password, u && !locked ? u.password_hash : null);
-    if (!u || locked) throw unauth();
+    if (!u) throw unauth(); // unknown email: no tenant to attribute it to; the server log and rate limits cover it
+    if (locked) { await this.sec(null, u.tenant_id, u.id, 'auth.login', 'denied', meta, { reason: 'locked' }); throw unauth(); }
     if (!ok) {
-      await this.db.system((tx) => sql`
+      await this.db.system(async (tx) => {
+        const r = (await sql<{ locked_until: Date | null; failed_login_count: number }>`
         UPDATE iam.user SET failed_login_count = failed_login_count + 1,
                locked_until = CASE WHEN failed_login_count + 1 >= ${LOCK_AFTER}
                                    THEN now() + make_interval(mins => least(60, power(2, failed_login_count + 1 - ${LOCK_AFTER})::int))
                                    ELSE locked_until END
-         WHERE id = ${u.id}`.execute(tx));
+         WHERE id = ${u.id} RETURNING locked_until, failed_login_count`.execute(tx)).rows[0]!;
+        await this.sec(tx, u.tenant_id, u.id, 'auth.login', 'failure', meta, { reason: 'bad_password', failed_count: r.failed_login_count });
+        if (r.failed_login_count >= LOCK_AFTER) await this.sec(tx, u.tenant_id, u.id, 'auth.lockout', 'success', meta, { locked_until: r.locked_until?.toISOString() });
+      });
       throw unauth();
     }
-    if (u.status !== 'active' || u.tenant_status !== 'active') throw unauth();
+    if (u.status !== 'active' || u.tenant_status !== 'active') { await this.sec(null, u.tenant_id, u.id, 'auth.login', 'denied', meta, { reason: u.status !== 'active' ? `user_${u.status}` : `tenant_${u.tenant_status}` }); throw unauth(); }
     await this.db.system((tx) => sql`UPDATE iam.user SET failed_login_count = 0, locked_until = NULL WHERE id = ${u.id}`.execute(tx));
 
     if (u.has_totp) {
       const token = newToken();
       await this.db.tenant(u.tenant_id, (tx) => sql`INSERT INTO iam.mfa_challenge (tenant_id, user_id, token_hash, expires_at, ip, user_agent)
         VALUES (${u.tenant_id}, ${u.id}, ${sha256(token)}, now() + interval '5 minutes', ${meta.ip}, ${meta.userAgent})`.execute(tx));
+      await this.sec(null, u.tenant_id, u.id, 'auth.login', 'success', meta, { second_factor: 'required' });
       return { status: 'mfa_required', challenge_token: token, methods: ['totp', 'recovery_code'] };
     }
-    return this.openSession(u.tenant_id, u.id, ['pwd'], false, meta);
+    const t = await this.openSession(u.tenant_id, u.id, ['pwd'], false, meta);
+    await this.sec(null, u.tenant_id, u.id, 'auth.login', 'success', meta, { session_id: t.session_id });
+    return t;
   }
 
   async verifyMfa(challengeToken: string, code: string, meta: ClientMeta): Promise<Tokens> {
@@ -93,10 +108,13 @@ export class AuthService {
       if (cur.used || cur.attempts >= MAX_MFA_ATTEMPTS) return false;
       const good = await this.checkSecondFactor(tx, ch.user_id, code);
       await sql`UPDATE iam.mfa_challenge SET attempts = attempts + 1, used_at = CASE WHEN ${good} THEN now() ELSE NULL END WHERE id = ${ch.id}`.execute(tx);
+      if (!good) await this.sec(tx, ch.tenant_id, ch.user_id, 'auth.mfa.verify', 'failure', meta, { attempt: cur.attempts + 1 });
       return good;
     });
     if (!accepted) throw new Problem('unauthenticated', 'The code is not valid.');
-    return this.openSession(ch.tenant_id, ch.user_id, ['pwd', 'mfa'], true, meta);
+    const t = await this.openSession(ch.tenant_id, ch.user_id, ['pwd', 'mfa'], true, meta);
+    await this.sec(null, ch.tenant_id, ch.user_id, 'auth.mfa.verify', 'success', meta, { session_id: t.session_id });
+    return t;
   }
 
   /** TOTP code (with replay protection) or a single-use recovery code. */
@@ -170,6 +188,7 @@ export class AuthService {
       if (t.revoked || t.expired || !t.user_ok) return { kind: 'denied' as const };
       if (t.used_s !== null && t.used_s >= this.reuseGraceS) {
         await sql`UPDATE iam.session SET revoked_at = now(), revoked_reason = 'reuse_detected' WHERE id = ${row.session_id}`.execute(tx);
+        await this.sec(tx, row.tenant_id, t.user_id, 'auth.refresh.reuse_detected', 'denied', meta, { session_id: row.session_id, reused_after_s: Math.round(t.used_s) });
         return { kind: 'reuse' as const };
       }
       await sql`UPDATE iam.refresh_token SET used_at = coalesce(used_at, now()) WHERE id = ${row.id}`.execute(tx);

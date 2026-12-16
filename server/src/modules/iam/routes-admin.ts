@@ -18,6 +18,8 @@ import { ALL_PERMISSIONS, PERMISSIONS, isPermission, type Permission } from './p
 import { assertPasswordOk } from './passwords.ts';
 import { etag, idParams, ifMatch } from './http.ts';
 import { userOnly } from './routes-auth.ts';
+import { note } from '../audit/hook.ts';
+import { diff } from '../audit/service.ts';
 
 const ASSIGNMENT = { type: 'object', additionalProperties: false, properties: {
   role_id: { type: 'string', format: 'uuid' }, role_key: { type: 'string', maxLength: 63 },
@@ -156,7 +158,9 @@ export function adminRoutes(d: IamDeps) {
           WHERE id = ${id}`.execute(tx);
         void set; void r;
         if (b.status === 'disabled') (await d.auth.revokeAllSessions(tx, id, 'admin')).forEach((s) => d.authn.invalidateSession(s));
-        return loadUser(tx, id);
+        const after = await loadUser(tx, id);
+        note(req, { changes: diff(cur, after, ['display_name', 'status', 'locale', 'timezone', 'mfa_required']) });
+        return after;
       });
       d.authn.invalidateUser(id);
       return reply.header('etag', etag(u.version)).send(u);
@@ -171,11 +175,13 @@ export function adminRoutes(d: IamDeps) {
       if (id === p.id) throw new Problem('conflict', 'You cannot change your own roles. Ask another administrator.');
       await assertNotStronger(p, p.tenantId, id);
       const u = await d.db.tenant(p.tenantId, async (tx) => {
-        await loadUser(tx, id);
+        const before = await loadUser(tx, id);
         const list = await resolveAssignments(tx, p, (req.body as { roles: AssignmentIn[] }).roles);
         await writeAssignments(tx, p.tenantId, id, actorId(req), list);
         await sql`UPDATE iam.user SET updated_at = now() WHERE id = ${id}`.execute(tx);
-        return loadUser(tx, id);
+        const after = await loadUser(tx, id);
+        note(req, { changes: diff(before, after, ['roles']) });
+        return after;
       });
       d.authn.invalidateUser(id);
       return u;
@@ -275,6 +281,8 @@ export function adminRoutes(d: IamDeps) {
         if (want !== null && cur.version !== want) throw new Problem('version_mismatch', `The role is at version ${cur.version}.`);
         assertWithinOwn(p, cur.permissions, 'change a role that has');
         if (b.permissions) checkPerms(p, b.permissions);
+        const before = (await sql<Record<string, unknown>>`SELECT name, description, permissions FROM iam.role WHERE id = ${id}`.execute(tx)).rows[0]!;
+        note(req, { changes: diff(before, { name: b.name ?? before.name, description: 'description' in b ? b.description : before.description, permissions: b.permissions ?? before.permissions }) });
         return (await sql`UPDATE iam.role SET name = coalesce(${b.name ?? null}, name),
             description = ${'description' in b ? sql`${b.description}` : sql`description`},
             permissions = coalesce(${b.permissions ?? null}::text[], permissions)
@@ -340,6 +348,7 @@ export function adminRoutes(d: IamDeps) {
                   ${b.allowed_cidrs?.length ? sql`${b.allowed_cidrs}::cidr[]` : sql`NULL`}, ${b.expires_at ?? null}, ${p.id})
           RETURNING id, name, prefix, scopes, allowed_cidrs::text[] AS allowed_cidrs, expires_at, last_used_at, created_by, created_at`.execute(tx)).rows[0]!;
       });
+      note(req, { metadata: { name: b.name, prefix, scopes: b.scopes, allowed_cidrs: b.allowed_cidrs ?? null, expires_at: b.expires_at ?? null } });
       return reply.code(201).header('location', `/api/v1/api-keys/${row.id}`).send({ ...row, secret: `${prefix}_${secret}` });
     });
 

@@ -14,6 +14,7 @@ import type { IamDeps } from './deps.ts';
 import { AuthService } from './auth.ts';
 import { assertPasswordOk } from './passwords.ts';
 import { meta, sendTokens } from './http.ts';
+import { note } from '../audit/hook.ts';
 
 export const deriveSetupToken = (master: Buffer, installationId: string) => createHmac('sha256', master).update(`fibercore setup:${installationId}`).digest('base64url').slice(0, 32);
 
@@ -53,6 +54,7 @@ export function setupRoutes(d: IamDeps) {
       if (!AuthService.same(b.setup_token, await d.setupToken())) throw new Problem('unauthenticated', 'The setup token is not correct. Run `node server.js setup-token` on the server, or look for it in the start-up log.');
       assertPasswordOk(b.admin.password, { email: b.admin.email }, '/admin/password');
       const { tenantId, userId } = await createFirstAdmin(d.db, await d.hasher.hash(b.admin.password), b);
+      note(req, { tenantId, actor: { type: 'user', id: userId }, action: 'setup.complete', targetType: 'tenant', targetId: tenantId, metadata: { admin_user_id: userId } });
       const t = await d.auth.openSession(tenantId, userId, ['pwd'], false, meta(req));
       return reply.code(201).send(sendTokens(req, reply, t, d.secureCookies, d.auth.refreshTtlDays * 86_400));
     });

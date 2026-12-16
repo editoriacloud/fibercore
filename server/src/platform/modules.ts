@@ -30,6 +30,8 @@ export interface ModuleContext {
   sink(s: OutboxSink): void;
   /** Add a realtime authorizer; the first that recognises a credential wins. */
   realtimeAuth(fn: RealtimeAuthorize): void;
+  /** Cluster-wide periodic work: runs only on the scheduler leader, never twice at once. */
+  periodic(name: string, everyMs: number, fn: () => Promise<void>): void;
   /** Extra Prometheus lines for /metrics. */
   metrics(fn: () => string[]): void;
 }
