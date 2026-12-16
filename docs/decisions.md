@@ -67,3 +67,9 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D61 | 2026-12-16 | scrypt hashing with bounded concurrency (2 running, 50 queued, then 429) and a dummy hash for unknown accounts; confirms D49 scrypt in place of FR-IAM-001's argon2id. | P8-2 §4 | Approved |
 | D62 | 2026-12-16 | Additive endpoints: `/auth/sessions`, `/auth/password`, `/auth/mfa/totp*`, `/setup`, `/users/{id}/mfa`, `/users/{id}/sessions`; CLI `setup-token` and `reset-password`. | P8-2 §4 | Approved |
 | D63 | 2026-12-16 | Every `/api/v1` route declares `config.permission`; the server refuses to start otherwise (FR-IAM-014). | P8-2 §4 | Approved |
+| D64 | 2026-12-16 | Audit entries from an HTTP hook for every non-GET request (including denied and failed), from services for security events, and from domain modules via `recordAudit(tx)` in their transaction; hook write failures are logged and counted. | P8-3 §7 | Proposed |
+| D65 | 2026-12-16 | The audit hash chain follows the sealer-assigned `seq`; canonical form, sealing and verification are SQL functions, exposed through the API and the `audit-verify` CLI. | P8-3 §7 | Proposed |
+| D66 | 2026-12-16 | Each sealing run logs the chain head as an external anchor against a full rewrite by a database administrator. | P8-3 §7 | Proposed |
+| D67 | 2026-12-16 | Partition maintenance at every start and hourly on the leader; `ModuleContext.periodic` for leader-only periodic tasks. | P8-3 §7 | Proposed |
+| D68 | 2026-12-16 | Audit entries kept indefinitely until the R2 archive-then-drop (FR-AUD-005); device commands 400 days. | P8-3 §7 | Proposed |
+| D69 | 2026-12-16 | Sign-in failures for unknown emails are not in any tenant's audit log; rate limits and the server log cover them. | P8-3 §7 | Proposed |

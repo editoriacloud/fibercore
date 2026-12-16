@@ -8,7 +8,7 @@
 | Date      | 2026-12-16 |
 | Inputs    | SRS FR-IAM-001…014, FR-SYS-001; database design FC-P3-001 (`iam` schema); API design FC-P4-001 §3 (auth), §12.1–12.2; D28 (EdDSA JWT + rotating refresh), D49 (scrypt), D51–D55 |
 | Code      | [`server/src/modules/iam/`](../../server/src/modules/iam/); migration [`server/migrations/210_iam.sql`](../../server/migrations/210_iam.sql); tests [`server/test/iam.test.ts`](../../server/test/iam.test.ts) |
-| Next      | Module 3 — Inventory (sites, OLTs, credentials, discovery) |
+| Next      | Module 3 — Audit (hash-chained log, verification) |
 
 ---
 

@@ -18,7 +18,7 @@ export function authRoutes(d: IamDeps) {
 
   return async (api: FastifyInstance) => {
     api.post('/auth/login', {
-      config: { permission: 'public' },
+      config: { audit: false, permission: 'public' },
       schema: { body: { type: 'object', additionalProperties: false, required: ['email', 'password'], properties: { email: { type: 'string', minLength: 3, maxLength: 254 }, password: { type: 'string', minLength: 1, maxLength: 1024 } } } },
     }, async (req, reply) => {
       const b = req.body as { email: string; password: string };
@@ -29,7 +29,7 @@ export function authRoutes(d: IamDeps) {
     });
 
     api.post('/auth/mfa/verify', {
-      config: { permission: 'public' },
+      config: { audit: false, permission: 'public' },
       schema: { body: { type: 'object', additionalProperties: false, required: ['challenge_token', 'code'], properties: { challenge_token: { type: 'string', maxLength: 100 }, code: { type: 'string', pattern: '^[0-9]{6}$|^[A-Za-z0-9-]{10,20}$' } } } },
     }, async (req, reply) => {
       limit(perIp, `ip:${req.ip}`, reply);
@@ -38,7 +38,7 @@ export function authRoutes(d: IamDeps) {
     });
 
     api.post('/auth/refresh', {
-      config: { permission: 'public' },
+      config: { audit: false, permission: 'public' },
       schema: { body: { anyOf: [{ type: 'null' }, { type: 'object', additionalProperties: false, properties: { refresh_token: { type: 'string', maxLength: 100 } } }] } },
     }, async (req, reply) => {
       limit(refreshPerIp, `ip:${req.ip}`, reply);

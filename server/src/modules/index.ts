@@ -1,3 +1,4 @@
+import { auditModule } from './audit/index.ts';
 import { iamModule } from './iam/index.ts';
 /**
  * Installed modules, in dependency order. Phase 8 adds one at a time
@@ -5,4 +6,4 @@ import { iamModule } from './iam/index.ts';
  */
 import type { FcModule } from '../platform/modules.ts';
 
-export const MODULES: readonly FcModule[] = [iamModule];
+export const MODULES: readonly FcModule[] = [iamModule, auditModule];

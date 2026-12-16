@@ -24,6 +24,7 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { buildApp } from './app.ts';
 import { MODULES } from './modules/index.ts';
+import { maintainPartitions } from './platform/partitions.ts';
 import { testingModule } from './modules/testing.ts';
 import { loadConfig, redacted, ConfigError, TIER_DEFAULTS, type Config } from './platform/config.ts';
 import { Database } from './platform/db.ts';
@@ -136,6 +137,11 @@ async function start(cfg: Config) {
   const sinks: OutboxSink[] = [];
   const handlers: [string, JobHandler][] = [];
   const realtimeAuths: RealtimeAuthorize[] = [];
+  const periodics: { name: string; everyMs: number; fn: () => Promise<void> }[] = [];
+  if (db) {
+    const r = await maintainPartitions(db);
+    if (r.created || r.dropped) log('info', r, 'partitions maintained');
+  }
 
   const app = buildApp({
     cfg, version: VERSION, appDir: APP_DIR, db,
@@ -160,6 +166,7 @@ async function start(cfg: Config) {
         sink: (s) => { sinks.push(s); },
         realtimeAuth: (fn) => { realtimeAuths.push(fn); },
         metrics: (fn) => { metricSources.push(fn); },
+        periodic: (name, everyMs, fn) => { periodics.push({ name, everyMs, fn }); },
       });
       app.log.info({ module: mod.name }, 'module registered');
     }
@@ -190,7 +197,7 @@ async function start(cfg: Config) {
 
   // ---- Scheduler role: leadership with a fencing token ----
   let elector: LeaderElector | null = null;
-  let housekeeping: NodeJS.Timeout | null = null;
+  let housekeeping: { close(): void } | null = null;
   const nodes = db ? new NodeRegistry(db, nodeId, [...cfg.roles], VERSION, () => ({ jobs_running: runner?.running ?? 0, leader: state.leader })) : null;
   await nodes?.start();
   if (cfg.roles.has('scheduler') && db) {
@@ -204,8 +211,19 @@ async function start(cfg: Config) {
     });
     elector.start();
     // The scheduler module (Phase 8) adds due polls, retention and backups; platform housekeeping is here.
-    housekeeping = setInterval(() => { if (state.leader) void nodes!.prune().catch(() => undefined); }, 600_000);
-    housekeeping.unref();
+    periodics.push({ name: 'nodes.prune', everyMs: 600_000, fn: () => nodes!.prune().then(() => undefined) });
+    periodics.push({ name: 'partitions', everyMs: 3_600_000, fn: async () => { const r = await maintainPartitions(db); if (r.created || r.dropped) app.log.info(r, 'partitions maintained'); } });
+    // Each task runs on the leader only, and a slow run is never overlapped by the next.
+    const timers = periodics.map((t) => {
+      let busy = false;
+      const tick = () => {
+        if (!state.leader || busy || state.draining) return;
+        busy = true;
+        void t.fn().catch((e) => app.log.warn({ task: t.name, err: (e as Error).message }, 'periodic task failed')).finally(() => { busy = false; });
+      };
+      const h = setInterval(tick, t.everyMs); h.unref(); return h;
+    });
+    housekeeping = { close: () => timers.forEach(clearInterval) };
   }
   if (cfg.roles.has('poller')) app.log.info({ role: 'poller' }, 'poller role started (stub: telemetry module, Phase 8)');
 
@@ -234,7 +252,7 @@ async function start(cfg: Config) {
     app.log.info({ signal, timeoutMs: cfg.shutdownTimeoutMs }, 'shutting down: draining');
     const force = setTimeout(() => { app.log.error('shutdown timeout reached; exiting'); process.exit(1); }, cfg.shutdownTimeoutMs);
     force.unref();
-    if (housekeeping) clearInterval(housekeeping);
+    housekeeping?.close();
     await elector?.stop();
     // Running jobs get most of the budget; unfinished ones are retried elsewhere after their lease expires.
     await runner?.stop(Math.max(1000, cfg.shutdownTimeoutMs - 5000));
@@ -285,7 +303,7 @@ async function runModuleCommand(cfg: Config, cmd: string, args: string[]): Promi
   const quiet = { info: () => undefined, warn: (o: object, m?: string) => log('warn', o, m ?? ''), error: (o: object, m?: string) => log('error', o, m ?? '') };
   const noop = () => undefined;
   try {
-    return await mod.commands![cmd]!.run({ cfg, roles: cfg.roles, db, log: quiet, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop }, args);
+    return await mod.commands![cmd]!.run({ cfg, roles: cfg.roles, db, log: quiet, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop }, args);
   } finally { await db.close(); }
 }
 

@@ -219,7 +219,7 @@ try {
   });
 
   // 8. Selftest needs no configuration.
-  await check('IAM: setup token from the CLI, first admin, signed-in API call, JWKS', async () => {
+  await check('IAM + audit: setup token from the CLI, first admin, signed-in API call, JWKS, sealed and verified audit chain', async () => {
     const tok = spawnSync(process.execPath, ['server.js', 'setup-token'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
     assert.equal(tok.status, 0, tok.stderr);
     const setupToken = tok.stdout.trim();
@@ -235,6 +235,14 @@ try {
     assert.equal((await fetch('http://127.0.0.1:3714/api/v1/users')).status, 401);
     const j = await (await fetch('http://127.0.0.1:3714/.well-known/jwks.json')).json();
     assert.equal(j.keys[0].crv, 'Ed25519');
+    // Audit: the leader seals the chain in the background; the CLI verifies it.
+    const nu = await post('/users', { email: 'noc@e2e.test', display_name: 'NOC', password: 'end to end passphrase 2' }, access_token);
+    assert.equal(nu.status, 201, await nu.clone().text());
+    const auditOk = await waitFor(async () => { const r = await (await fetch('http://127.0.0.1:3714/api/v1/audit-entries/verify', { headers: { authorization: `Bearer ${access_token}` } })).json(); return r.ok && r.checked >= 2 && r.unsealed === 0; }, 20_000);
+    assert.ok(auditOk, 'audit chain sealed and verified by the running server');
+    const av = spawnSync(process.execPath, ['server.js', 'audit-verify'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
+    assert.equal(av.status, 0, av.stdout + av.stderr);
+    assert.match(av.stdout, /^ok\s+e2e: \d+ entries/m);
     const rp = spawnSync(process.execPath, ['server.js', 'reset-password', 'admin@e2e.test'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
     assert.equal(rp.status, 0, rp.stderr);
     // Another process changed the database: the server's 30 s session cache bounds the delay.

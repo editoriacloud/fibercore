@@ -18,6 +18,7 @@ export async function resetDatabase(): Promise<void> {
     for (const r of rows) await c.query(`DROP SCHEMA "${r.n}" CASCADE`);
     await c.query('DROP TABLE IF EXISTS public.fc_schema_migrations, public.t_mig');
     await migrate(c, readMigrations(MIGRATIONS), quiet);
+    await c.query("BEGIN; SET LOCAL fc.system = 'on'; SELECT fc.maintain_partitions(); COMMIT");
   } finally { await c.end(); }
 }
 

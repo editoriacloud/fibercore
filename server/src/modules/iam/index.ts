@@ -18,6 +18,7 @@ import { adminRoutes } from './routes-admin.ts';
 import { authRoutes, jwksRoute } from './routes-auth.ts';
 import { deriveSetupToken, needsSetup, setupRoutes } from './setup.ts';
 import { SigningKeys } from './tokens.ts';
+import { recordAudit } from '../audit/service.ts';
 
 export interface IamOptions { reuseGraceS?: number; loginPerMinute?: number; accessTtlSeconds?: number }
 
@@ -107,7 +108,11 @@ export function createIamModule(o: IamOptions = {}): FcModule {
             const u = (await sql<{ id: string }>`UPDATE iam.user SET password_hash = ${hash}, must_change_password = true, password_changed_at = now(),
                 failed_login_count = 0, locked_until = NULL, status = CASE WHEN status = 'locked' THEN 'active' ELSE status END
               WHERE lower(email) = lower(${email}) RETURNING id`.execute(tx)).rows;
-            for (const r of u) await d.auth.revokeAllSessions(tx, r.id, 'admin');
+            for (const r of u) {
+              await d.auth.revokeAllSessions(tx, r.id, 'admin');
+              const tid = (await sql<{ t: string }>`SELECT tenant_id AS t FROM iam.user WHERE id = ${r.id}`.execute(tx)).rows[0]!.t;
+              await recordAudit(tx, { tenantId: tid, actor: { type: 'system', id: null, label: 'cli' }, action: 'user.reset_password', targetType: 'user', targetId: r.id, metadata: { via: 'cli', unlocked: true } });
+            }
             return u.length;
           });
           if (!n) { process.stderr.write(`no user with email ${email}\n`); return 1; }

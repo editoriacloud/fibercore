@@ -7,7 +7,7 @@ import type { ClientMeta, Tokens } from './auth.ts';
 export const UUID = { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' } as const;
 export const idParams = (name = 'id') => ({ type: 'object', required: [name], properties: { [name]: UUID } }) as const;
 
-export const meta = (req: FastifyRequest): ClientMeta => ({ ip: req.ip ?? null, userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 500) : null });
+export const meta = (req: FastifyRequest): ClientMeta => ({ requestId: String(req.id), ip: req.ip ?? null, userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 500) : null });
 
 /** The SPA marks its calls; it then gets the refresh token as an HttpOnly cookie (P4 §4.2). */
 export const isBrowser = (req: FastifyRequest) => req.headers['x-requested-with'] === 'fibercore';
