@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FiberCore OSS — UI prototype</title>
+<meta name="description" content="Phase 6 clickable UI prototype for FiberCore OSS with synthetic sample data.">
+<style>
+/* =========================================================================
+   Design tokens (FC-P6-001 §5). Light and dark are each chosen, not
+   inverted. Status colours are reserved and always paired with a shape
+   and a text label.
+   ========================================================================= */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  --page: #f3f5f7;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --surface-hover: #eef1f4;
+  --border: rgba(11, 11, 11, 0.10);
+  --border-strong: rgba(11, 11, 11, 0.18);
+  --text: #191919;
+  --text-2: #5b6570;
+  --text-3: #6c7681;
+  --primary: #1b64be;
+  --primary-hover: #1757ac;
+  --on-primary: #ffffff;
+  --primary-soft: #e6f0fc;
+  --focus: #257de0;
+  --danger: #c22f30;
+  --danger-hover: #a82526;
+  --on-danger: #ffffff;
+  --success-text: #006c10;
+
+  --sidebar: #121820;
+  --sidebar-2: #1b2430;
+  --sidebar-text: #c3ccd6;
+  --sidebar-text-2: #8b97a5;
+  --sidebar-active: #ffffff;
+
+  /* Status (reserved). */
+  --st-good: #0aac23;
+  --st-warning: #fbb315;
+  --st-serious: #f18a59;
+  --st-critical: #dc3c3d;
+  --st-neutral: #8a949f;
+
+  /* Charts: validated categorical slots 1–2, chrome. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.18);
+  --row-h: 44px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0e1115; --surface: #171a1f; --surface-2: #1d2127; --surface-hover: #242930;
+    --border: rgba(255, 255, 255, 0.10); --border-strong: rgba(255, 255, 255, 0.18);
+    --text: #eceff3; --text-2: #a3adb8; --text-3: #8f99a4;
+    --primary: #6aabf1; --primary-hover: #84b9f3; --on-primary: #0b0b0b; --primary-soft: #1a2a3d; --focus: #84b9f3;
+    --danger: #eb6263; --danger-hover: #f07b7c; --on-danger: #0b0b0b; --success-text: #53c556;
+    --sidebar: #0b0e12; --sidebar-2: #151a21;
+    --series-1: #338ced; --series-2: #e76624; --grid: #2c3036; --axis: #474c53;
+    --shadow: 0 1px 2px rgba(0,0,0,.4); --shadow-lg: 0 12px 32px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0e1115; --surface: #171a1f; --surface-2: #1d2127; --surface-hover: #242930;
+  --border: rgba(255, 255, 255, 0.10); --border-strong: rgba(255, 255, 255, 0.18);
+  --text: #eceff3; --text-2: #a3adb8; --text-3: #8f99a4;
+  --primary: #6aabf1; --primary-hover: #84b9f3; --on-primary: #0b0b0b; --primary-soft: #1a2a3d; --focus: #84b9f3;
+  --danger: #eb6263; --danger-hover: #f07b7c; --on-danger: #0b0b0b; --success-text: #53c556;
+  --sidebar: #0b0e12; --sidebar-2: #151a21;
+  --series-1: #338ced; --series-2: #e76624; --grid: #2c3036; --axis: #474c53;
+  --shadow: 0 1px 2px rgba(0,0,0,.4); --shadow-lg: 0 12px 32px rgba(0,0,0,.6);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.45 var(--font); color: var(--text); background: var(--page); -webkit-font-smoothing: antialiased; }
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+/* Links inside text must not rely on colour alone (WCAG 1.4.1). */
+.crumbs a, .empty a, p a, .db a { text-decoration: underline; text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+#main:focus { outline: none; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-2); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: 8px; top: -40px; background: var(--primary); color: var(--on-primary); padding: 8px 12px; border-radius: 6px; z-index: 100; }
+.skip:focus { top: 8px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 15px; font-weight: 600; margin: 0; }
+h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--text-2); text-transform: none; }
+
+/* ---------- Shell ---------- */
+.app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+.app.collapsed { grid-template-columns: 64px 1fr; }
+.sidebar { background: var(--sidebar); color: var(--sidebar-text); position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 14px 18px; height: 56px; color: #fff; font-weight: 650; font-size: 15px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.brand-mark { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #338ced, #00a888); display: grid; place-items: center; flex: none; }
+.nav { padding: 8px 8px 24px; }
+.nav-group { margin-top: 14px; }
+.nav-group > span { display: block; padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--sidebar-text-2); }
+.nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; color: var(--sidebar-text); font-size: 13.5px; text-decoration: none; }
+.nav a:hover { background: var(--sidebar-2); color: #fff; }
+.nav a[aria-current="page"] { background: var(--sidebar-2); color: var(--sidebar-active); box-shadow: inset 3px 0 0 #338ced; }
+.nav a svg { flex: none; opacity: .85; }
+.nav .count { margin-left: auto; background: #2b3746; color: #e6ebf0; border-radius: 10px; padding: 0 7px; font-size: 11.5px; font-weight: 600; }
+.nav .count.alert { background: #8f2324; color: #fff; }
+.collapsed .brand span, .collapsed .nav-group > span, .collapsed .nav a span, .collapsed .nav .count { display: none; }
+.collapsed .nav a { justify-content: center; }
+.sidebar-foot { margin-top: auto; padding: 12px 18px; font-size: 11.5px; color: var(--sidebar-text-2); border-top: 1px solid rgba(255,255,255,.06); }
+.collapsed .sidebar-foot { display: none; }
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.topbar { position: sticky; top: 0; z-index: 20; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.search-trigger { flex: 1; min-width: 0; max-width: 520px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-2); color: var(--text-2); font: inherit; cursor: text; text-align: left; }
+.search-trigger kbd { margin-left: auto; }
+.search-trigger > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+kbd { font: 11px var(--mono); border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text-2); background: var(--surface); }
+.topbar .spacer { flex: 1; }
+.tenant { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--st-good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-good) 25%, transparent); }
+.live.paused .live-dot { background: var(--st-neutral); box-shadow: none; }
+.icon-btn { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 0; background: transparent; color: var(--text-2); border-radius: 8px; cursor: pointer; position: relative; }
+.icon-btn:hover { background: var(--surface-hover); color: var(--text); }
+.icon-btn .badge-dot { position: absolute; top: 6px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--st-critical); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
+.avatar { width: 30px; height: 30px; border-radius: 50%; background: #2b5c8f; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.proto-banner { background: var(--primary-soft); color: var(--text); font-size: 12.5px; padding: 6px 20px; border-bottom: 1px solid var(--border); }
+
+.content { padding: 20px; max-width: 1600px; width: 100%; }
+.page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.page-head .sub { color: var(--text-2); font-size: 13px; }
+.page-head .actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.crumbs { font-size: 12.5px; color: var(--text-2); margin-bottom: 4px; }
+
+/* ---------- Components ---------- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); min-height: 48px; }
+.card-head .tools { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.card-body { padding: 16px; }
+.grid { display: grid; gap: 16px; }
+.grid > * { min-width: 0; }
+.g-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g-main { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.span-2 { grid-column: span 2; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: 500 13.5px var(--font); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--surface-hover); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.btn.primary:hover { background: var(--primary-hover); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+.btn.danger:hover { background: var(--danger-hover); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--text-2); }
+.btn.ghost:hover { background: var(--surface-hover); color: var(--text); }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.btn[aria-disabled="true"]:hover { background: var(--surface); }
+.btn.primary[aria-disabled="true"]:hover { background: var(--primary); }
+
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); color: var(--text-2); font: 500 12.5px var(--font); padding: 0 10px; height: 28px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button[aria-pressed="true"] { background: var(--primary-soft); color: var(--text); }
+
+.input, select.input { height: 34px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--surface); color: var(--text); font: 13.5px var(--font); padding: 0 10px; min-width: 0; }
+textarea.input { height: auto; padding: 8px 10px; }
+.field { display: grid; gap: 4px; margin-bottom: 12px; }
+.field label { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.field .hint { font-size: 12px; color: var(--text-2); }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
+.tabs button { border: 0; background: none; font: 500 13.5px var(--font); color: var(--text-2); padding: 9px 12px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--primary); }
+.tabs .n { font-size: 11.5px; background: var(--surface-hover); border-radius: 9px; padding: 0 6px; margin-left: 4px; }
+
+/* Status badge: shape + colour + label; text stays in text ink. */
+.st { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px 0 7px; border-radius: 11px; font-size: 12px; font-weight: 550; white-space: nowrap; color: var(--text);
+  background: color-mix(in srgb, var(--c) 13%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+.st svg { flex: none; }
+.st.good { --c: var(--st-good); } .st.warning { --c: var(--st-warning); } .st.serious { --c: var(--st-serious); }
+.st.critical { --c: var(--st-critical); } .st.neutral { --c: var(--st-neutral); }
+.st.plain { background: none; border: 0; padding: 0; height: auto; }
+
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.t th { text-align: left; font-weight: 600; color: var(--text-2); font-size: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); position: sticky; top: 0; }
+.t td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.t tr:last-child td { border-bottom: 0; }
+.t td.r, .t th.r { text-align: right; }
+
+/* ---------- Stat tiles ---------- */
+.tile { padding: 14px 16px; }
+.tile .label { font-size: 12.5px; color: var(--text-2); font-weight: 500; }
+.tile .value { font-size: 26px; font-weight: 600; margin-top: 2px; letter-spacing: -0.01em; }
+.tile .delta { font-size: 12.5px; color: var(--text-2); margin-top: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tile .hero { font-size: 48px; line-height: 1.05; }
+.tile a.tile-link { color: inherit; text-decoration: none; display: block; }
+
+/* ---------- Charts ---------- */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart svg text { fill: var(--text-2); font-size: 11px; font-family: var(--font); }
+.chart .refl { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .gridl { stroke: var(--grid); stroke-width: 1; }
+.chart .axisl { stroke: var(--axis); stroke-width: 1; }
+.chart .xh { stroke: var(--text-2); stroke-width: 1; }
+.chart svg:focus-visible { outline: 2px solid var(--focus); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); margin-bottom: 8px; }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; border-radius: 1px; }
+.legend i.box { width: 10px; height: 10px; border-radius: 2px; }
+.tip { position: fixed; pointer-events: none; z-index: 90; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); border-radius: 7px; padding: 8px 10px; font-size: 12px; min-width: 120px; display: none; }
+.tip .tv { font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tip .row { display: flex; align-items: center; gap: 6px; }
+.tip .key { width: 12px; height: 2px; border-radius: 1px; }
+.tip .tl { color: var(--text-2); }
+.hbar { display: grid; grid-template-columns: minmax(110px, 160px) 1fr; gap: 6px 10px; align-items: center; font-size: 12.5px; }
+.hbar .track { position: relative; height: 18px; display: flex; align-items: center; gap: 6px; }
+.hbar .fill { height: 14px; max-height: 24px; background: var(--series-1); border-radius: 0 4px 4px 0; }
+.hbar .v { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.segbar { display: flex; gap: 2px; height: 28px; }
+.segbar > div { border-radius: 4px; display: flex; align-items: center; padding-left: 8px; font-size: 12px; font-weight: 600; color: #fff; min-width: 0; overflow: visible; white-space: nowrap; }
+.table-view { margin-top: 8px; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+
+/* ---------- Virtual table ---------- */
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.toolbar .input { width: 260px; }
+.vt { position: relative; }
+.vt-head, .vt-row { display: grid; grid-template-columns: 40px 128px minmax(150px, 1.4fr) 140px minmax(170px, 1.3fr) 110px 120px 110px; align-items: center; }
+.vt-head { height: 38px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--text-2); }
+.vt-head > div, .vt-row > div { padding: 0 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-head button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+.vt-head button:focus-visible { outline: 2px solid var(--focus); }
+.vt-body { position: relative; overflow-y: auto; height: calc(100vh - 290px); min-height: 320px; contain: strict; }
+.vt-spacer { position: relative; }
+.vt-row { position: absolute; left: 0; right: 0; height: var(--row-h); border-bottom: 1px solid var(--border); font-size: 13px; cursor: pointer; }
+.vt-row:hover { background: var(--surface-hover); }
+.vt-row.sel { background: var(--primary-soft); }
+.vt-row .sub { font-size: 12px; color: var(--text-2); }
+.vt-foot { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); }
+.bulkbar { display: none; align-items: center; gap: 8px; padding: 8px 16px; background: var(--primary-soft); border-bottom: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
+.bulkbar.on { display: flex; }
+.chk { width: 16px; height: 16px; accent-color: var(--primary); }
+
+/* ---------- Drawer / dialog / toast / palette ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(8, 12, 18, .45); z-index: 60; display: none; }
+.scrim.on { display: block; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--surface); z-index: 61; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; }
+.drawer.on { transform: none; }
+.drawer-head { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.drawer-body { padding: 18px; overflow-y: auto; flex: 1; }
+.drawer-foot { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+dialog { border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); padding: 0; box-shadow: var(--shadow-lg); width: min(460px, calc(100% - 32px)); }
+dialog::backdrop { background: rgba(8, 12, 18, .45); }
+dialog .dh { padding: 16px 18px 6px; } dialog .db { padding: 6px 18px 12px; color: var(--text-2); } dialog .df { padding: 12px 18px 16px; display: flex; justify-content: flex-end; gap: 8px; }
+.palette { width: min(640px, calc(100% - 32px)); margin-top: 10vh; }
+.palette input { width: 100%; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: 15px var(--font); padding: 14px 16px; outline: none; }
+.palette ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow-y: auto; }
+.palette li { padding: 8px 10px; border-radius: 6px; display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.palette li[aria-selected="true"] { background: var(--primary-soft); }
+.palette .grp { font-size: 11.5px; font-weight: 600; color: var(--text-2); padding: 8px 10px 4px; cursor: default; }
+.toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 80; width: min(380px, calc(100% - 32px)); }
+.toast { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; padding: 10px 12px; box-shadow: var(--shadow-lg); font-size: 13px; display: flex; gap: 10px; align-items: flex-start; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+.steps li:last-child { border-bottom: 0; }
+.steps code { display: block; font-family: var(--mono); font-size: 12px; color: var(--text-2); margin-top: 2px; white-space: pre-wrap; word-break: break-all; }
+.cmd { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; font: 12px/1.6 var(--mono); white-space: pre-wrap; word-break: break-all; color: var(--text); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
+.kv dt { color: var(--text-2); } .kv dd { margin: 0; }
+.feed { list-style: none; margin: 0; padding: 0; }
+.feed li { display: flex; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.feed li:last-child { border-bottom: 0; }
+.feed time { margin-left: auto; color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.empty { padding: 36px 16px; text-align: center; color: var(--text-2); }
+.swatch { width: 36px; height: 24px; border-radius: 5px; border: 1px solid var(--border); }
+.tree text { fill: var(--text); font-size: 11.5px; font-family: var(--font); }
+.tree .sub { fill: var(--text-2); }
+.tree line, .tree path { stroke: var(--axis); stroke-width: 1.5; fill: none; }
+.tree .bad { stroke: var(--st-critical); stroke-width: 2.5; }
+.tree .node { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1; }
+.tree .node.badn { stroke: var(--st-critical); stroke-width: 2; }
+.reason { font-size: 12px; color: var(--text-2); }
+.pill { display: inline-block; font-size: 11.5px; border: 1px solid var(--border-strong); border-radius: 10px; padding: 0 7px; color: var(--text-2); }
+.loading { opacity: .55; transition: opacity .15s; }
+
+/* ---------- Responsive: tablet & technician phone ---------- */
+.menu-btn { display: none; }
+@media (max-width: 1200px) { .g-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g-main { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  .app, .app.collapsed { grid-template-columns: 1fr; }
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 260px; z-index: 70; transform: translateX(-100%); transition: transform .18s; }
+  .app.nav-open .sidebar { transform: none; }
+  .collapse-btn { display: none; }
+  .menu-btn { display: inline-grid; }
+  .tenant, .search-trigger kbd, .live .lbl { display: none; }
+  .search-trigger { flex: 0 0 auto; width: 40px; padding: 0; justify-content: center; }
+  .search-trigger > span:nth-child(2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .content { padding: 14px; }
+  .g-3, .g-2 { grid-template-columns: 1fr; }
+  .span-2 { grid-column: auto; }
+  .toolbar .input { width: 100%; }
+  /* ONU list becomes cards: same virtual list, taller rows. */
+  :root { --row-h: 76px; }
+  .vt-head { display: none; }
+  .vt-row { grid-template-columns: 36px 1fr auto; grid-template-areas: "c n s" "c l r"; align-content: center; row-gap: 4px; }
+  .vt-row > div { padding: 0 8px; }
+  .vt-row .c-chk { grid-area: c; } .vt-row .c-name { grid-area: n; } .vt-row .c-st { grid-area: s; justify-self: end; }
+  .vt-row .c-loc { grid-area: l; font-size: 12px; color: var(--text-2); } .vt-row .c-rx { grid-area: r; justify-self: end; }
+  .vt-row .c-sn, .vt-row .c-model, .vt-row .c-when { display: none; }
+  .vt-body { height: calc(100vh - 300px); }
+}
+@media (max-width: 600px) { .g-4 { grid-template-columns: 1fr 1fr; } .tile .hero { font-size: 36px; } .page-head .actions { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (forced-colors: active) { .st { border: 1px solid CanvasText; } .btn { border: 1px solid ButtonText; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app" id="app">
+  <aside class="sidebar" aria-label="Primary">
+    <div class="brand"><div class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></div><span>FiberCore</span></div>
+    <nav class="nav" id="nav" aria-label="Main navigation"></nav>
+    <div class="sidebar-foot">v1.0 prototype · API v1</div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open navigation" aria-expanded="false"></button>
+      <button class="icon-btn collapse-btn" id="collapseBtn" aria-label="Collapse sidebar" aria-pressed="false"></button>
+      <button class="search-trigger" id="searchBtn" aria-haspopup="dialog" aria-keyshortcuts="Control+K"><span data-icon="search"></span><span>Search SN, customer ref, OLT…</span><kbd>Ctrl K</kbd></button>
+      <div class="spacer"></div>
+      <div class="tenant" title="Tenant"><span data-icon="building"></span><span>Acme Fibre (demo)</span></div>
+      <button class="live" id="liveBtn" style="border:0;background:none;cursor:pointer;font:inherit" aria-pressed="true" title="Live updates (click to pause)"><span class="live-dot" aria-hidden="true"></span><span class="lbl">Live</span><span class="sr-only">updates on</span></button>
+      <button class="icon-btn" id="themeBtn" aria-label="Theme: system"></button>
+      <a class="icon-btn" href="#/alarms" aria-label="Notifications: 7 unacknowledged critical or major alarms"><span data-icon="bell"></span><span class="badge-dot" aria-hidden="true">7</span></a>
+      <div class="avatar" title="Signed in as NOC operator" aria-label="User menu">NO</div>
+    </header>
+    <div class="proto-banner" role="note"><strong>Design prototype.</strong> All numbers, devices and customers are synthetic sample data generated in the browser. See <code>docs/phase-6/01-ui-ux-design.md</code>.</div>
+    <main class="content" id="main" tabindex="-1"></main>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true" inert></aside>
+<dialog id="dialog" aria-labelledby="dlgTitle"></dialog>
+<dialog id="palette" class="palette" aria-label="Search"></dialog>
+<div class="tip" id="tip" role="presentation"></div>
+<div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
+<div class="sr-only" id="announcer" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* =========================================================================
+   Helpers
+   ========================================================================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+/** Element builder. Strings become text nodes (never innerHTML) so data stays inert. */
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v; // only for static icon SVG authored here
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) el.append(k instanceof Node ? k : String(k));
+  return el;
+}
+const svgNS = 'http://www.w3.org/2000/svg';
+function s(tag, attrs, ...kids) {
+  const el = document.createElementNS(svgNS, tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v);
+  for (const k of kids.flat()) if (k != null) el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return el;
+}
+const nf = new Intl.NumberFormat('en');
+const pct = (v, d = 1) => `${v.toFixed(d)} %`;
+const dbm = (v) => v == null ? '—' : `${v.toFixed(1).replace('-', '−')} dBm`;
+function ago(min) {
+  if (min < 1) return 'just now';
+  if (min < 60) return `${Math.round(min)} min ago`;
+  if (min < 1440) return `${Math.round(min / 60)} h ago`;
+  return `${Math.round(min / 1440)} d ago`;
+}
+function announce(msg) { const a = $('#announcer'); a.textContent = ''; setTimeout(() => (a.textContent = msg), 30); }
+
+const ICONS = {
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  olt: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  onu: '<rect x="4" y="9" width="16" height="9" rx="2"/><path d="M8 9V5M16 9V5M8 14h.01M12 14h.01"/>',
+  plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  tree: '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v4M5 17v-3h14v3M12 11v6"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+  alarm: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/>',
+  incident: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16h.01"/>',
+  jobs: '<path d="M4 6h16M4 12h10M4 18h7"/><path d="m16 16 2 2 4-4"/>',
+  backup: '<path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z"/><path d="M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  template: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  profile: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  webhook: '<path d="M9 7a3 3 0 1 1 5 2.2L11 15M7 19a3 3 0 0 1-1-5.8M17 13a3 3 0 1 1 0 6h-6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
+  acs: '<path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1"/><path d="M12 13v7"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  audit: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  design: '<circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 21c-1.5 0-2-1-2-2s1-2 2-2h2a4 4 0 0 0 4-4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  building: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  auto: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  chevrons: '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>',
+  sort: '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
+  check: '<path d="m5 12 5 5L20 7"/>',
+  spinner: '<path d="M12 3a9 9 0 1 0 9 9"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  dot: '<circle cx="12" cy="12" r="3"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18M3 15h18M9 4v16"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+};
+function icon(name, size = 18, extra = '') {
+  return h('span', { 'aria-hidden': 'true', style: 'display:inline-flex', html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${ICONS[name] || ''}</svg>` });
+}
+/** Shape per status level, so state never depends on colour alone. */
+const SHAPES = {
+  good: '<circle cx="6" cy="6" r="4.5" fill="var(--st-good)"/>',
+  warning: '<path d="M6 1.2 11 10.5H1z" fill="var(--st-warning)"/>',
+  serious: '<path d="M6 .8 11.2 6 6 11.2.8 6z" fill="var(--st-serious)"/>',
+  critical: '<rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="var(--st-critical)"/>',
+  neutral: '<circle cx="6" cy="6" r="4" fill="none" stroke="var(--st-neutral)" stroke-width="2"/>',
+};
+function badge(level, label, plain = false) {
+  return h('span', { class: `st ${level}${plain ? ' plain' : ''}` }, h('span', { 'aria-hidden': 'true', style: 'display:inline-flex', html: `<svg width="12" height="12" viewBox="0 0 12 12">${SHAPES[level]}</svg>` }), label);
+}
+
+/* =========================================================================
+   Synthetic data (deterministic). The real UI pages these from the API.
+   ========================================================================= */
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function gauss(r) { let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+const TOTAL = 100000, PER_OLT = 2000, PER_PON = 64;
+const SITES = ['Riverside', 'Hilltop', 'Harbour', 'Central', 'Eastgate', 'Westfield', 'Northpark', 'Southbank', 'Lakeside', 'Oakwood'];
+const VENDORS = [
+  { v: 'Huawei', fam: 'MA5800-X7', pre: ['HWTC'], models: ['HG8245H', 'HG8145V5', 'EG8145X6'] },
+  { v: 'ZTE', fam: 'C320', pre: ['ZTEG'], models: ['F660', 'F670L', 'F680'] },
+  { v: 'VSOL', fam: 'V1600G2', pre: ['VSOL', 'GPON'], models: ['V2802GWT', 'V2804AX30'] },
+];
+const OLTS = Array.from({ length: TOTAL / PER_OLT }, (_, k) => ({ i: k, name: `${SITES[k % 10]}-${String(Math.floor(k / 10) + 1).padStart(2, '0')}`, vendor: VENDORS[k % 3] }));
+const INCIDENT = { olt: 12, pon: 19, failed: 28 }; // Harbour-02, PON 0/2/3, 28 ONUs behind one splitter
+const STATE = {
+  online: { level: 'good', label: 'Online' },
+  los: { level: 'critical', label: 'LOS' },
+  offline: { level: 'serious', label: 'Offline' },
+  dying_gasp: { level: 'neutral', label: 'Power off' },
+};
+const overrides = new Map(); // live-updated status changes
+const cache = new Map();
+function onu(i) {
+  if (cache.has(i)) { const o = cache.get(i); const ov = overrides.get(i); if (ov) Object.assign(o, ov); return o; }
+  const r = rng(i * 2654435761 + 7);
+  const oltI = Math.floor(i / PER_OLT), pon = Math.floor((i % PER_OLT) / PER_PON), id = i % PER_PON;
+  const olt = OLTS[oltI];
+  const slot = 1 + Math.floor(pon / 16), port = pon % 16;
+  const roll = r();
+  let status = roll < 0.935 ? 'online' : roll < 0.96 ? 'dying_gasp' : roll < 0.98 ? 'los' : 'offline';
+  if (oltI === INCIDENT.olt && pon === INCIDENT.pon && id < INCIDENT.failed) status = 'los';
+  const hex = Math.floor(r() * 0xffffffff).toString(16).toUpperCase().padStart(8, '0');
+  const pre = olt.vendor.pre[Math.floor(r() * olt.vendor.pre.length)];
+  let rx = -19.5 + gauss(r) * 2.6 - (id % 7) * 0.15;
+  if (r() < 0.012) rx = -7.2 + r() * 0.6;
+  const o = {
+    i, olt, slot, port, id, status,
+    name: `CUST-${100000 + i}`,
+    ext: `ACC-${(734211 + i * 37) % 999983}`,
+    sn: pre + hex,
+    model: olt.vendor.models[Math.floor(r() * olt.vendor.models.length)],
+    rx: status === 'online' ? Math.round(rx * 10) / 10 : null,
+    since: Math.round(r() ** 3 * 60 * 24 * 20) + 1,
+    distance: Math.round(400 + r() * 9000),
+  };
+  if (status !== 'online' && oltI === INCIDENT.olt && pon === INCIDENT.pon) o.since = 14;
+  const ov = overrides.get(i); if (ov) Object.assign(o, ov);
+  cache.set(i, o);
+  if (cache.size > 6000) cache.delete(cache.keys().next().value);
+  return o;
+}
+function signalLevel(rx) {
+  if (rx == null) return { level: 'neutral', label: 'No reading' };
+  if (rx >= -8) return { level: 'serious', label: 'Overload' };
+  if (rx <= -27) return { level: 'critical', label: 'Critical' };
+  if (rx <= -25) return { level: 'warning', label: 'Weak' };
+  return { level: 'good', label: 'Good' };
+}
+const loc = (o) => `${o.olt.name} · 0/${o.slot}/${o.port}:${o.id}`;
+
+/* One pass over the fleet for dashboard aggregates (server-side in the product). */
+let AGG = null;
+function aggregate() {
+  const counts = { online: 0, los: 0, offline: 0, dying_gasp: 0 }, hist = new Map();
+  let weak = 0;
+  const ponUse = new Map();
+  for (let i = 0; i < TOTAL; i++) {
+    const o = onu(i);
+    counts[o.status]++;
+    if (o.rx != null) {
+      const b = Math.max(-30, Math.min(-6, Math.floor(o.rx)));
+      hist.set(b, (hist.get(b) || 0) + 1);
+      if (o.rx <= -25) weak++;
+    }
+    const key = Math.floor(i / PER_PON);
+    if (o.status === 'online') ponUse.set(key, (ponUse.get(key) || 0) + 1);
+  }
+  const r = rng(99);
+  const ponTop = [...ponUse.keys()].map((k) => ({ k, util: 25 + r() ** 2 * 70 })).sort((a, b) => b.util - a.util).slice(0, 6);
+  AGG = { counts, hist, weak, ponTop };
+}
+
+const UNCONFIGURED = [
+  { sn: 'HWTC7A3F09D2', model: 'EG8145X6', olt: OLTS[0], pon: '0/1/4', mins: 2, tpl: 'Home 300M · Internet + VoIP', rule: 'Model EG8145X6 → Home 300M' },
+  { sn: 'HWTC51C0E8B4', model: 'HG8145V5', olt: OLTS[3], pon: '0/2/11', mins: 6, tpl: 'Home 100M · Internet', rule: 'Model HG8145V5 → Home 100M' },
+  { sn: 'ZTEGC8F21A07', model: 'F670L', olt: OLTS[1], pon: '1/1/2', mins: 11, tpl: 'Home 100M · Internet', rule: 'OLT Hilltop-01 default' },
+  { sn: 'ZTEGD0019BE3', model: 'F680', olt: OLTS[4], pon: '1/2/7', mins: 18, tpl: 'Business 500M · Static IP', rule: 'Model F680 → Business' },
+  { sn: 'VSOL3B7E2210', model: 'V2802GWT', olt: OLTS[2], pon: '0/1/1', mins: 25, tpl: 'Home 50M · Internet', rule: 'OLT Harbour-01 default' },
+  { sn: 'HWTC0FA2C661', model: 'HG8245H', olt: OLTS[6], pon: '0/1/9', mins: 41, tpl: null, rule: 'No rule matched' },
+];
+const TEMPLATES = ['Home 50M · Internet', 'Home 100M · Internet', 'Home 300M · Internet + VoIP', 'Business 500M · Static IP', 'Bridge · Customer router'];
+
+const ALARMS = [
+  { sev: 'critical', type: 'PON LOS (correlated)', obj: 'Harbour-02 · PON 0/2/3 · SPL-0/2/3-B', since: 14, ack: false, inc: true },
+  { sev: 'major', type: 'OLT unreachable', obj: 'Oakwood-03', since: 52, ack: false },
+  { sev: 'major', type: 'Uplink errors > 1 %', obj: 'Central-02 · xe 0/9/1', since: 95, ack: true },
+  { sev: 'major', type: 'Board fault', obj: 'Eastgate-04 · slot 0/3', since: 160, ack: false },
+  { sev: 'minor', type: 'ONU Rx below −27 dBm', obj: 'CUST-104553 · Hilltop-03 0/1/7:9', since: 12, ack: false },
+  { sev: 'minor', type: 'ONU Rx below −27 dBm', obj: 'CUST-160221 · Riverside-04 0/3/0:12', since: 33, ack: false },
+  { sev: 'minor', type: 'OLT CPU ≥ 85 %', obj: 'Northpark-02', since: 7, ack: false },
+  { sev: 'warning', type: 'ONU Rx below −25 dBm', obj: 'CUST-121980 · Southbank-01 0/1/2:40', since: 240, ack: true },
+  { sev: 'warning', type: 'Config backup failed', obj: 'Lakeside-05', since: 600, ack: false },
+  { sev: 'warning', type: 'Firmware not certified', obj: 'Westfield-03 · V100R019', since: 4300, ack: true },
+];
+const SEV = { critical: 'critical', major: 'serious', minor: 'warning', warning: 'neutral' };
+const SEV_LABEL = { critical: 'Critical', major: 'Major', minor: 'Minor', warning: 'Warning' };
+
+/* =========================================================================
+   Charts: hand-rolled SVG following the data-viz rules (FC-P6-001 §7).
+   ========================================================================= */
+const tip = $('#tip');
+function showTip(x, y, build) {
+  tip.replaceChildren(...build());
+  tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  let left = x + 14, top = y + 14;
+  if (left + r.width > innerWidth - 8) left = x - r.width - 14;
+  if (top + r.height > innerHeight - 8) top = y - r.height - 14;
+  tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+}
+const hideTip = () => (tip.style.display = 'none');
+function niceTicks(min, max, n = 4) {
+  const span = max - min || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const t = []; for (let v = lo; v <= hi + step / 2; v += step) t.push(Math.round(v * 1e6) / 1e6);
+  return t;
+}
+const compact = (v) => Math.abs(v) >= 10000 ? `${nf.format(Math.round(v / 1000))}K` : nf.format(v);
+
+/** Chart card wrapper with a table-view twin (WCAG-clean equivalent). */
+function chartCard(title, sub, chartEl, table, legend) {
+  let showing = false;
+  const tv = h('div', { class: 'table-view', hidden: true, tabindex: '0', role: 'region', 'aria-label': `${title}: data table` }, table);
+  const btn = h('button', { class: 'btn ghost sm', 'aria-pressed': 'false', onclick: () => { showing = !showing; tv.hidden = !showing; btn.setAttribute('aria-pressed', String(showing)); btn.lastChild.textContent = showing ? 'Hide table' : 'Table'; } }, icon('table', 15), 'Table');
+  return h('section', { class: 'card' },
+    h('div', { class: 'card-head' }, h('div', null, h('h2', null, title), sub ? h('div', { class: 'muted', style: 'font-size:12.5px' }, sub) : null), h('div', { class: 'tools' }, btn)),
+    h('div', { class: 'card-body' }, legend || null, chartEl, tv));
+}
+function dataTable(cols, rows) {
+  return h('table', { class: 't' }, h('thead', null, h('tr', null, cols.map((c, i) => h('th', { class: i ? 'r' : '' }, c)))),
+    h('tbody', null, rows.map((r) => h('tr', null, r.map((c, i) => h('td', { class: i ? 'r num' : '' }, c))))));
+}
+
+/** Line chart: 2px lines, optional 10% area wash, crosshair + one tooltip for all series, keyboard. */
+function lineChart({ labels, series, height = 220, yFmt = nf.format, refs = [], area = false, yMin, yMax, ariaLabel, endLabels = false, xTick }) {
+  const wrap = h('div', { class: 'chart' });
+  const draw = () => {
+    const W = Math.max(280, wrap.clientWidth), H = height;
+    const m = { l: 48, r: endLabels ? 100 : 14, t: 10, b: 26 };
+    const vals = series.flatMap((s) => s.values.filter((v) => v != null)).concat(refs.map((r) => r.value));
+    const ticks = niceTicks(yMin ?? Math.min(...vals), yMax ?? Math.max(...vals));
+    const lo = ticks[0], hi = ticks[ticks.length - 1];
+    const x = (i) => m.l + (i / (labels.length - 1)) * (W - m.l - m.r);
+    const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: '0', 'aria-label': ariaLabel });
+    for (const t of ticks) { svg.append(s('line', { class: 'gridl', x1: m.l, x2: W - m.r, y1: y(t), y2: y(t) })); svg.append(s('text', { x: m.l - 8, y: y(t) + 4, 'text-anchor': 'end', class: 'num' }, yFmt(t))); }
+    svg.append(s('line', { class: 'axisl', x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b }));
+    const every = Math.ceil(labels.length / Math.max(2, Math.floor((W - m.l - m.r) / 70)));
+    labels.forEach((l, i) => { const t = xTick ? xTick(i) : (i % every === 0 ? l : null); if (t) svg.append(s('text', { x: x(i), y: H - 8, 'text-anchor': 'middle' }, t)); });
+    for (const r of refs) {
+      svg.append(s('line', { class: 'refl', x1: m.l, x2: W - m.r, y1: y(r.value), y2: y(r.value) }));
+      svg.append(s('text', { x: W - m.r - 4, y: y(r.value) - 5, 'text-anchor': 'end' }, `${r.label} ${yFmt(r.value)}`));
+    }
+    for (const se of series) {
+      const pts = se.values.map((v, i) => (v == null ? null : [x(i), y(v)]));
+      let d = '', started = false;
+      pts.forEach((p) => { if (!p) { started = false; return; } d += `${started ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`; started = true; });
+      if (area) { const first = pts.findIndex(Boolean); const last = pts.length - 1 - [...pts].reverse().findIndex(Boolean); svg.append(s('path', { d: `${d}L${pts[last][0]},${H - m.b}L${pts[first][0]},${H - m.b}Z`, fill: se.color, 'fill-opacity': '0.10', stroke: 'none' })); }
+      svg.append(s('path', { d, fill: 'none', stroke: se.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+      const li = se.values.length - 1;
+      if (endLabels && se.values[li] != null) {
+        svg.append(s('circle', { cx: x(li), cy: y(se.values[li]), r: 4, fill: se.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+        svg.append(s('text', { x: x(li) + 8, y: y(se.values[li]) + 4, style: 'fill:var(--text)' }, `${se.name} ${yFmt(se.values[li])}`));
+      }
+    }
+    const xh = s('line', { class: 'xh', y1: m.t, y2: H - m.b, visibility: 'hidden' });
+    const dots = series.map((se) => s('circle', { r: 4, fill: se.color, stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' }));
+    svg.append(xh, ...dots);
+    const hit = s('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' });
+    svg.append(hit);
+    let cur = labels.length - 1;
+    const focusAt = (i, cx, cy) => {
+      cur = Math.max(0, Math.min(labels.length - 1, i));
+      xh.setAttribute('x1', x(cur)); xh.setAttribute('x2', x(cur)); xh.setAttribute('visibility', 'visible');
+      series.forEach((se, k) => { const v = se.values[cur]; if (v == null) { dots[k].setAttribute('visibility', 'hidden'); return; } dots[k].setAttribute('cx', x(cur)); dots[k].setAttribute('cy', y(v)); dots[k].setAttribute('visibility', 'visible'); });
+      const rect = svg.getBoundingClientRect();
+      showTip(cx ?? rect.left + (x(cur) / W) * rect.width, cy ?? rect.top + 20, () => [h('div', { class: 'tl', style: 'margin-bottom:4px' }, labels[cur]), ...series.map((se) => h('div', { class: 'row' }, h('span', { class: 'key', style: `background:${se.color}` }), h('span', { class: 'tv' }, se.values[cur] == null ? '—' : yFmt(se.values[cur])), h('span', { class: 'tl' }, se.name)))]);
+    };
+    const clear = () => { xh.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); hideTip(); };
+    hit.addEventListener('pointermove', (e) => { const rect = svg.getBoundingClientRect(); const px = ((e.clientX - rect.left) / rect.width) * W; focusAt(Math.round(((px - m.l) / (W - m.l - m.r)) * (labels.length - 1)), e.clientX, e.clientY); });
+    hit.addEventListener('pointerleave', clear);
+    svg.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); focusAt(cur + (e.key === 'ArrowRight' ? 1 : -1)); } if (e.key === 'Escape') clear(); });
+    svg.addEventListener('focus', () => focusAt(cur)); svg.addEventListener('blur', clear);
+    wrap.replaceChildren(svg);
+  };
+  new ResizeObserver(() => draw()).observe(wrap);
+  return wrap;
+}
+
+/** Column chart (histogram): ≤24px columns, 4px rounded data end, 2px gaps, per-mark tooltip. */
+function columnChart({ bins, height = 220, refs = [], xFmt, ariaLabel, color = 'var(--series-1)' }) {
+  const wrap = h('div', { class: 'chart' });
+  const draw = () => {
+    const W = Math.max(280, wrap.clientWidth), H = height, m = { l: 48, r: 10, t: 22, b: 26 };
+    const max = Math.max(...bins.map((b) => b.v));
+    const ticks = niceTicks(0, max);
+    const hi = ticks[ticks.length - 1];
+    const band = (W - m.l - m.r) / bins.length;
+    const bw = Math.min(24, band - 2);
+    const y = (v) => m.t + (1 - v / hi) * (H - m.t - m.b);
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': ariaLabel });
+    for (const t of ticks) { svg.append(s('line', { class: 'gridl', x1: m.l, x2: W - m.r, y1: y(t), y2: y(t) })); svg.append(s('text', { x: m.l - 8, y: y(t) + 4, 'text-anchor': 'end', class: 'num' }, compact(t))); }
+    bins.forEach((b, i) => {
+      const cx = m.l + band * i + band / 2, top = y(b.v), base = H - m.b, x0 = cx - bw / 2, r = Math.min(4, (base - top) / 2);
+      const d = b.v === 0 ? '' : `M${x0},${base}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + bw - r}Q${x0 + bw},${top} ${x0 + bw},${top + r}V${base}Z`;
+      const g = s('g', { tabindex: '0', role: 'img', 'aria-label': `${xFmt(b.x)}: ${nf.format(b.v)} ONUs` });
+      g.append(s('rect', { x: m.l + band * i, y: m.t, width: band, height: H - m.t - m.b, fill: 'transparent' }));
+      const bar = s('path', { d, fill: color });
+      g.append(bar);
+      const on = (e) => { bar.setAttribute('fill-opacity', '0.75'); const rc = g.getBoundingClientRect(); showTip(e.clientX ?? rc.right, e.clientY ?? rc.top, () => [h('div', { class: 'tv' }, `${nf.format(b.v)} ONUs`), h('div', { class: 'tl' }, xFmt(b.x))]); };
+      const off = () => { bar.removeAttribute('fill-opacity'); hideTip(); };
+      g.addEventListener('pointermove', on); g.addEventListener('pointerleave', off); g.addEventListener('focus', on); g.addEventListener('blur', off);
+      svg.append(g);
+      if (i % 4 === 0) svg.append(s('text', { x: cx, y: H - 8, 'text-anchor': 'middle' }, xFmt(b.x)));
+    });
+    svg.append(s('line', { class: 'axisl', x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b }));
+    for (const r of refs) {
+      const idx = bins.findIndex((b) => b.x === r.at);
+      const rx = m.l + band * idx;
+      svg.append(s('line', { class: 'refl', x1: rx, x2: rx, y1: m.t - 6, y2: H - m.b }));
+      svg.append(s('text', { x: rx + (r.anchor === 'end' ? -4 : 4), y: m.t - 10 + (r.dy || 0), 'text-anchor': r.anchor || 'start' }, r.label));
+    }
+    wrap.replaceChildren(svg);
+  };
+  new ResizeObserver(() => draw()).observe(wrap);
+  return wrap;
+}
+
+/** Horizontal bars with the value at the tip (all values labelled, so no tooltip needed). */
+function hbars(rows, fmt) {
+  const max = Math.max(...rows.map((r) => r.v), 100);
+  return h('div', { class: 'hbar', role: 'list' }, rows.flatMap((r) => [
+    h('div', { class: 'num', style: 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis', role: 'listitem', 'aria-label': `${r.label}: ${fmt(r.v)}` }, r.label),
+    h('div', { class: 'track', 'aria-hidden': 'true' }, h('div', { class: 'fill', style: `width:calc(${(r.v / max) * 100}% - 52px)` }), h('span', { class: 'v' }, fmt(r.v))),
+  ]));
+}
+
+/** Tall segmented bar (one whole into parts) with legend. */
+function segBar(parts) {
+  const total = parts.reduce((a, p) => a + p.v, 0);
+  return h('div', null,
+    h('div', { class: 'segbar', role: 'img', 'aria-label': parts.map((p) => `${p.label} ${p.v}`).join(', ') },
+      parts.filter((p) => p.v > 0).map((p) => h('div', { style: `flex:${p.v};background:${p.color};color:${p.ink || '#fff'}`, title: `${p.label}: ${p.v}` }, (p.v / total) > 0.12 ? String(p.v) : ''))),
+    h('div', { class: 'legend', style: 'margin:8px 0 0' }, parts.map((p) => h('span', null, h('i', { class: 'box', style: `background:${p.color}` }), `${p.label} ${p.v}`))));
+}
+
+/* =========================================================================
+   Navigation
+   ========================================================================= */
+const NAV = [
+  { items: [['dashboard', 'Dashboard', '']] },
+  { group: 'Network', items: [['olt', 'OLTs', 'olts'], ['onu', 'ONUs', 'onus'], ['plus', 'Unconfigured', 'discovery', () => String(UNCONFIGURED.length)], ['tree', 'ODN / PON tree', 'odn'], ['map', 'Map', 'map']] },
+  { group: 'Operations', items: [['alarm', 'Alarms', 'alarms', () => '7', true], ['incident', 'Incidents', 'incidents'], ['jobs', 'Jobs', 'jobs'], ['backup', 'Config backups', 'backups']] },
+  { group: 'Service', items: [['template', 'Service templates', 'templates'], ['profile', 'Vendor profiles', 'profiles']] },
+  { group: 'Integrations', items: [['webhook', 'Webhooks', 'webhooks'], ['key', 'API keys', 'apikeys'], ['acs', 'TR-069 / ACS', 'acs']] },
+  { group: 'Administration', items: [['users', 'Users & roles', 'users'], ['audit', 'Audit log', 'audit'], ['settings', 'Settings', 'settings'], ['design', 'Design system', 'design']] },
+];
+function renderNav() {
+  const nav = $('#nav');
+  nav.replaceChildren(...NAV.map((g) => h('div', { class: 'nav-group' }, g.group ? h('span', null, g.group) : null,
+    g.items.map(([ic, label, path, count, alert]) => h('a', { href: `#/${path}`, 'data-path': path, title: label }, icon(ic), h('span', null, label), count ? h('span', { class: `count${alert ? ' alert' : ''}`, 'aria-label': `${count()} items` }, count()) : null)))));
+}
+function markNav(path) {
+  const top = path.split('/')[0];
+  $$('#nav a').forEach((a) => a.dataset.path === top ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+}
+
+/* =========================================================================
+   Pages
+   ========================================================================= */
+function pageHead(title, sub, actions = [], crumbs) {
+  return h('div', null, crumbs ? h('div', { class: 'crumbs' }, crumbs) : null,
+    h('div', { class: 'page-head' }, h('div', null, h('h1', null, title), sub ? h('div', { class: 'sub' }, sub) : null), h('div', { class: 'actions' }, actions)));
+}
+function tile(label, value, delta, link, hero) {
+  const inner = [h('div', { class: 'label' }, label), h('div', { class: `value${hero ? ' hero' : ''}` }, value), delta ? h('div', { class: 'delta' }, delta) : null];
+  return h('div', { class: 'card tile' }, link ? h('a', { class: 'tile-link', href: link }, inner) : inner);
+}
+
+function dashboard() {
+  const c = AGG.counts, total = TOTAL, online = c.online;
+  const r = rng(5);
+  const hours = Array.from({ length: 25 }, (_, i) => `${String((i + 9) % 24).padStart(2, '0')}:00`);
+  const onlineSeries = hours.map((_, i) => Math.round(online - 380 + Math.sin(i / 3.5) * 220 + r() * 90 - (i === 24 ? INCIDENT.failed : 0) + (i > 20 ? -60 : 0)));
+  onlineSeries[24] = online;
+  const bins = []; for (let b = -30; b <= -6; b++) bins.push({ x: b, v: AGG.hist.get(b) || 0 });
+  const xFmt = (b) => `${b}`.replace('-', '−');
+  const sevCounts = ALARMS.reduce((a, x) => (a[x.sev]++, a), { critical: 0, major: 0, minor: 0, warning: 0 });
+  sevCounts.critical += 2; sevCounts.major += 9; sevCounts.minor += 41; sevCounts.warning += 118; // fleet-wide sample totals
+
+  const filters = h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px' },
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Time range' }, ['1 h', '24 h', '7 d', '30 d'].map((t) => h('button', { 'aria-pressed': String(t === '24 h'), onclick: (e) => { $$('button', e.target.parentNode).forEach((b) => b.setAttribute('aria-pressed', String(b === e.target))); $$('.chart').forEach((ch) => { ch.classList.add('loading'); setTimeout(() => ch.classList.remove('loading'), 350); }); } }, t))),
+    h('select', { class: 'input', 'aria-label': 'Region' }, h('option', null, 'All regions'), SITES.map((x) => h('option', null, x))),
+    h('select', { class: 'input', 'aria-label': 'Vendor' }, h('option', null, 'All vendors'), VENDORS.map((v) => h('option', null, v.v))));
+
+  const incident = h('section', { class: 'card', style: 'border-left:3px solid var(--st-critical)' },
+    h('div', { class: 'card-body', style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' },
+      badge('critical', 'Incident · Critical'),
+      h('div', { style: 'flex:1;min-width:240px' }, h('strong', null, `Probable fibre cut upstream of splitter SPL-0/2/3-B`), h('div', { class: 'muted', style: 'font-size:13px' }, `Harbour-02 · PON 0/2/3 · ${INCIDENT.failed} ONUs in LOS · started 14 min ago · confidence 92 % · 28 child alarms suppressed`)),
+      h('a', { class: 'btn', href: '#/alarms' }, 'Open incident')));
+
+  const unauth = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Waiting for authorization'), h('div', { class: 'tools' }, h('a', { href: '#/discovery', class: 'btn ghost sm' }, 'View all'))),
+    h('ul', { class: 'feed' }, UNCONFIGURED.slice(0, 4).map((u) => h('li', null, h('span', { class: 'mono' }, u.sn), h('span', { class: 'muted' }, `${u.olt.name} · ${u.pon}`), h('time', null, ago(u.mins))))));
+
+  const activity = h('ul', { class: 'feed', id: 'activity' }, [
+    ['good', 'Job succeeded', 'Authorized HWTC3311AB09 as CUST-198832', 3],
+    ['critical', 'Incident opened', 'Harbour-02 PON 0/2/3 — 28 ONUs LOS', 14],
+    ['good', 'Job succeeded', 'Bulk reboot · 12 ONUs · Central-02', 26],
+    ['neutral', 'Config changed', 'Lakeside-01 · 4 lines (diff)', 48],
+  ].map(([lv, t, d, m]) => h('li', null, badge(lv, t, true), h('span', { class: 'muted', style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, d), h('time', null, ago(m)))));
+
+  const lineEl = lineChart({ labels: hours, series: [{ name: 'Online ONUs', color: 'var(--series-1)', values: onlineSeries }], area: true, height: 230, yFmt: nf.format, ariaLabel: `Online ONUs over the last 24 hours, now ${nf.format(online)}` });
+  const histEl = columnChart({ bins, height: 230, xFmt: (b) => xFmt(b), ariaLabel: 'Distribution of ONU receive power in dBm', refs: [{ at: -27, label: 'Critical −27', anchor: 'end' }, { at: -25, label: 'Weak −25' }] });
+
+  return h('div', null,
+    pageHead('Network overview', `${nf.format(OLTS.length)} OLTs · ${nf.format(total)} ONUs · updated live`, [h('a', { class: 'btn', href: '#/discovery' }, icon('plus', 16), 'Authorize ONUs')]),
+    filters,
+    h('div', { class: 'grid g-4', style: 'margin-bottom:16px' },
+      tile('ONUs online', pct((online / total) * 100), [h('span', null, `${nf.format(online)} of ${nf.format(total)}`)], '#/onus', true),
+      tile('Offline / LOS', nf.format(c.los + c.offline), [badge('critical', `${nf.format(c.los)} LOS`, true), badge('neutral', `${nf.format(c.dying_gasp)} power off`, true)], '#/onus?view=down'),
+      tile('Weak signal (≤ −25 dBm)', nf.format(AGG.weak), [h('span', null, 'Threshold from tenant settings')], '#/onus?view=weak'),
+      tile('Active alarms', nf.format(Object.values(sevCounts).reduce((a, b) => a + b, 0)), [badge('critical', `${sevCounts.critical} critical`, true), badge('serious', `${sevCounts.major} major`, true)], '#/alarms')),
+    h('div', { style: 'margin-bottom:16px' }, incident),
+    h('div', { class: 'grid g-main', style: 'margin-bottom:16px' },
+      chartCard('Online ONUs', 'Last 24 h · fleet', lineEl, dataTable(['Time', 'Online ONUs'], hours.map((t, i) => [t, nf.format(onlineSeries[i])]))),
+      h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Active alarms by severity')), h('div', { class: 'card-body' },
+        segBar([{ label: 'Critical', v: sevCounts.critical, color: 'var(--st-critical)' }, { label: 'Major', v: sevCounts.major, color: 'var(--st-serious)' }, { label: 'Minor', v: sevCounts.minor, color: 'var(--st-warning)', ink: '#0b0b0b' }, { label: 'Warning', v: sevCounts.warning, color: 'var(--st-neutral)', ink: '#0b0b0b' }]),
+        h('h3', { style: 'margin-top:18px' }, 'Busiest PON ports (upstream utilisation)'),
+        hbars(AGG.ponTop.map((p) => { const o = onu(p.k * PER_PON); return { label: `${o.olt.name} 0/${o.slot}/${o.port}`, v: Math.round(p.util) }; }), (v) => `${v} %`)))),
+    h('div', { class: 'grid g-main', style: 'margin-bottom:16px' },
+      chartCard('Receive power distribution', 'Online ONUs by Rx dBm (1 dB bins)', histEl, dataTable(['Rx (dBm)', 'ONUs'], bins.map((b) => [xFmt(b.x), nf.format(b.v)]))),
+      unauth),
+    h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Recent activity'), h('div', { class: 'tools' }, h('a', { class: 'btn ghost sm', href: '#/jobs' }, 'All jobs'))), activity));
+}
+
+/* ---------- ONU list: virtualised, 100k rows ---------- */
+const listState = { q: '', status: 'all', olt: 'all', view: 'all', sort: null, dir: 1, sel: new Set(), idx: null };
+function computeIndex() {
+  const { q, status, olt, view, sort, dir } = listState;
+  const ql = q.trim().toUpperCase();
+  const out = [];
+  const oltI = olt === 'all' ? -1 : Number(olt);
+  const from = oltI >= 0 ? oltI * PER_OLT : 0, to = oltI >= 0 ? from + PER_OLT : TOTAL;
+  for (let i = from; i < to; i++) {
+    const o = onu(i);
+    if (status !== 'all' && o.status !== status) continue;
+    if (view === 'down' && o.status === 'online') continue;
+    if (view === 'weak' && !(o.rx != null && o.rx <= -25)) continue;
+    if (view === 'recent' && o.since > 60) continue;
+    if (ql && !(o.sn.includes(ql) || o.name.includes(ql) || o.ext.toUpperCase().includes(ql) || o.olt.name.toUpperCase().includes(ql))) continue;
+    out.push(i);
+  }
+  if (sort) {
+    const key = { rx: (o) => (o.rx ?? -99), since: (o) => o.since, name: (o) => o.i }[sort];
+    out.sort((a, b) => (key(onu(a)) - key(onu(b))) * dir);
+  }
+  listState.idx = out;
+}
+function onusPage(params) {
+  if (params.get('view')) listState.view = params.get('view');
+  const VIEWS = [['all', 'All ONUs'], ['down', 'Offline / LOS'], ['weak', 'Weak signal'], ['recent', 'Changed < 1 h']];
+  const body = h('div', { class: 'vt-body', role: 'rowgroup', tabindex: '0', 'aria-label': 'ONU rows' });
+  const spacer = h('div', { class: 'vt-spacer' });
+  body.append(spacer);
+  const countEl = h('span', { class: 'num' });
+  const bulkCount = h('strong', null);
+  const bulk = h('div', { class: 'bulkbar', role: 'region', 'aria-label': 'Bulk actions' }, bulkCount,
+    h('button', { class: 'btn sm', onclick: () => bulkAction('Reboot') }, 'Reboot'), h('button', { class: 'btn sm', onclick: () => bulkAction('Disable') }, 'Disable'),
+    h('button', { class: 'btn sm', onclick: () => bulkAction('Change template') }, 'Change template…'), h('button', { class: 'btn sm', onclick: () => toast('neutral', 'Export started', 'CSV of the selected ONUs will download when ready (job).') }, icon('download', 15), 'Export'),
+    h('button', { class: 'btn ghost sm', onclick: () => { listState.sel.clear(); paint(true); } }, 'Clear selection'),
+    h('span', { class: 'reason', style: 'margin-left:auto' }, 'Bulk actions run as jobs, one OLT at a time per device.'));
+  const tabs = h('div', { class: 'tabs', role: 'tablist', style: 'margin:0 16px' }, VIEWS.map(([k, label]) => h('button', { role: 'tab', 'aria-selected': String(listState.view === k), onclick: () => { listState.view = k; $$('[role=tab]', tabs).forEach((t) => t.setAttribute('aria-selected', String(t.textContent === label))); refresh(); } }, label)));
+  const search = h('input', { class: 'input', type: 'search', placeholder: 'Filter by SN, customer ref, OLT…', 'aria-label': 'Filter ONUs', value: listState.q });
+  let deb; search.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(() => { listState.q = search.value; refresh(); }, 150); });
+  const stSel = h('select', { class: 'input', 'aria-label': 'Status', onchange: (e) => { listState.status = e.target.value; refresh(); } }, h('option', { value: 'all' }, 'Any status'), Object.entries(STATE).map(([k, v]) => h('option', { value: k, selected: listState.status === k }, v.label)));
+  const oltSel = h('select', { class: 'input', 'aria-label': 'OLT', onchange: (e) => { listState.olt = e.target.value; refresh(); } }, h('option', { value: 'all' }, 'All OLTs'), OLTS.map((o) => h('option', { value: o.i, selected: String(listState.olt) === String(o.i) }, o.name)));
+  const sortBtn = (key, label) => h('button', { onclick: () => { listState.dir = listState.sort === key ? -listState.dir : 1; listState.sort = key; refresh(); }, 'aria-label': `Sort by ${label}` }, label, icon('sort', 13));
+  const head = h('div', { class: 'vt-head', role: 'row' },
+    h('div', { role: 'columnheader' }, h('input', { type: 'checkbox', class: 'chk', 'aria-label': 'Select all visible', onchange: (e) => { const st = Math.floor(body.scrollTop / rowH()); listState.idx.slice(st, st + 30).forEach((i) => (e.target.checked ? listState.sel.add(i) : listState.sel.delete(i))); paint(true); } })),
+    h('div', { role: 'columnheader' }, 'Status'), h('div', { role: 'columnheader' }, sortBtn('name', 'Customer')), h('div', { role: 'columnheader' }, 'Serial'), h('div', { role: 'columnheader' }, 'OLT · PON:ID'), h('div', { role: 'columnheader' }, 'Model'), h('div', { role: 'columnheader' }, sortBtn('rx', 'Rx power')), h('div', { role: 'columnheader' }, sortBtn('since', 'Last change')));
+  const table = h('div', { class: 'vt', role: 'table', 'aria-label': 'ONUs' }, head, body);
+  const rowH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--row-h')) || 44;
+  const pool = new Map();
+  function rowEl(i, top) {
+    const o = onu(i), st = STATE[o.status], sg = signalLevel(o.rx);
+    const chk = h('input', { type: 'checkbox', class: 'chk', 'aria-label': `Select ${o.name}`, onclick: (e) => e.stopPropagation(), onchange: (e) => { e.target.checked ? listState.sel.add(i) : listState.sel.delete(i); paint(true); } });
+    chk.checked = listState.sel.has(i);
+    return h('div', { class: `vt-row${listState.sel.has(i) ? ' sel' : ''}`, role: 'row', 'aria-rowindex': String(top + 2), style: `top:${top * rowH()}px`, onclick: () => (location.hash = `#/onus/${i}`) },
+      h('div', { class: 'c-chk', role: 'cell' }, chk),
+      h('div', { class: 'c-st', role: 'cell' }, badge(st.level, st.label)),
+      h('div', { class: 'c-name', role: 'cell' }, h('a', { href: `#/onus/${i}`, onclick: (e) => e.stopPropagation() }, o.name), h('div', { class: 'sub' }, o.ext)),
+      h('div', { class: 'c-sn mono', role: 'cell' }, o.sn),
+      h('div', { class: 'c-loc', role: 'cell' }, loc(o)),
+      h('div', { class: 'c-model', role: 'cell' }, o.model),
+      h('div', { class: 'c-rx num', role: 'cell' }, o.rx == null ? h('span', { class: 'muted' }, '—') : badge(sg.level, dbm(o.rx), true)),
+      h('div', { class: 'c-when muted', role: 'cell' }, ago(o.since)));
+  }
+  function paint(force) {
+    const idx = listState.idx, rh = rowH();
+    spacer.style.height = `${idx.length * rh}px`;
+    const first = Math.max(0, Math.floor(body.scrollTop / rh) - 6), last = Math.min(idx.length, Math.ceil((body.scrollTop + body.clientHeight) / rh) + 6);
+    if (force) { pool.forEach((el) => el.remove()); pool.clear(); }
+    for (const [k, el] of pool) if (k < first || k >= last) { el.remove(); pool.delete(k); }
+    for (let k = first; k < last; k++) if (!pool.has(k)) { const el = rowEl(idx[k], k); pool.set(k, el); spacer.append(el); }
+    table.setAttribute('aria-rowcount', String(idx.length + 1));
+    countEl.textContent = `${nf.format(idx.length)} ONUs`;
+    bulk.classList.toggle('on', listState.sel.size > 0);
+    bulkCount.textContent = `${nf.format(listState.sel.size)} selected`;
+  }
+  function refresh() { computeIndex(); body.scrollTop = 0; paint(true); }
+  body.addEventListener('scroll', () => requestAnimationFrame(() => paint(false)), { passive: true });
+  addEventListener('resize', () => paint(true));
+  listPainter = () => paint(true);
+  computeIndex();
+  requestAnimationFrame(() => paint(true));
+  return h('div', null,
+    pageHead('ONUs', 'Server-side filtering and cursor pagination in the product; this prototype filters 100,000 synthetic rows in the browser to show virtualised rendering.', [h('button', { class: 'btn', onclick: () => toast('neutral', 'Saved view', 'Views store filters, columns and sort per user (or shared with the team).') }, 'Save view'), h('a', { class: 'btn primary', href: '#/discovery' }, icon('plus', 16), 'Authorize ONU')]),
+    h('section', { class: 'card' }, tabs, h('div', { class: 'toolbar' }, search, stSel, oltSel, h('span', { class: 'muted', style: 'margin-left:auto' }, countEl)), bulk, table,
+      h('div', { class: 'vt-foot' }, h('span', null, 'Rows render on demand; live status changes patch visible rows only.'))));
+}
+let listPainter = null;
+function bulkAction(what) {
+  const n = listState.sel.size;
+  confirmDialog(`${what} ${nf.format(n)} ONUs?`, `This creates one job per ONU, grouped as a bulk operation. Jobs on the same OLT run one at a time. You can follow progress in Jobs.`, what, () => {
+    toast('good', `Bulk ${what.toLowerCase()} queued`, `${nf.format(n)} jobs created · job group BLK-${Math.floor(Math.random() * 9000 + 1000)}`);
+    listState.sel.clear(); listPainter && listPainter();
+  }, n > 50 ? String(n) : null);
+}
+
+/* ---------- ONU detail ---------- */
+function onuPage(i) {
+  i = Number(i);
+  if (!(i >= 0 && i < TOTAL)) return notFound();
+  const o = onu(i), st = STATE[o.status], sg = signalLevel(o.rx);
+  const r = rng(i + 11);
+  const days = Array.from({ length: 7 * 24 }, (_, k) => k);
+  const base = o.rx ?? -21;
+  const rxSeries = days.map((k) => { if (o.status !== 'online' && k > 7 * 24 - 2) return null; return Math.round((base + Math.sin(k / 9) * 0.4 + gauss(r) * 0.18 - (k > 140 && i % 5 === 0 ? 1.2 : 0)) * 10) / 10; });
+  const dayDate = (k) => new Date(Date.UTC(2026, 11, 6 + Math.floor(k / 24), k % 24));
+  const dayLabels = days.map((k) => dayDate(k).toLocaleString('en', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }));
+  const dayTick = (k) => (k % 24 === 0 ? dayDate(k).toLocaleString('en', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }) : null);
+  const hrs = Array.from({ length: 49 }, (_, k) => `${String(Math.floor(k / 2)).padStart(2, '0')}:${k % 2 ? '30' : '00'}`);
+  const down = hrs.map((_, k) => o.status !== 'online' && k > 46 ? null : Math.max(0.2, Math.round((18 + 60 * Math.max(0, Math.sin((k - 14) / 15)) ** 2 + r() * 12) * 10) / 10));
+  const up = down.map((v) => (v == null ? null : Math.round((v * 0.18 + r() * 2) * 10) / 10));
+  const vendor = o.olt.vendor;
+  const caps = { reboot: true, disable: true, resync: true, factory_reset: vendor.v !== 'Huawei', move: vendor.v === 'Huawei' };
+  const capReason = { factory_reset: `Not supported by the ${vendor.v} ${vendor.fam} driver (capability onu.factory_reset: none).`, move: `Not supported by the ${vendor.v} ${vendor.fam} driver (capability onu.move: none).` };
+  const act = (key, label, cls = '', onclick) => caps[key] === false
+    ? h('span', { title: capReason[key] }, h('button', { class: `btn ${cls}`, 'aria-disabled': 'true', 'aria-describedby': `why-${key}`, onclick: (e) => e.preventDefault() }, label), h('span', { id: `why-${key}`, class: 'sr-only' }, capReason[key]))
+    : h('button', { class: `btn ${cls}`, onclick }, label);
+  const runJob = (verb) => confirmDialog(`${verb} ${o.name}?`, `${verb} sends a command to ${o.olt.name}. The ONU drops service for about a minute. Runs as a job you can follow live.`, verb, () => toast('good', `${verb} queued`, `Job for ${o.name} · you will be notified when it finishes.`));
+
+  const tabsDef = ['Overview', 'Service', 'Events', 'Configuration'];
+  const panes = {};
+  const tabbar = h('div', { class: 'tabs', role: 'tablist' }, tabsDef.map((t, k) => h('button', { role: 'tab', id: `tab-${k}`, 'aria-controls': `pane-${k}`, 'aria-selected': String(k === 0), onclick: () => { $$('[role=tab]', tabbar).forEach((b, j) => b.setAttribute('aria-selected', String(j === k))); Object.values(panes).forEach((p, j) => (p.hidden = j !== k)); } }, t)));
+  const rxChart = lineChart({ labels: dayLabels, series: [{ name: 'ONU Rx', color: 'var(--series-1)', values: rxSeries }], height: 220, yMin: -29, yMax: Math.max(-14, Math.ceil(base + 3)), refs: [{ value: -25, label: 'Weak' }, { value: -27, label: 'Critical' }], xTick: dayTick, yFmt: (v) => `${v}`.replace('-', '−'), ariaLabel: `ONU receive power over 7 days; latest ${dbm(o.rx)}` });
+  const trChart = lineChart({ labels: hrs, series: [{ name: 'Download', color: 'var(--series-1)', values: down }, { name: 'Upload', color: 'var(--series-2)', values: up }], height: 220, yFmt: (v) => `${v}`, ariaLabel: 'Traffic in Mbit/s over 24 hours, download and upload', endLabels: true, yMin: 0 });
+  const legend2 = h('div', { class: 'legend' }, h('span', null, h('i', { style: 'background:var(--series-1)' }), 'Download (Mbit/s)'), h('span', null, h('i', { style: 'background:var(--series-2)' }), 'Upload (Mbit/s)'));
+  panes.overview = h('div', { id: 'pane-0', role: 'tabpanel', 'aria-labelledby': 'tab-0' },
+    h('div', { class: 'grid g-2' },
+      chartCard('Receive power', `Last 7 days · thresholds from tenant settings`, rxChart, dataTable(['Time (UTC)', 'Rx dBm'], dayLabels.map((l, k) => [l, rxSeries[k] == null ? '—' : String(rxSeries[k])]).filter((_, k) => k % 6 === 0))),
+      chartCard('Traffic', 'Last 24 h · 30-min averages', trChart, dataTable(['Time', 'Download', 'Upload'], hrs.map((l, k) => [l, String(down[k] ?? '—'), String(up[k] ?? '—')])), legend2)));
+  panes.service = h('div', { id: 'pane-1', role: 'tabpanel', 'aria-labelledby': 'tab-1', hidden: true }, h('section', { class: 'card' },
+    h('div', { class: 'card-head' }, h('h2', null, 'Home 100M · Internet + VoIP'), h('span', { class: 'pill' }, 'in sync'), h('div', { class: 'tools' }, h('button', { class: 'btn sm' }, 'Change template…'))),
+    h('table', { class: 't' }, h('thead', null, h('tr', null, ['Flow', 'Mode', 'S-VLAN', 'C-VLAN', 'GEM', 'Down / Up'].map((c) => h('th', null, c)))),
+      h('tbody', null, [['Internet', 'Routing (PPPoE)', '100', '100', '1', '100 / 50 Mbit/s'], ['VoIP', 'Routing (DHCP)', '200', '200', '2', '1 / 1 Mbit/s'], ['Management', 'TR-069', '4000', '4000', '3', '—']].map((r) => h('tr', null, r.map((c) => h('td', null, c))))))));
+  panes.events = h('div', { id: 'pane-2', role: 'tabpanel', 'aria-labelledby': 'tab-2', hidden: true }, h('section', { class: 'card' }, h('ul', { class: 'feed' },
+    [[st.level, st.label, `Status ${st.label.toLowerCase()} (${o.status === 'los' ? 'loss of signal, correlated to incident' : 'poll'})`, o.since], ['good', 'Online', 'ONU online after reboot', o.since + 600], ['neutral', 'Reboot', 'Job by noc.operator (reason: customer call #88213)', o.since + 602], ['good', 'Provisioned', 'Authorized with Home 100M template', 86000]]
+      .map(([lv, t, d, m]) => h('li', null, badge(lv, t), h('span', { class: 'muted' }, d), h('time', null, ago(m)))))));
+  panes.config = h('div', { id: 'pane-3', role: 'tabpanel', 'aria-labelledby': 'tab-3', hidden: true }, h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Applied on the OLT'), h('span', { class: 'muted', style: 'font-size:12.5px' }, 'Read back 2 h ago · matches intent')),
+    h('div', { class: 'card-body' }, h('div', { class: 'cmd' }, planCommands({ sn: o.sn, slot: o.slot, port: o.port, id: o.id, vendor: vendor.v, tpl: 'Home 100M · Internet + VoIP' }).join('\n')))));
+
+  return h('div', null,
+    pageHead(o.name, null, [act('resync', 'Resync', '', () => toast('neutral', 'Resync queued', 'Reads the ONU configuration back and compares it with the intent.')), act('reboot', 'Reboot', '', () => runJob('Reboot')), act('disable', 'Disable', '', () => runJob('Disable')), act('move', 'Move…'), act('factory_reset', 'Factory reset'), h('button', { class: 'btn danger', onclick: () => confirmDialog(`Delete ${o.name} from the OLT?`, 'The ONU is removed from the OLT and stops working. Service ports are deleted first. Type the customer reference to confirm.', 'Delete ONU', () => toast('critical', 'Delete queued', `${o.name} will be removed from ${o.olt.name}.`), o.name) }, 'Delete')],
+      h('span', null, h('a', { href: '#/onus' }, 'ONUs'), ' / ', o.name)),
+    h('div', { class: 'grid g-4', style: 'margin-bottom:16px' },
+      h('div', { class: 'card tile' }, h('div', { class: 'label' }, 'Status'), h('div', { style: 'margin-top:6px' }, badge(st.level, st.label)), h('div', { class: 'delta' }, `since ${ago(o.since)}`)),
+      h('div', { class: 'card tile' }, h('div', { class: 'label' }, 'ONU Rx power'), h('div', { class: 'value' }, dbm(o.rx)), h('div', { class: 'delta' }, badge(sg.level, sg.label, true), h('span', null, 'OLT Rx ' + (o.rx == null ? '—' : dbm(o.rx - 2.4))))),
+      h('div', { class: 'card tile' }, h('div', { class: 'label' }, 'Location'), h('div', { style: 'margin-top:6px;font-weight:600' }, loc(o)), h('div', { class: 'delta' }, `${nf.format(o.distance)} m · SPL-0/${o.slot}/${o.port}-${'ABCD'[o.id % 4]} port ${o.id % 8 + 1}`)),
+      h('div', { class: 'card tile' }, h('div', { class: 'label' }, 'Device'), h('div', { style: 'margin-top:6px;font-weight:600' }, `${o.model}`), h('div', { class: 'delta' }, h('span', { class: 'mono' }, o.sn), h('span', null, `· ${o.ext}`)))),
+    tabbar, Object.values(panes));
+}
+/** Illustrative commands for a template. Profile names follow the template (Home 300M → HOME300). */
+function planCommands({ sn, slot, port, id, vendor, tpl = 'Home 100M · Internet + VoIP' }) {
+  const prof = (tpl.match(/^(\w+) (\d+)M/) || [null, 'BRIDGE', ''])
+    .slice(1).join('').toUpperCase().slice(0, 12) || 'BRIDGE';
+  const voip = /VoIP/.test(tpl);
+  if (vendor === 'ZTE') return [`interface gpon-olt_1/${slot}/${port + 1}`, `  onu ${id + 1} type ZTE-F660 sn ${sn}`, `interface gpon-onu_1/${slot}/${port + 1}:${id + 1}`, `  tcont 1 profile ${prof}`, '  gemport 1 tcont 1', '  service-port 1 vport 1 user-vlan 100 vlan 100', '(illustrative — pinned by fixtures before certification)'];
+  return [`interface gpon 0/${slot}`, `  ont add ${port} ${id} sn-auth ${sn} omci ont-lineprofile-name ${prof} ont-srvprofile-name ${prof}`, 'quit', `service-port 100${id} vlan 100 gpon 0/${slot}/${port} ont ${id} gemport 1 multi-service user-vlan 100 tag-transform translate`, ...(voip ? [`service-port 200${id} vlan 200 gpon 0/${slot}/${port} ont ${id} gemport 2 multi-service user-vlan 200 tag-transform translate`] : []), '(illustrative — pinned by fixtures before certification)'];
+}
+
+/* ---------- Discovery + authorize (≤ 3 clicks) ---------- */
+function discoveryPage() {
+  const rows = UNCONFIGURED.map((u, k) => h('tr', null,
+    h('td', null, h('span', { class: 'mono' }, u.sn)), h('td', null, u.model), h('td', null, `${u.olt.name} · ${u.pon}`), h('td', { class: 'muted' }, ago(u.mins)),
+    h('td', null, u.tpl ? h('div', null, u.tpl, h('div', { class: 'reason' }, u.rule)) : h('span', { class: 'muted' }, 'Choose a template')),
+    h('td', { class: 'r' }, h('button', { class: 'btn primary sm', onclick: () => authorizeDrawer(k) }, 'Authorize'))));
+  return h('div', null,
+    pageHead('Unconfigured ONUs', 'Seen by OLTs but not provisioned. Auto-authorization rules can handle these without a click.', [h('button', { class: 'btn', onclick: () => toast('neutral', 'Rescan requested', 'Discovery runs on all OLTs; results stream in live.') }, 'Rescan'), h('a', { class: 'btn', href: '#/templates' }, 'Auto-authorization rules')]),
+    h('section', { class: 'card' }, UNCONFIGURED.length ? h('div', { style: 'overflow-x:auto', tabindex: '0', role: 'region', 'aria-label': 'Table (scrolls sideways on small screens)' }, h('table', { class: 't' }, h('thead', null, h('tr', null, ['Serial', 'Model', 'OLT · PON', 'Seen', 'Suggested template', ''].map((c, i) => h('th', { class: i === 5 ? 'r' : '' }, c)))), h('tbody', null, rows)))
+      : h('div', { class: 'empty' }, h('strong', null, 'Nothing waiting.'), h('div', null, 'New ONUs appear here as soon as an OLT reports them.'))));
+}
+function authorizeDrawer(k) {
+  const u = UNCONFIGURED[k];
+  const tplSel = h('select', { class: 'input', id: 'f-tpl' }, h('option', { value: '' }, 'Choose…'), TEMPLATES.map((t) => h('option', { selected: t === u.tpl }, t)));
+  const ref = h('input', { class: 'input', id: 'f-ref', placeholder: 'e.g. ACC-123456', autocomplete: 'off' });
+  const desc = h('input', { class: 'input', id: 'f-desc', placeholder: 'Shown on the OLT', maxlength: '64' });
+  const err = h('div', { class: 'reason', role: 'alert', style: 'color:var(--danger)' });
+  const preview = h('div', { hidden: true });
+  const [slot, port] = u.pon.split('/').slice(1).map(Number);
+  const vendor = u.olt.vendor.v;
+  const validate = () => {
+    err.textContent = '';
+    if (!tplSel.value) { err.textContent = 'Choose a service template.'; tplSel.focus(); return false; }
+    if (desc.value && !/^[A-Za-z0-9 _.,:@#()+\-/]*$/.test(desc.value)) { err.textContent = 'Description can only use letters, digits, spaces and _ . , : @ # ( ) + - /. Quotes and ? are not allowed because the OLT CLI treats them specially.'; desc.focus(); return false; }
+    return true;
+  };
+  const doPreview = () => {
+    if (!validate()) return;
+    const cmds = planCommands({ sn: u.sn, slot, port, id: 7, vendor, tpl: tplSel.value });
+    const svc = cmds.filter((c) => /^\s*service-port/.test(c));
+    const names = ['Internet', 'VoIP'];
+    preview.replaceChildren(h('h3', { style: 'margin-top:12px' }, 'Plan preview (dry run) — nothing has been sent'),
+      h('ol', { class: 'steps' }, [['Allocate ONU ID', `ONU ID 7 on ${u.pon} (lowest free)`], ['Register ONU', cmds.slice(0, 2).join('\n')], ...svc.map((c, j) => [`Service port · ${names[j] || 'flow ' + (j + 1)}`, c.trim()]), ['Verify', 'Read back ONU config and compare with the template']].map(([t, c]) => h('li', null, icon('dot', 18), h('div', null, t, h('code', null, c)), h('span', null)))),
+      h('div', { class: 'reason', style: 'margin-top:6px' }, 'Every step has an undo. If any step fails, FiberCore rolls back the steps already applied.'));
+    preview.hidden = false;
+  };
+  const apply = () => {
+    if (!validate()) return;
+    const steps = [['Validate and resolve template', ''], ['Allocate ONU ID 7', ''], ['Register ONU on OLT', ''], ['Service port · Internet', ''], ...(/VoIP/.test(tplSel.value) ? [['Service port · VoIP', '']] : []), ['Verify read-back', '']];
+    const list = h('ol', { class: 'steps', 'aria-live': 'polite' }, steps.map(([t]) => h('li', null, icon('dot', 18), h('div', null, t), h('span', { class: 'muted', style: 'font-size:12px' }, 'pending'))));
+    const result = h('div');
+    openDrawer(`Authorizing ${u.sn}`, h('div', null, h('div', { class: 'muted', style: 'margin-bottom:10px' }, `Job JOB-${7000 + k} · ${u.olt.name} · ${u.pon}`), list, result), [h('button', { class: 'btn', onclick: closeDrawer }, 'Run in background')]);
+    let n = 0;
+    const tick = () => {
+      const lis = $$('li', list);
+      if (n > 0) { lis[n - 1].replaceChild(icon('check', 18, 'style="color:var(--st-good)"'), lis[n - 1].firstChild); lis[n - 1].lastChild.textContent = `${(0.3 + Math.random() * 0.9).toFixed(1)} s`; }
+      if (n < lis.length) { lis[n].replaceChild(icon('spinner', 18), lis[n].firstChild); lis[n].lastChild.textContent = 'running'; n++; setTimeout(tick, 550); return; }
+      UNCONFIGURED.splice(k, 1); renderNav(); markNav('discovery');
+      result.replaceChildren(h('div', { class: 'card', style: 'margin-top:14px;padding:12px 14px;display:flex;gap:10px;align-items:center' }, badge('good', 'Online'), h('div', null, h('strong', null, `${ref.value || 'CUST-200118'} is online`), h('div', { class: 'muted', style: 'font-size:12.5px' }, `Rx −19.8 dBm · ${tplSel.value}`))));
+      const foot = $('.drawer-foot'); foot.replaceChildren(h('button', { class: 'btn', onclick: () => { closeDrawer(); route(); } }, 'Authorize next'), h('a', { class: 'btn primary', href: '#/onus/4242', onclick: closeDrawer }, 'Open ONU'));
+      announce('ONU authorized and online.');
+      if (location.hash.startsWith('#/discovery')) route();
+    };
+    tick();
+  };
+  openDrawer(`Authorize ${u.sn}`, h('div', null,
+    h('dl', { class: 'kv', style: 'margin:0 0 16px' }, h('dt', null, 'Model'), h('dd', null, u.model), h('dt', null, 'OLT · PON'), h('dd', null, `${u.olt.name} · ${u.pon} (${u.olt.vendor.v} ${u.olt.vendor.fam})`), h('dt', null, 'Seen'), h('dd', null, ago(u.mins))),
+    h('div', { class: 'field' }, h('label', { for: 'f-tpl' }, 'Service template'), tplSel, h('div', { class: 'hint' }, u.tpl ? `Suggested by rule: ${u.rule}` : 'No rule matched this ONU.')),
+    h('div', { class: 'field' }, h('label', { for: 'f-ref' }, 'Customer reference (optional)'), ref, h('div', { class: 'hint' }, 'Your billing or CRM account ID. Webhooks carry it so other systems can match the ONU.')),
+    h('div', { class: 'field' }, h('label', { for: 'f-desc' }, 'Description (optional)'), desc),
+    err, preview), [h('button', { class: 'btn', onclick: doPreview }, 'Preview commands'), h('button', { class: 'btn primary', onclick: apply }, 'Authorize')]);
+  setTimeout(() => (u.tpl ? $('.drawer .btn.primary') : tplSel)?.focus(), 50);
+}
+
+/* ---------- Alarms & incident ---------- */
+function alarmsPage() {
+  const tree = h('div', { html: '' });
+  const W = 560, svgT = s('svg', { viewBox: `0 0 ${W} 210`, class: 'tree', role: 'img', 'aria-label': 'PON tree: OLT port 0/2/3 feeds splitter SPL-0/2/3 (1:4). Branch B is cut; 28 ONUs below it are in LOS. Branches A, C and D are normal.', style: 'width:100%;max-width:560px' });
+  const node = (x, y, w, label, sub, bad) => [s('rect', { x: x - w / 2, y: y - 16, width: w, height: 32, rx: 6, class: `node${bad ? ' badn' : ''}` }), s('text', { x, y: y - 1, 'text-anchor': 'middle' }, label), s('text', { x, y: y + 11, 'text-anchor': 'middle', class: 'sub' }, sub)];
+  svgT.append(...node(W / 2, 22, 170, 'Harbour-02 · PON 0/2/3', 'OLT Rx normal'));
+  svgT.append(s('line', { x1: W / 2, y1: 38, x2: W / 2, y2: 70 }));
+  svgT.append(...node(W / 2, 86, 150, 'SPL-0/2/3 (1:4)', 'cabinet HB-07'));
+  ['A', 'B', 'C', 'D'].forEach((b, k) => {
+    const x = 70 + k * 140, bad = b === 'B';
+    svgT.append(s('path', { d: `M${W / 2},102 V122 H${x} V150`, class: bad ? 'bad' : '' }));
+    if (bad) svgT.append(s('text', { x: x + 8, y: 143, style: 'fill:var(--text);font-weight:600' }, '✕ probable cut'));
+    svgT.append(...node(x, 168, 120, `SPL-${b} (1:32)`, bad ? '28 of 28 LOS' : `${[29, 0, 31, 24][k]} online`, bad));
+  });
+  tree.append(svgT);
+  const sevFilter = new Set(['critical', 'major', 'minor', 'warning']);
+  const tbody = h('tbody');
+  const paintRows = () => tbody.replaceChildren(...ALARMS.filter((a) => sevFilter.has(a.sev)).map((a) => h('tr', null,
+    h('td', null, badge(SEV[a.sev], SEV_LABEL[a.sev])), h('td', null, a.type, a.inc ? h('div', { class: 'reason' }, '28 ONU LOS alarms grouped · notifications suppressed') : null), h('td', null, a.obj), h('td', { class: 'muted' }, ago(a.since)),
+    h('td', { class: 'r' }, a.ack ? h('span', { class: 'muted' }, 'Acknowledged') : h('button', { class: 'btn sm', onclick: (e) => { a.ack = true; paintRows(); announce('Alarm acknowledged'); } }, 'Acknowledge')))));
+  paintRows();
+  const chips = h('div', { class: 'seg', role: 'group', 'aria-label': 'Severity filter' }, Object.keys(SEV).map((k) => h('button', { 'aria-pressed': 'true', onclick: (e) => { const on = e.currentTarget.getAttribute('aria-pressed') === 'true'; e.currentTarget.setAttribute('aria-pressed', String(!on)); on ? sevFilter.delete(k) : sevFilter.add(k); paintRows(); } }, SEV_LABEL[k])));
+  return h('div', null,
+    pageHead('Alarms', 'Correlated by topology: one incident instead of 28 alarms.', [h('button', { class: 'btn' }, 'Maintenance windows')]),
+    h('section', { class: 'card', style: 'margin-bottom:16px;border-left:3px solid var(--st-critical)' },
+      h('div', { class: 'card-head' }, badge('critical', 'Incident INC-2291'), h('h2', null, 'Probable fibre cut upstream of SPL-0/2/3-B'), h('div', { class: 'tools' }, h('button', { class: 'btn sm' }, 'Assign'), h('button', { class: 'btn sm' }, 'Acknowledge'))),
+      h('div', { class: 'card-body grid g-2', style: 'align-items:center' }, tree,
+        h('dl', { class: 'kv' }, h('dt', null, 'Started'), h('dd', null, '14 min ago (13:47 UTC)'), h('dt', null, 'Affected'), h('dd', null, `${INCIDENT.failed} ONUs · 28 customer references`), h('dt', null, 'Evidence'), h('dd', null, '100 % of branch B in LOS within 6 s; siblings A, C, D normal; OLT Rx on port normal'), h('dt', null, 'Confidence'), h('dd', null, '92 %'), h('dt', null, 'Webhook'), h('dd', null, h('span', { class: 'mono' }, 'incident.created'), ' delivered to 2 endpoints')))),
+    h('section', { class: 'card' }, h('div', { class: 'toolbar' }, chips, h('span', { class: 'muted', style: 'margin-left:auto' }, 'Sorted by severity, then age')),
+      h('div', { style: 'overflow-x:auto', tabindex: '0', role: 'region', 'aria-label': 'Table (scrolls sideways on small screens)' }, h('table', { class: 't' }, h('thead', null, h('tr', null, ['Severity', 'Alarm', 'Object', 'Since', ''].map((c, i) => h('th', { class: i === 4 ? 'r' : '' }, c)))), tbody))));
+}
+
+/* ---------- Design system ---------- */
+function luminance(rgb) { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+function parseColor(str) { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = str; const v = c.fillStyle; if (v.startsWith('#')) return [1, 3, 5].map((k) => parseInt(v.slice(k, k + 2), 16)); return v.match(/\d+/g).slice(0, 3).map(Number); }
+function contrast(a, b) { const [x, y] = [luminance(parseColor(a)), luminance(parseColor(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }
+function designPage() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  const pairs = [['--text', '--surface', 'Primary text'], ['--text-2', '--surface', 'Secondary text'], ['--text-2', '--surface-2', 'Secondary on raised'], ['--on-primary', '--primary', 'Primary button'], ['--on-danger', '--danger', 'Danger button'], ['--primary', '--surface', 'Link'], ['--sidebar-text', '--sidebar', 'Sidebar text'], ['--series-1', '--surface', 'Series 1 mark (≥ 3:1)'], ['--series-2', '--surface', 'Series 2 mark (relief: labels + table)']];
+  const rows = pairs.map(([fg, bg, label]) => { const c = contrast(v(fg), v(bg)); const need = label.includes('mark') ? 3 : 4.5; return h('tr', null, h('td', null, label), h('td', null, h('span', { class: 'mono' }, `${fg} on ${bg}`)), h('td', null, label.includes('mark') ? h('span', { class: 'swatch', style: `background:${v(bg)};display:inline-grid;place-items:center`, role: 'img', 'aria-label': 'Mark sample' }, h('span', { style: `width:22px;height:6px;border-radius:3px;background:${v(fg)}` })) : h('span', { class: 'swatch', style: `background:${v(bg)};display:inline-grid;place-items:center;color:${v(fg)};font-weight:700;font-size:12px` }, 'Aa')), h('td', { class: 'r num' }, `${c.toFixed(2)} : 1`), h('td', null, c >= need ? badge('good', `Pass ≥ ${need}`, true) : badge('warning', `Below ${need}`, true))); });
+  const btns = h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, h('button', { class: 'btn primary' }, 'Primary'), h('button', { class: 'btn' }, 'Secondary'), h('button', { class: 'btn ghost' }, 'Ghost'), h('button', { class: 'btn danger' }, 'Danger'), h('span', { title: 'Not supported by this driver (capability onu.factory_reset: none).' }, h('button', { class: 'btn', 'aria-disabled': 'true' }, 'Unsupported (with reason)')));
+  return h('div', null, pageHead('Design system', 'Tokens and components the React app implements. Contrast is computed live for the current theme; toggle the theme to check dark mode.'),
+    h('div', { class: 'grid g-2' },
+      h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Status language')), h('div', { class: 'card-body' },
+        h('p', { class: 'muted', style: 'margin-top:0' }, 'Reserved colours, each with its own shape and always a text label. Text stays in text ink.'),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px' }, badge('good', 'Online'), badge('critical', 'LOS'), badge('serious', 'Offline'), badge('neutral', 'Power off')),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px' }, badge('critical', 'Critical'), badge('serious', 'Major'), badge('warning', 'Minor'), badge('neutral', 'Warning')),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, badge('good', '−19.4 dBm', true), badge('warning', '−25.6 dBm', true), badge('critical', '−27.8 dBm', true), badge('serious', '−7.1 dBm', true)),
+        h('p', { class: 'reason' }, 'Signal bands: overload ≥ −8, good, weak ≤ −25, critical ≤ −27 dBm (tenant-configurable, FR-TEL-008).'))),
+      h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, 'Actions')), h('div', { class: 'card-body' }, btns,
+        h('p', { class: 'reason', style: 'margin-top:12px' }, 'Device-unsupported actions stay visible but disabled, with the reason as tooltip and accessible description. Actions the user has no permission for are not rendered.'),
+        h('div', { class: 'field', style: 'margin-top:12px' }, h('label', { for: 'ds-in' }, 'Text field'), h('input', { class: 'input', id: 'ds-in', placeholder: 'Placeholder' }), h('div', { class: 'hint' }, 'Hint text explains format and limits.')))),
+      h('section', { class: 'card span-2' }, h('div', { class: 'card-head' }, h('h2', null, 'Contrast (WCAG 2.2)')), h('div', { style: 'overflow-x:auto', tabindex: '0', role: 'region', 'aria-label': 'Table (scrolls sideways on small screens)' }, h('table', { class: 't' }, h('thead', null, h('tr', null, ['Use', 'Tokens', 'Sample', 'Ratio', 'Result'].map((c, i) => h('th', { class: i === 3 ? 'r' : '' }, c)))), h('tbody', null, rows))))));
+}
+
+const PLANNED = {
+  olts: ['OLTs', 'List with status, vendor/family, firmware, certification level, capability snapshot, PON utilisation; add-OLT wizard (connect → detect → confirm capabilities → first discovery).'],
+  odn: ['ODN / PON tree', 'Per-PON tree (OLT port → splitters → ONUs) from the closure table, with live status and loss budget per branch.'],
+  map: ['Map', 'Leaflet map with clustered ONUs (canvas renderer), sites, closures, splitters and routes; layer toggles; incident overlay (R2).'],
+  incidents: ['Incidents', 'Correlated incidents with timeline, affected customer references, assignment and notes. See the incident card on the Alarms page.'],
+  jobs: ['Jobs', 'All jobs with live step progress, plan, redacted commands and rollback details; bulk groups; retry of failed items.'],
+  backups: ['Config backups', 'Per-OLT versions, side-by-side diff, restore through the plan preview.'],
+  templates: ['Service templates', 'Neutral service templates (flows, VLANs, bandwidth) and auto-authorization rules with a test-against-recent-ONUs preview.'],
+  profiles: ['Vendor profiles', 'Profiles synced from OLTs and how they map to neutral templates.'],
+  webhooks: ['Webhooks', 'Endpoints, event-type subscriptions, secret rotation, delivery log with replay, and a test-send button.'],
+  apikeys: ['API keys', 'Scoped API keys and OAuth clients, last use, expiry, revoke.'],
+  acs: ['TR-069 / ACS', 'GenieACS connection, device links and parameter views (R2).'],
+  users: ['Users & roles', 'Users, roles and permissions (x-permission names from the API), MFA, reseller delegation.'],
+  audit: ['Audit log', 'Hash-chained audit trail with filters, diff view and chain verification status.'],
+  settings: ['Settings', 'Tenant settings: thresholds, polling, retention profile, locale and timezone, branding (R3).'],
+};
+function plannedPage(key) {
+  const [title, text] = PLANNED[key];
+  return h('div', null, pageHead(title, 'Specified in the design document; not built in this prototype.'), h('section', { class: 'card' }, h('div', { class: 'empty' }, h('p', { style: 'max-width:560px;margin:0 auto 12px' }, text), h('a', { class: 'btn', href: '#/' }, 'Back to overview'))));
+}
+function notFound() { return h('div', null, pageHead('Not found'), h('section', { class: 'card' }, h('div', { class: 'empty' }, 'That page does not exist. ', h('a', { href: '#/' }, 'Go to the overview')))); }
+
+/* =========================================================================
+   Overlays: drawer, dialog, toasts, command palette
+   ========================================================================= */
+let lastFocus = null;
+function openDrawer(title, body, foot) {
+  const d = $('#drawer');
+  if (!d.classList.contains('on')) lastFocus = document.activeElement;
+  d.replaceChildren(h('div', { class: 'drawer-head' }, h('h2', { id: 'drawerTitle' }, title), h('button', { class: 'icon-btn', style: 'margin-left:auto', 'aria-label': 'Close', onclick: closeDrawer }, icon('close'))), h('div', { class: 'drawer-body' }, body), h('div', { class: 'drawer-foot' }, foot));
+  d.classList.add('on'); d.removeAttribute('inert'); d.setAttribute('aria-hidden', 'false'); $('#scrim').classList.add('on');
+  $('#app').setAttribute('inert', '');
+}
+function closeDrawer() {
+  const d = $('#drawer'); d.classList.remove('on'); d.setAttribute('inert', ''); d.setAttribute('aria-hidden', 'true'); $('#scrim').classList.remove('on'); $('#app').removeAttribute('inert');
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
+$('#scrim').addEventListener('click', closeDrawer);
+function confirmDialog(title, text, okLabel, onOk, typeToConfirm) {
+  const dlg = $('#dialog');
+  const input = typeToConfirm ? h('input', { class: 'input', style: 'width:100%;margin-top:8px', 'aria-label': `Type ${typeToConfirm} to confirm`, placeholder: typeToConfirm, autocomplete: 'off' }) : null;
+  const ok = h('button', { class: `btn ${okLabel.startsWith('Delete') ? 'danger' : 'primary'}`, 'aria-disabled': typeToConfirm ? 'true' : null, onclick: () => { if (ok.getAttribute('aria-disabled') === 'true') return; dlg.close(); onOk(); } }, okLabel);
+  if (input) input.addEventListener('input', () => ok.setAttribute('aria-disabled', String(input.value !== typeToConfirm)));
+  dlg.replaceChildren(h('div', { class: 'dh' }, h('h2', { id: 'dlgTitle' }, title)), h('div', { class: 'db' }, h('p', { style: 'margin:0' }, text), typeToConfirm ? h('p', { style: 'margin:10px 0 0' }, 'Type ', h('strong', { class: 'mono' }, typeToConfirm), ' to confirm.') : null, input), h('div', { class: 'df' }, h('button', { class: 'btn', onclick: () => dlg.close() }, 'Cancel'), ok));
+  dlg.showModal();
+  (input || ok).focus();
+}
+function toast(level, title, text) {
+  const t = h('div', { class: 'toast', role: 'status' }, badge(level, '', true), h('div', null, h('strong', null, title), h('div', { class: 'muted', style: 'font-size:12.5px' }, text)), h('button', { class: 'icon-btn', style: 'width:26px;height:26px;margin-left:auto', 'aria-label': 'Dismiss', onclick: () => t.remove() }, icon('x', 14)));
+  $('#toasts').append(t);
+  setTimeout(() => t.remove(), 6000);
+}
+function openPalette() {
+  const dlg = $('#palette');
+  const input = h('input', { type: 'search', placeholder: 'Search ONUs by SN, customer ref or name; pages; OLTs…', 'aria-label': 'Search', 'aria-controls': 'pal-list', 'aria-autocomplete': 'list', role: 'combobox', 'aria-expanded': 'true' });
+  const list = h('ul', { id: 'pal-list', role: 'listbox' });
+  let items = [], sel = 0;
+  const pages = NAV.flatMap((g) => g.items).map(([, label, path]) => ({ kind: 'Pages', label, href: `#/${path}` }));
+  const render = () => {
+    const q = input.value.trim().toUpperCase();
+    items = [];
+    items.push(...pages.filter((p) => !q || p.label.toUpperCase().includes(q)).slice(0, q ? 5 : 6));
+    if (q.length >= 2) {
+      items.push(...OLTS.filter((o) => o.name.toUpperCase().includes(q)).slice(0, 4).map((o) => ({ kind: 'OLTs', label: o.name, sub: `${o.vendor.v} ${o.vendor.fam}`, href: '#/onus', act: () => { listState.olt = String(o.i); } })));
+      let found = 0;
+      for (let i = 0; i < TOTAL && found < 8; i++) { const o = onu(i); if (o.sn.includes(q) || o.name.includes(q) || o.ext.toUpperCase().includes(q)) { items.push({ kind: 'ONUs', label: o.name, sub: `${o.sn} · ${loc(o)}`, href: `#/onus/${i}`, st: STATE[o.status] }); found++; } }
+    }
+    sel = Math.min(sel, Math.max(0, items.length - 1));
+    let lastKind = null;
+    list.replaceChildren(...items.flatMap((it, k) => { const out = []; if (it.kind !== lastKind) { out.push(h('li', { class: 'grp', role: 'presentation' }, it.kind)); lastKind = it.kind; } out.push(h('li', { role: 'option', id: `pal-${k}`, 'aria-selected': String(k === sel), onclick: () => go(k) }, it.st ? badge(it.st.level, it.st.label) : null, h('span', null, it.label), it.sub ? h('span', { class: 'muted', style: 'font-size:12.5px;margin-left:auto' }, it.sub) : null)); return out; }));
+    if (!items.length) list.replaceChildren(h('li', { class: 'grp', role: 'presentation' }, 'No matches'));
+    input.setAttribute('aria-activedescendant', items.length ? `pal-${sel}` : '');
+  };
+  const go = (k) => { const it = items[k]; if (!it) return; it.act && it.act(); dlg.close(); location.hash = it.href; };
+  input.addEventListener('input', () => { sel = 0; render(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); render(); $(`#pal-${sel}`)?.scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); render(); $(`#pal-${sel}`)?.scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'Enter') { e.preventDefault(); go(sel); }
+  });
+  dlg.replaceChildren(input, list, h('div', { class: 'reason', style: 'padding:8px 14px;border-top:1px solid var(--border)' }, 'Enter to open · ↑↓ to move · Esc to close · try "HWTC", "CUST-1042" or "Harbour"'));
+  dlg.showModal(); render(); input.focus();
+}
+
+/* =========================================================================
+   Live updates (simulated Socket.IO CloudEvents)
+   ========================================================================= */
+let live = true;
+function liveTick() {
+  if (!live || document.hidden) return;
+  const i = Math.floor(Math.random() * TOTAL);
+  const o = onu(i);
+  if (o.olt.i === INCIDENT.olt) return;
+  const next = o.status === 'online' ? (Math.random() < 0.6 ? 'dying_gasp' : 'offline') : 'online';
+  const prev = o.status;
+  overrides.set(i, { status: next, rx: next === 'online' ? -20.3 : null, since: 0 });
+  cache.delete(i);
+  AGG.counts[prev]--; AGG.counts[next]++;
+  const st = STATE[next];
+  const feed = $('#activity');
+  if (feed) { feed.prepend(h('li', null, badge(st.level, `ONU ${st.label.toLowerCase()}`, true), h('span', { class: 'muted' }, `${o.name} · ${loc(o)}`), h('time', null, 'just now'))); while (feed.children.length > 8) feed.lastChild.remove(); }
+  if (listPainter && location.hash.startsWith('#/onus') && !location.hash.match(/#\/onus\/\d/)) listPainter();
+}
+setInterval(liveTick, 4000);
+$('#liveBtn').addEventListener('click', (e) => { live = !live; e.currentTarget.classList.toggle('paused', !live); e.currentTarget.setAttribute('aria-pressed', String(live)); $('.sr-only', e.currentTarget).textContent = live ? 'updates on' : 'updates paused'; announce(live ? 'Live updates resumed' : 'Live updates paused'); });
+
+/* =========================================================================
+   Router, theme, shell wiring
+   ========================================================================= */
+function route() {
+  const [path, qs] = (location.hash.slice(2) || '').split('?');
+  const params = new URLSearchParams(qs || '');
+  const parts = path.split('/');
+  listPainter = null; hideTip();
+  let view;
+  if (!path) view = dashboard();
+  else if (parts[0] === 'onus' && parts[1]) view = onuPage(parts[1]);
+  else if (parts[0] === 'onus') view = onusPage(params);
+  else if (parts[0] === 'discovery') view = discoveryPage();
+  else if (parts[0] === 'alarms') view = alarmsPage();
+  else if (parts[0] === 'design') view = designPage();
+  else if (PLANNED[parts[0]]) view = plannedPage(parts[0]);
+  else view = notFound();
+  const main = $('#main');
+  main.replaceChildren(view);
+  markNav(path);
+  $('#app').classList.remove('nav-open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
+  const h1 = $('h1', main); document.title = `${h1 ? h1.textContent + ' · ' : ''}FiberCore OSS prototype`;
+  if (routed) main.focus({ preventScroll: true });
+  routed = true;
+  scrollTo(0, 0);
+}
+let routed = false;
+const THEMES = ['system', 'light', 'dark'];
+let theme = 'system';
+try { theme = localStorage.getItem('fc-theme') || 'system'; } catch { /* storage may be unavailable */ }
+function applyTheme() {
+  if (theme === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', theme);
+  const b = $('#themeBtn'); b.replaceChildren(icon(theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'auto')); b.setAttribute('aria-label', `Theme: ${theme}. Change theme`);
+  if (location.hash.startsWith('#/design')) route();
+}
+$('#themeBtn').addEventListener('click', () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; try { localStorage.setItem('fc-theme', theme); } catch { /* ignore */ } applyTheme(); });
+$('#menuBtn').append(icon('menu'));
+$('#collapseBtn').append(icon('chevrons'));
+$('#menuBtn').addEventListener('click', () => { const open = $('#app').classList.toggle('nav-open'); $('#menuBtn').setAttribute('aria-expanded', String(open)); });
+$('#collapseBtn').addEventListener('click', () => { const c = $('#app').classList.toggle('collapsed'); $('#collapseBtn').setAttribute('aria-pressed', String(c)); $('#collapseBtn').setAttribute('aria-label', c ? 'Expand sidebar' : 'Collapse sidebar'); });
+$$('[data-icon]').forEach((el) => el.replaceWith(icon(el.dataset.icon, 16)));
+$('#searchBtn').addEventListener('click', openPalette);
+addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
+  else if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !$('#palette').open) { e.preventDefault(); openPalette(); }
+  else if (e.key === 'Escape' && $('#drawer').classList.contains('on')) closeDrawer();
+});
+addEventListener('hashchange', route);
+
+aggregate();
+renderNav();
+applyTheme();
+route();
+</script>
+</body>
+</html>

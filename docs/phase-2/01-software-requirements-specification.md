@@ -4,7 +4,7 @@
 |----------|-------------------------------------------------------------------|
 | Document | FC-P2-001                                                         |
 | Phase    | 2 — Software Requirements Specification                           |
-| Version  | 1.1 (amended by D18–D20)                                          |
+| Version  | 1.2 (amended by D18–D20, D42)                                     |
 | Status   | **Approved 2026-12-12**                                           |
 | Date     | 2026-12-12                                                        |
 | Inputs   | Master brief; FC-P1-001 (Phase 1); `docs/decisions.md` (D1–D17)   |
@@ -545,7 +545,7 @@ The exact model and firmware coverage per driver is fixed in Phase 5 and publish
 | FR-UI-005 | The UI shall show live updates (status changes, new alarms, job progress) without manual refresh. | M | MVP | D |
 | FR-UI-006 | Key workflows shall be fast: authorize an unconfigured ONU in ≤ 3 clicks from the discovery list using a template, and find any ONU by SN/external reference from any page. | M | MVP | D |
 | FR-UI-007 | The UI shall hide or disable actions the user lacks permission for, or that the device can't do, with explanatory tooltips. | M | MVP | D |
-| FR-UI-008 | The UI shall meet WCAG 2.1 AA for core workflows. | S | R2 | I/T |
+| FR-UI-008 | The UI shall meet **WCAG 2.2 AA** for all screens, verified automatically in CI (axe and keyboard tests in light, dark and phone layouts); every chart has a table view (amended by D42). | M | MVP | T |
 | FR-UI-009 | A mobile-optimized **technician view** shall support: find ONU, live signal check, authorize, record GPS location and splitter port, and take a photo of the installation. | S | R3 | D |
 
 ---
