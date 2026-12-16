@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P6-001 |
 | Phase     | 6 — UI/UX design |
-| Status    | **Awaiting approval** (decisions D37–D42) |
+| Status    | **Approved 2026-12-12** (D37–D42) |
 | Date      | 2026-12-12 |
 | Inputs    | SRS FC-P2-001 v1.1 (FR-UI-*, FR-RPT-001, FR-ODN-007, NFR-USE-*, NFR-I18N-001), API design FC-P4-001, driver design FC-P5-001, decisions D1–D36 |
 | Artifacts | [`prototype/index.html`](prototype/index.html): clickable, self-contained prototype (open it in a browser, no build). [`prototype/check.mjs`](prototype/check.mjs): automated accessibility and flow checks. [`screens/`](screens/): screenshots |

@@ -40,9 +40,17 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D34 | 2026-12-12 | Declarative driver profiles (data only, same engine, validators and conformance suite) for long-tail and white-label OLTs. | P5 §12.4 | Approved |
 | D35 | 2026-12-12 | Certification by recorded fixtures, simulator and conformance suite; families labelled certified / community / experimental; support matrix generated from code. | P5 §11 | Approved |
 | D36 | 2026-12-12 | Drivers run in-process in worker/poller roles; first-party bundled, third-party admin-installed with integrity pinning; no runtime code download; out-of-process host deferred. | P5 §4.2 | Approved |
-| D37 | 2026-12-12 | React 19 + Vite + TypeScript SPA (TanStack Router/Query/Table/Virtual, Radix primitives, Tailwind over CSS-variable tokens); AdminLTE-inspired layout built natively; static build served same-origin by Fastify. | P6 §12 | **Proposed** |
-| D38 | 2026-12-12 | Design tokens with chosen light and dark sets; reserved status palette with shape + label per level; validated chart palette; tenant branding limited to logo, name and one contrast-checked accent. | P6 §5 | **Proposed** |
-| D39 | 2026-12-12 | The URL holds all view state; saved views stored server-side; UI routes mirror API paths. | P6 §4.3 | **Proposed** |
-| D40 | 2026-12-12 | Device-unsupported actions visible but disabled with the capability reason; actions without permission not rendered. | P6 §8.3 | **Proposed** |
-| D41 | 2026-12-12 | No optimistic UI for device state: changes are jobs with live steps; dry-run preview for every plan; confirmation scaled to risk. | P6 §8.1–8.2 | **Proposed** |
-| D42 | 2026-12-12 | WCAG 2.2 AA for all screens from the MVP, enforced in CI (axe + keyboard e2e, light/dark/phone); every chart has a table view. Amends FR-UI-008. | P6 §10 | **Proposed** |
+| D37 | 2026-12-12 | React 19 + Vite + TypeScript SPA (TanStack Router/Query/Table/Virtual, Radix primitives, Tailwind over CSS-variable tokens); AdminLTE-inspired layout built natively; static build served same-origin by Fastify. | P6 §12 | Approved |
+| D38 | 2026-12-12 | Design tokens with chosen light and dark sets; reserved status palette with shape + label per level; validated chart palette; tenant branding limited to logo, name and one contrast-checked accent. | P6 §5 | Approved |
+| D39 | 2026-12-12 | The URL holds all view state; saved views stored server-side; UI routes mirror API paths. | P6 §4.3 | Approved |
+| D40 | 2026-12-12 | Device-unsupported actions visible but disabled with the capability reason; actions without permission not rendered. | P6 §8.3 | Approved |
+| D41 | 2026-12-12 | No optimistic UI for device state: changes are jobs with live steps; dry-run preview for every plan; confirmation scaled to risk. | P6 §8.1–8.2 | Approved |
+| D42 | 2026-12-12 | WCAG 2.2 AA for all screens from the MVP, enforced in CI (axe + keyboard e2e, light/dark/phone); every chart has a table view. Amends FR-UI-008. | P6 §10 | Approved |
+| D43 | 2026-12-12 | The release is one bundled CommonJS `server.js` (esbuild) plus migrations and static UI, with no native addons and no install step; the same artefact goes into the tarball and the container image. | P7 §2 | Proposed |
+| D44 | 2026-12-12 | Coordination uses PostgreSQL only: advisory-lock migrations and scheduler leadership (with an `ops.lease` fencing token), `SKIP LOCKED` job claims, expiring leases for poller shards. Redis is optional. | P7 §7.3 | Proposed |
+| D45 | 2026-12-12 | Environment-only configuration with optional `.env` (real environment wins), `*_FILE` for every secret, all problems reported together, exit 78 on error. | P7 §5 | Proposed |
+| D46 | 2026-12-12 | cPanel strategy: Passenger-compatible start-up, keep-alive cron plus database-leased work, Socket.IO polling fallback, traps/syslog via the remote collector, PostgreSQL 15+ (external if needed). MySQL not supported. | P7 §6 | Proposed |
+| D47 | 2026-12-12 | The application's database login owns the database and is never a superuser (RLS stays in force); refused at start in production. | P7 §10.1 | Proposed |
+| D48 | 2026-12-12 | Forward-only, checksum-locked, expand/contract migrations; rollback is the previous app version; no automatic down-migrations. | P7 §10.2 | Proposed |
+| D49 | 2026-12-12 | Envelope encryption (AES-256-GCM, owner-bound AAD, re-wrap rotation) and scrypt password hashing use `node:crypto` only; master key backed up separately. | P7 §11.2 | Proposed |
+| D50 | 2026-12-12 | Container runtime image without npm or build tools, non-root, HEALTHCHECK, graceful SIGTERM, multi-arch; Kubernetes/Helm in R4 with a pre-upgrade migration Job. | P7 §7.2, §7.5 | Proposed |
