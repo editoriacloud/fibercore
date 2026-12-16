@@ -225,6 +225,7 @@ async function start(cfg: Config) {
   else await app.listen({ port: cfg.listen.port!, host: cfg.listen.host });
   state.ready = true;
   app.log.info({ version: VERSION, node_id: nodeId, modules: modules.map((m) => m.name), config: redacted(cfg) }, 'FiberCore started');
+  if (db && cfg.roles.has('api')) for (const m of modules) await Promise.resolve(m.started?.()).catch((e) => app.log.warn({ module: m.name, err: (e as Error).message }, 'module start-up notice failed'));
 
   // ---- Graceful shutdown (NFR-AVL-002, FC-P7-001 §7.4) ----
   const shutdown = async (signal: string) => {
@@ -267,8 +268,25 @@ async function main() {
   const cfg = config();
   if (cmd === 'config') { process.stdout.write(JSON.stringify(redacted(cfg), null, 2) + '\n'); return; }
   if (cmd === 'migrate') { await runMigrations(cfg); return; }
-  if (cmd !== 'start') { process.stderr.write(`unknown command "${cmd}"\n`); process.exit(64); }
+  if (cmd !== 'start') {
+    const rc = await runModuleCommand(cfg, cmd, process.argv.slice(3));
+    if (rc >= 0) process.exit(rc);
+    const known = ['start', 'migrate', 'config', 'keygen', 'selftest', 'health', ...MODULES.flatMap((m) => Object.keys(m.commands ?? {}))];
+    process.stderr.write(`unknown command "${cmd}" (commands: ${known.join(', ')})\n`); process.exit(64);
+  }
   await start(cfg);
+}
+
+/** Module CLI commands (`node server.js <command> [args]`), run with a database but no HTTP. */
+async function runModuleCommand(cfg: Config, cmd: string, args: string[]): Promise<number> {
+  const mod = MODULES.find((m) => m.commands?.[cmd]);
+  if (!mod || !cfg.databaseUrl) return -1;
+  const db = new Database({ connectionString: cfg.databaseUrl, max: 2, applicationName: `fibercore-cli-${cmd}` });
+  const quiet = { info: () => undefined, warn: (o: object, m?: string) => log('warn', o, m ?? ''), error: (o: object, m?: string) => log('error', o, m ?? '') };
+  const noop = () => undefined;
+  try {
+    return await mod.commands![cmd]!.run({ cfg, roles: cfg.roles, db, log: quiet, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop }, args);
+  } finally { await db.close(); }
 }
 
 main().catch((e) => {

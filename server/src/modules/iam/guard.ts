@@ -42,7 +42,8 @@ export function installGuard(app: FastifyInstance, auth: Authenticator) {
     const p = await auth.authenticate(cred, req.ip ?? null);
     req.principal = p;
     if (p.restrict && !cfg?.allowRestricted) {
-      if (p.restrict === 'mfa_enrolment') throw new Problem('mfa_required', 'Set up two-step verification to continue.', { action: 'enrol_totp' });
+      // 403, not 401: the credential is good, so clients must not loop on refresh.
+      if (p.restrict === 'mfa_enrolment') throw new Problem('permission_denied', 'Set up two-step verification to continue.', { action: 'enrol_totp' });
       throw new Problem('permission_denied', 'Change your password to continue.', { action: 'change_password' });
     }
     if (need !== 'authenticated' && !p.grants.can(need)) throw new Problem('permission_denied', `This needs the ${need} permission.`, { permission: need });

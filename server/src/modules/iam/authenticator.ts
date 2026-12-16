@@ -32,7 +32,7 @@ export class Authenticator {
   constructor(db: Database, keys: SigningKeys) { this.db = db; this.keys = keys; }
 
   /** Drop cached state after a change in this process. */
-  invalidateUser(userId: string) { this.users.delete(userId); for (const [k, v] of this.apiKeys) if (v.principal && (v.principal as Principal & { creator?: string }).creator === userId) this.apiKeys.delete(k); }
+  invalidateUser(userId: string) { for (const k of this.users.keys()) if (k.endsWith(`:${userId}`)) this.users.delete(k); for (const [k, v] of this.apiKeys) if (v.principal && (v.principal as Principal & { creator?: string }).creator === userId) this.apiKeys.delete(k); }
   invalidateSession(sessionId: string) { this.sessions.delete(sessionId); }
   invalidateApiKey(keyId: string) { for (const [k, v] of this.apiKeys) if (v.keyId === keyId) this.apiKeys.delete(k); }
   invalidateAll() { this.users.clear(); this.sessions.clear(); this.apiKeys.clear(); }
@@ -70,7 +70,8 @@ export class Authenticator {
 
   /** Active user + tenant and the user's grants (cached 30 s). */
   async userState(tenantId: string, userId: string): Promise<UserState> {
-    const hit = this.users.get(userId);
+    const ck = `${tenantId}:${userId}`;
+    const hit = this.users.get(ck);
     if (hit && Date.now() - hit.at < TTL_MS) return hit;
     const st = await this.db.tenant(tenantId, async (tx) => {
       const u = (await sql<{ ok: boolean }>`SELECT (u.status = 'active' AND t.status = 'active') AS ok FROM iam.user u JOIN iam.tenant t ON t.id = u.tenant_id WHERE u.id = ${userId}`.execute(tx)).rows[0];
@@ -78,7 +79,7 @@ export class Authenticator {
       const rows = (await sql<AssignmentRow>`SELECT r.permissions, ra.scope_type, ra.scope_id FROM iam.role_assignment ra JOIN iam.role r ON r.id = ra.role_id WHERE ra.user_id = ${userId}`.execute(tx)).rows;
       return { ok: true, grants: Grants.fromAssignments(rows), at: Date.now() };
     });
-    this.users.set(userId, st);
+    this.users.set(ck, st);
     if (this.users.size > 50_000) this.users.clear();
     return st;
   }

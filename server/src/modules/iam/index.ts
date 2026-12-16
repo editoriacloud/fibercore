@@ -1,0 +1,122 @@
+/**
+ * Module 2: identity and access (FC-P8-002). Wires the guard, the auth,
+ * administration and setup routes, the JWKS document, realtime
+ * authentication, signing-key rotation and the built-in role catalogue.
+ */
+import { randomBytes } from 'node:crypto';
+import { sql } from 'kysely';
+import type { Database } from '../../platform/db.ts';
+import type { FcModule, ModuleContext } from '../../platform/modules.ts';
+import { Cursors } from '../../platform/pagination.ts';
+import { AuthService } from './auth.ts';
+import { Authenticator } from './authenticator.ts';
+import type { IamDeps } from './deps.ts';
+import { installGuard } from './guard.ts';
+import { Hasher } from './passwords.ts';
+import { BUILTIN_ROLES } from './permissions.ts';
+import { adminRoutes } from './routes-admin.ts';
+import { authRoutes, jwksRoute } from './routes-auth.ts';
+import { deriveSetupToken, needsSetup, setupRoutes } from './setup.ts';
+import { SigningKeys } from './tokens.ts';
+
+export interface IamOptions { reuseGraceS?: number; loginPerMinute?: number; accessTtlSeconds?: number }
+
+/** Built-in roles are defined in code and synced on start, so upgrades can add permissions. */
+export async function syncBuiltinRoles(db: Database) {
+  await db.system(async (tx) => {
+    for (const r of BUILTIN_ROLES) {
+      await sql`INSERT INTO iam.role (tenant_id, key, name, description, permissions, is_builtin)
+        VALUES (NULL, ${r.key}, ${r.name}, ${r.description}, ${[...r.permissions]}::text[], true)
+        ON CONFLICT (tenant_id, key) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, permissions = EXCLUDED.permissions
+        WHERE iam.role.permissions IS DISTINCT FROM EXCLUDED.permissions OR iam.role.name IS DISTINCT FROM EXCLUDED.name OR iam.role.description IS DISTINCT FROM EXCLUDED.description`.execute(tx);
+    }
+  });
+}
+
+const installationId = async (db: Database) => db.system(async (tx) => (await sql<{ id: string }>`SELECT id FROM ops.installation`.execute(tx)).rows[0]!.id);
+
+export function createIamModule(o: IamOptions = {}): FcModule {
+  let deps: IamDeps | null = null;
+  let log: ModuleContext['log'] | null = null;
+  const build = (ctx: ModuleContext): IamDeps => {
+    const master = ctx.cfg.masterKey;
+    if (!master) throw new Error('IAM needs FC_MASTER_KEY');
+    const issuer = ctx.cfg.publicUrl ?? 'fibercore';
+    const keys = new SigningKeys(ctx.db, master, { issuer, ttlSeconds: o.accessTtlSeconds ?? 900 });
+    const hasher = new Hasher();
+    let token: string | null = null;
+    return {
+      db: ctx.db, keys, hasher, master,
+      auth: new AuthService(ctx.db, keys, hasher, master, { reuseGraceS: o.reuseGraceS ?? 10 }),
+      authn: new Authenticator(ctx.db, keys),
+      cursors: new Cursors(master),
+      secureCookies: (ctx.cfg.publicUrl ?? '').startsWith('https://'),
+      issuerName: issuer,
+      limits: { loginPerMinute: o.loginPerMinute ?? Number(process.env.FC_LOGIN_RATE_PER_MINUTE ?? 10) },
+      setupToken: async () => (token ??= deriveSetupToken(master, await installationId(ctx.db))),
+    };
+  };
+
+  return {
+    name: 'iam',
+    async register(ctx) {
+      log = ctx.log;
+      const d = (deps = build(ctx));
+      await syncBuiltinRoles(ctx.db);
+      await d.keys.ensure();
+      const t = setInterval(() => void d.keys.maintain().catch((e) => ctx.log.warn({ err: (e as Error).message }, 'signing key maintenance failed')), 3_600_000);
+      t.unref();
+      ctx.http((app) => installGuard(app, d.authn));
+      ctx.routes(authRoutes(d));
+      ctx.routes(adminRoutes(d));
+      ctx.routes(setupRoutes(d));
+      ctx.routes(jwksRoute(d), { root: true });
+      ctx.realtimeAuth(async (h) => {
+        const cred = typeof h.auth.token === 'string' ? h.auth.token : null;
+        if (!cred) return null;
+        try {
+          const p = await d.authn.authenticate(cred, null);
+          if (p.restrict) return null;
+          return { tenantId: p.tenantId };
+        } catch { return null; }
+      });
+    },
+    async started() {
+      if (!deps || !log) return;
+      if (await needsSetup(deps.db)) log.warn({ setup_token: await deps.setupToken() }, 'FiberCore has no users yet: open the web UI and complete setup with this setup token (also: `node server.js setup-token`)');
+    },
+    commands: {
+      'setup-token': {
+        help: 'Print the first-run setup token.',
+        async run(ctx) {
+          const d = build(ctx);
+          process.stdout.write(`${await d.setupToken()}\n`);
+          if (!(await needsSetup(ctx.db))) process.stderr.write('note: setup was already completed\n');
+          return 0;
+        },
+      },
+      'reset-password': {
+        help: 'reset-password <email>: set a temporary password, unlock the account and end its sessions.',
+        async run(ctx, args) {
+          const email = args[0];
+          if (!email) { process.stderr.write('usage: reset-password <email>\n'); return 64; }
+          const d = build(ctx);
+          const temp = randomBytes(12).toString('base64url');
+          const hash = await d.hasher.hash(temp);
+          const n = await ctx.db.system(async (tx) => {
+            const u = (await sql<{ id: string }>`UPDATE iam.user SET password_hash = ${hash}, must_change_password = true, password_changed_at = now(),
+                failed_login_count = 0, locked_until = NULL, status = CASE WHEN status = 'locked' THEN 'active' ELSE status END
+              WHERE lower(email) = lower(${email}) RETURNING id`.execute(tx)).rows;
+            for (const r of u) await d.auth.revokeAllSessions(tx, r.id, 'admin');
+            return u.length;
+          });
+          if (!n) { process.stderr.write(`no user with email ${email}\n`); return 1; }
+          process.stdout.write(`temporary password for ${email} (${n} account${n > 1 ? 's' : ''}): ${temp}\nthe user must change it at the next sign-in\n`);
+          return 0;
+        },
+      },
+    },
+  };
+}
+
+export const iamModule = createIamModule();

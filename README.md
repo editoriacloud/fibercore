@@ -20,4 +20,5 @@ Design phase. See [`docs/`](docs/):
 - Phase 7 — [Deployment design](docs/phase-7/01-deployment-design.md) + [reference server & deploy templates](docs/phase-7/reference/) *(approved)*
 - Phase 8 — Backend modules ([`server/`](server/)):
   - Module 1 — [Platform core](docs/phase-8/01-platform-core.md) *(approved)*
+  - Module 2 — [Identity and access](docs/phase-8/02-iam.md) *(awaiting approval)*
 - [Architecture decision log](docs/decisions.md)
