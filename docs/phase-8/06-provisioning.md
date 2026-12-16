@@ -87,7 +87,7 @@ Job responses gain `requested_by {type, id}`. Events: `onu.provisioning_started`
 | Server tests | 124/124, including `provisioning.test.ts` (10) over SSH against the simulator: import, catalogue, discovery → authorize → verify, dry run, validation, rollback on a rejected VLAN, actions, pre-registration and rule zero-touch, delete and ghost delete |
 | Driver SDK tests | 37/37 (executor: a rejected single command is not compensated; a timed-out step still is) |
 | Driver tests | 8/8 (Huawei lifecycle, rollback, profiles, serial forms) |
-| `verify.sh` | type check, build, migrations (20), end-to-end on the built `server.js`, Docker image and Compose |
+| `verify.sh` | type check, build, migrations (19), end-to-end on the built `server.js`, Docker image and Compose |
 
 ## 6. Limits of this release
 
