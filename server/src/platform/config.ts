@@ -1,0 +1,248 @@
+/**
+ * Configuration: environment variables only (FR-SYS-002), with an optional
+ * `.env` file next to the app and `*_FILE` variants for Docker/Kubernetes
+ * secrets. Validated once at startup; every problem is reported together, in
+ * plain words, before anything else starts.
+ *
+ * No hardcoded paths: relative paths resolve against the app directory (the
+ * folder containing server.js), so the same build runs from a cPanel home
+ * directory, /opt/fibercore or a container.
+ */
+
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
+
+export const ROLES = ['api', 'worker', 'poller', 'scheduler', 'collector'] as const;
+export type Role = (typeof ROLES)[number];
+export const TIERS = ['small', 'standard', 'large'] as const;
+export type Tier = (typeof TIERS)[number];
+
+export interface Config {
+  readonly env: 'production' | 'development' | 'test';
+  readonly appDir: string;
+  /** TCP port number, or a filesystem path for a unix socket. */
+  readonly listen: { readonly port: number | null; readonly path: string | null; readonly host: string };
+  readonly roles: ReadonlySet<Role>;
+  readonly tier: Tier;
+  readonly databaseUrl: string | null;
+  /** Direct/session-mode connection for advisory locks (migrations, leadership). Defaults to databaseUrl. */
+  readonly databaseSessionUrl: string | null;
+  readonly databasePoolMax: number;
+  readonly redisUrl: string | null;
+  readonly masterKey: Buffer | null;
+  readonly publicUrl: string | null;
+  readonly migrateOnStart: boolean;
+  readonly shutdownTimeoutMs: number;
+  readonly logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
+  readonly trustProxy: boolean;
+  readonly metricsToken: string | null;
+  readonly dataDir: string;
+  readonly collector: { readonly coreUrl: string | null; readonly token: string | null };
+  readonly testRoutes: boolean;
+}
+
+/** Per-tier defaults (FC-P7-001 §4). Explicit variables always win. */
+export const TIER_DEFAULTS: Record<Tier, { poolMax: number }> = {
+  small: { poolMax: 5 },
+  standard: { poolMax: 20 },
+  large: { poolMax: 40 },
+};
+
+export class ConfigError extends Error {
+  readonly problems: readonly string[];
+  constructor(problems: readonly string[]) {
+    super(`Invalid configuration:\n  - ${problems.join('\n  - ')}`);
+    this.name = 'ConfigError';
+    this.problems = problems;
+  }
+}
+
+/** Minimal .env parser: KEY=VALUE, optional quotes, # comments. No expansion. */
+export function parseDotenv(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let v = m[2]!;
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    else v = v.replace(/\s+#.*$/, '');
+    out[m[1]!] = v;
+  }
+  return out;
+}
+
+export interface LoadOptions {
+  readonly env?: Record<string, string | undefined>;
+  readonly appDir: string;
+  /** Read a file (injected for tests). */
+  readonly readFile?: (path: string) => string;
+  readonly fileExists?: (path: string) => boolean;
+}
+
+export function loadConfig(opts: LoadOptions): Config {
+  const readFile = opts.readFile ?? ((p: string) => readFileSync(p, 'utf8'));
+  const fileExists = opts.fileExists ?? existsSync;
+  const problems: string[] = [];
+
+  // Real environment wins over .env, so platform settings (cPanel UI,
+  // systemd EnvironmentFile, Kubernetes) are never silently overridden.
+  const dotenvPath = resolve(opts.appDir, '.env');
+  const fromFile = fileExists(dotenvPath) ? parseDotenv(readFile(dotenvPath)) : {};
+  const env: Record<string, string | undefined> = { ...fromFile, ...(opts.env ?? process.env) };
+
+  const str = (name: string): string | null => {
+    const v = env[name];
+    return v === undefined || v.trim() === '' ? null : v.trim();
+  };
+  /** Secret from NAME or NAME_FILE, never both. */
+  const secret = (name: string): string | null => {
+    const direct = str(name);
+    const file = str(`${name}_FILE`);
+    if (direct && file) {
+      problems.push(`${name} and ${name}_FILE are both set; use one.`);
+      return null;
+    }
+    if (file) {
+      const p = isAbsolute(file) ? file : resolve(opts.appDir, file);
+      try {
+        return readFile(p).trim();
+      } catch {
+        problems.push(`${name}_FILE points to ${p}, which cannot be read.`);
+        return null;
+      }
+    }
+    return direct;
+  };
+  const int = (name: string, def: number, min: number, max: number): number => {
+    const v = str(name);
+    if (v === null) return def;
+    if (!/^\d+$/.test(v) || Number(v) < min || Number(v) > max) {
+      problems.push(`${name} must be a whole number between ${min} and ${max} (got "${v}").`);
+      return def;
+    }
+    return Number(v);
+  };
+  const bool = (name: string, def: boolean): boolean => {
+    const v = str(name);
+    if (v === null) return def;
+    if (/^(1|true|yes|on)$/i.test(v)) return true;
+    if (/^(0|false|no|off)$/i.test(v)) return false;
+    problems.push(`${name} must be true or false (got "${v}").`);
+    return def;
+  };
+  const oneOf = <T extends string>(name: string, allowed: readonly T[], def: T): T => {
+    const v = str(name);
+    if (v === null) return def;
+    if (!(allowed as readonly string[]).includes(v)) {
+      problems.push(`${name} must be one of ${allowed.join(', ')} (got "${v}").`);
+      return def;
+    }
+    return v as T;
+  };
+
+  const nodeEnv = oneOf('NODE_ENV', ['production', 'development', 'test'] as const, 'production');
+
+  // PORT: a number (most platforms) or a socket path. Passenger intercepts
+  // listen() itself, so any value works there.
+  const portRaw = str('PORT') ?? '3000';
+  let listen: Config['listen'];
+  if (/^\d+$/.test(portRaw) && Number(portRaw) <= 65535) listen = { port: Number(portRaw), path: null, host: str('HOST') ?? '0.0.0.0' };
+  else if (portRaw.includes('/')) listen = { port: null, path: portRaw, host: '' };
+  else {
+    problems.push(`PORT must be a port number or a socket path (got "${portRaw}").`);
+    listen = { port: 3000, path: null, host: '0.0.0.0' };
+  }
+
+  // FC_ROLE: `all` or a comma list. `all` = every role except collector.
+  const roleRaw = (str('FC_ROLE') ?? 'all').toLowerCase();
+  const roles = new Set<Role>();
+  for (const r of roleRaw.split(',').map((x) => x.trim()).filter(Boolean)) {
+    if (r === 'all') ['api', 'worker', 'poller', 'scheduler'].forEach((x) => roles.add(x as Role));
+    else if ((ROLES as readonly string[]).includes(r)) roles.add(r as Role);
+    else problems.push(`FC_ROLE contains unknown role "${r}". Use all, or a comma list of ${ROLES.join(', ')}.`);
+  }
+  if (roles.has('collector') && roles.size > 1) problems.push('FC_ROLE=collector runs alone (it lives next to the OLTs and has no database).');
+
+  const tier = oneOf('FC_TIER', TIERS, 'small');
+  const databaseUrl = secret('DATABASE_URL');
+  if (!roles.has('collector') && !databaseUrl) problems.push('DATABASE_URL (or DATABASE_URL_FILE) is required, e.g. postgres://fibercore:secret@localhost:5432/fibercore.');
+  if (databaseUrl && !/^postgres(ql)?:\/\//.test(databaseUrl)) problems.push('DATABASE_URL must start with postgres:// or postgresql://.');
+  // Session advisory locks need a real session: behind PgBouncer in transaction
+  // mode, point this at the database directly (or a session-mode pool).
+  const databaseSessionUrl = secret('DATABASE_SESSION_URL');
+  if (databaseSessionUrl && !/^postgres(ql)?:\/\//.test(databaseSessionUrl)) problems.push('DATABASE_SESSION_URL must start with postgres:// or postgresql://.');
+
+  let masterKey: Buffer | null = null;
+  const mk = secret('FC_MASTER_KEY');
+  if (!roles.has('collector')) {
+    if (!mk) problems.push('FC_MASTER_KEY (or FC_MASTER_KEY_FILE) is required: 32 random bytes, base64. Generate one with: node server.js keygen');
+    else {
+      const b = Buffer.from(mk, 'base64');
+      if (b.length !== 32 || b.toString('base64').replace(/=+$/, '') !== mk.replace(/=+$/, '')) problems.push('FC_MASTER_KEY must be exactly 32 bytes encoded as base64 (44 characters).');
+      else masterKey = b;
+    }
+  }
+
+  const publicUrl = str('FC_PUBLIC_URL');
+  if (publicUrl && !/^https?:\/\/[^/]+/.test(publicUrl)) problems.push('FC_PUBLIC_URL must be an absolute http(s) URL, e.g. https://noc.example.net.');
+  if (nodeEnv === 'production' && publicUrl?.startsWith('http://') && !/localhost|127\.0\.0\.1/.test(publicUrl)) {
+    problems.push('FC_PUBLIC_URL uses http:// in production. Put FiberCore behind TLS (cPanel AutoSSL, Caddy, nginx) and use https://.');
+  }
+
+  const collector = { coreUrl: str('FC_COLLECTOR_CORE_URL'), token: secret('FC_COLLECTOR_TOKEN') };
+  if (roles.has('collector') && (!collector.coreUrl || !collector.token)) problems.push('FC_ROLE=collector needs FC_COLLECTOR_CORE_URL and FC_COLLECTOR_TOKEN (or FC_COLLECTOR_TOKEN_FILE).');
+
+  const dataDirRaw = str('FC_DATA_DIR') ?? 'data';
+  const cfg: Config = {
+    env: nodeEnv,
+    appDir: opts.appDir,
+    listen,
+    roles,
+    tier,
+    databaseUrl,
+    databaseSessionUrl: databaseSessionUrl ?? databaseUrl,
+    databasePoolMax: int('DATABASE_POOL_MAX', TIER_DEFAULTS[tier].poolMax, 1, 500),
+    redisUrl: secret('REDIS_URL'),
+    masterKey,
+    publicUrl,
+    migrateOnStart: bool('FC_MIGRATE_ON_START', true),
+    shutdownTimeoutMs: int('FC_SHUTDOWN_TIMEOUT_MS', 30_000, 1_000, 600_000),
+    logLevel: oneOf('LOG_LEVEL', ['fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const, 'info'),
+    trustProxy: bool('FC_TRUST_PROXY', true),
+    metricsToken: secret('FC_METRICS_TOKEN'),
+    dataDir: isAbsolute(dataDirRaw) ? dataDirRaw : resolve(opts.appDir, dataDirRaw),
+    collector,
+    testRoutes: bool('FC_TEST_ROUTES', false),
+  };
+  if (cfg.testRoutes && nodeEnv === 'production') problems.push('FC_TEST_ROUTES must not be enabled in production.');
+
+  if (problems.length) throw new ConfigError(problems);
+  return cfg;
+}
+
+/** Safe-to-log view of the configuration (no secrets, no credentials in URLs). */
+export function redacted(cfg: Config): Record<string, unknown> {
+  const url = (u: string | null) => (u ? u.replace(/\/\/([^:@/]+)(:[^@/]*)?@/, '//$1:***@') : null);
+  return {
+    env: cfg.env,
+    appDir: cfg.appDir,
+    listen: cfg.listen,
+    roles: [...cfg.roles],
+    tier: cfg.tier,
+    databaseUrl: url(cfg.databaseUrl),
+    databaseSessionUrl: cfg.databaseSessionUrl === cfg.databaseUrl ? '(same as databaseUrl)' : url(cfg.databaseSessionUrl),
+    databasePoolMax: cfg.databasePoolMax,
+    redisUrl: url(cfg.redisUrl),
+    masterKey: cfg.masterKey ? '***' : null,
+    publicUrl: cfg.publicUrl,
+    migrateOnStart: cfg.migrateOnStart,
+    shutdownTimeoutMs: cfg.shutdownTimeoutMs,
+    logLevel: cfg.logLevel,
+    trustProxy: cfg.trustProxy,
+    metricsToken: cfg.metricsToken ? '***' : null,
+    dataDir: cfg.dataDir,
+    collector: { coreUrl: cfg.collector.coreUrl, token: cfg.collector.token ? '***' : null },
+  };
+}

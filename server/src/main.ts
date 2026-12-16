@@ -1,0 +1,277 @@
+/**
+ * FiberCore process entry point. Bundled to a single CommonJS `server.js`
+ * (CON-06), the startup file for cPanel/Passenger, systemd, Docker and
+ * Kubernetes alike (CON-05: one artefact, behaviour by configuration).
+ *
+ *   node server.js            start (roles from FC_ROLE, default "all")
+ *   node server.js migrate    apply pending migrations and exit
+ *   node server.js selftest   check bundled transports and crypto, then exit
+ *   node server.js keygen     print a new FC_MASTER_KEY
+ *   node server.js config     validate configuration and print it redacted
+ *   node server.js health     exit 0 if /health/live answers (container health checks)
+ *
+ * This is the composition root: it builds the platform services for the
+ * process roles and registers the installed modules (src/modules/index.ts).
+ * The poller and collector loops are stubs until their Phase 8 modules land.
+ */
+
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+import { hostname } from 'node:os';
+import type { FastifyInstance } from 'fastify';
+import pg from 'pg';
+import { buildApp } from './app.ts';
+import { MODULES } from './modules/index.ts';
+import { testingModule } from './modules/testing.ts';
+import { loadConfig, redacted, ConfigError, TIER_DEFAULTS, type Config } from './platform/config.ts';
+import { Database } from './platform/db.ts';
+import { JobRunner, newNodeId, type JobHandler } from './platform/jobs.ts';
+import { takeLease } from './platform/lease.ts';
+import { NodeRegistry } from './platform/nodes.ts';
+import { EventListener, OutboxDispatcher, type OutboxSink } from './platform/outbox.ts';
+import { RealtimeGateway, type RealtimeAuthorize } from './platform/realtime.ts';
+import { readMigrations, migrate, checkServer } from './platform/migrate.ts';
+import { LeaderElector } from './platform/leader.ts';
+import { seal, open, keyId, hashPassword, verifyPassword } from './platform/crypto.ts';
+
+declare const __FC_VERSION__: string;
+const VERSION = typeof __FC_VERSION__ === 'string' ? __FC_VERSION__ : '0.0.0-dev';
+const APP_DIR = process.env.FC_APP_DIR ? resolve(process.env.FC_APP_DIR) : dirname(fileURLToPath(import.meta.url));
+
+function log(level: string, obj: object, msg: string) {
+  // Startup and CLI log line; the server itself uses Fastify's pino logger.
+  process.stdout.write(JSON.stringify({ level, time: new Date().toISOString(), msg, ...obj }) + '\n');
+}
+const plainLog = { info: (o: object, m = '') => log('info', o, m), warn: (o: object, m = '') => log('warn', o, m) };
+
+function config(): Config {
+  try {
+    return loadConfig({ appDir: APP_DIR });
+  } catch (e) {
+    if (e instanceof ConfigError) {
+      process.stderr.write(`\nFiberCore cannot start: ${e.message}\n\nSee docs/phase-7/01-deployment-design.md §5 (shipped as .env.example) for every variable.\n\n`);
+      process.exit(78); // EX_CONFIG: systemd/containers see a config error, not a crash loop of unknown cause
+    }
+    throw e;
+  }
+}
+
+/** Database version and role check; a failure is a configuration error (exit 78). */
+async function preflight(client: pg.Client, cfg: Config) {
+  const srv = await checkServer(client, cfg.env === 'production');
+  if (srv.problems.length) {
+    process.stderr.write(`\nFiberCore cannot start: database check failed:\n  - ${srv.problems.join('\n  - ')}\n\n`);
+    process.exit(78);
+  }
+  if (srv.superuser) log('warn', {}, 'connected as a database superuser: row-level security is bypassed (refused in production)');
+}
+
+async function runMigrations(cfg: Config) {
+  const client = new pg.Client({ connectionString: cfg.databaseSessionUrl!, application_name: 'fibercore-migrate' });
+  await client.connect();
+  try {
+    await preflight(client, cfg);
+    const files = readMigrations(resolve(APP_DIR, 'migrations'));
+    const res = await migrate(client, files, plainLog, { appVersion: VERSION });
+    log('info', { applied: res.applied.length, already: res.alreadyApplied, waitedMs: res.waitedMs, total: files.length }, 'migrations complete');
+    return res;
+  } finally {
+    await client.end();
+  }
+}
+
+// Runs without configuration so a host can be checked before anything is set up.
+async function selftest() {
+  const results: Record<string, string> = {};
+  const { Client: SshClient } = await import('ssh2');
+  const ssh = new SshClient();
+  results.ssh2 = typeof ssh.connect === 'function' ? 'ok (pure JS)' : 'missing';
+  const snmp = (await import('net-snmp')).default as { createSession(host: string, community: string, opts?: object): { close(): void } };
+  const s = snmp.createSession('127.0.0.1', 'public', { timeout: 100 });
+  s.close();
+  results['net-snmp'] = 'ok';
+  results.pg = typeof pg.Pool === 'function' ? 'ok (pure JS driver)' : 'missing';
+  const key = randomBytes(32);
+  const sealed = seal(key, 'olt-password', 'selftest:1');
+  results.envelope = open(new Map([[keyId(key), key]]), sealed, 'selftest:1') === 'olt-password' ? 'ok (AES-256-GCM)' : 'FAILED';
+  const t0 = Date.now();
+  const h = await hashPassword('correct horse');
+  results.scrypt = (await verifyPassword('correct horse', h)) && !(await verifyPassword('wrong', h)) ? `ok (${Date.now() - t0} ms for hash+2 verifies)` : 'FAILED';
+  results.node = process.version;
+  results.arch = `${process.platform}/${process.arch}`;
+  for (const [k, v] of Object.entries(results)) process.stdout.write(`${k.padEnd(10)} ${v}\n`);
+  if (Object.values(results).some((v) => v.includes('FAILED') || v === 'missing')) process.exit(1);
+}
+
+async function start(cfg: Config) {
+  mkdirSync(cfg.dataDir, { recursive: true });
+  const state = { ready: false, draining: false, migrations: 'pending', leader: false, fencing: null as string | null };
+
+  if (cfg.roles.has('collector')) {
+    // STUB: the collector module (Phase 8) replaces this; config and lifecycle are final.
+    log('info', { roles: [...cfg.roles] }, 'collector role started (stub: Phase 8 module)');
+  } else if (cfg.migrateOnStart) {
+    const res = await runMigrations(cfg);
+    state.migrations = `ok (${res.alreadyApplied + res.applied.length} applied, ${res.applied.length} this start)`;
+  } else {
+    state.migrations = 'skipped';
+    const c = new pg.Client({ connectionString: cfg.databaseSessionUrl!, application_name: 'fibercore-preflight' });
+    await c.connect();
+    try { await preflight(c, cfg); } finally { await c.end(); }
+  }
+
+  const db = cfg.databaseUrl && !cfg.roles.has('collector')
+    ? new Database({ connectionString: cfg.databaseUrl, max: cfg.databasePoolMax, applicationName: `fibercore-${[...cfg.roles].join('+')}` })
+    : null;
+  db?.pool.on('error', (e) => log('warn', { err: e.message }, 'idle database client error'));
+  const nodeId = newNodeId(hostname());
+  const installationId = db ? (await db.system((tx) => tx.selectFrom('ops.installation').select('id').executeTakeFirstOrThrow())).id : 'collector';
+
+  // ---- Module wiring ----
+  const metricSources: (() => string[])[] = [];
+  const routePlugins: { p: (api: FastifyInstance) => Promise<void> | void; root: boolean }[] = [];
+  const httpHooks: ((app: FastifyInstance) => void)[] = [];
+  const sinks: OutboxSink[] = [];
+  const handlers: [string, JobHandler][] = [];
+  const realtimeAuths: RealtimeAuthorize[] = [];
+
+  const app = buildApp({
+    cfg, version: VERSION, appDir: APP_DIR, db,
+    isReady: () => state.ready, isDraining: () => state.draining,
+    checks: () => ({
+      migrations: state.migrations,
+      ...(cfg.roles.has('scheduler') ? { scheduler: state.leader ? 'leader' : 'standby' } : {}),
+      ...(listener ? { events: listener.connected ? 'ok' : 'reconnecting' } : {}),
+    }),
+    metrics: metricSources,
+  });
+  const mlog = { info: (o: object, m?: string) => app.log.info(o, m), warn: (o: object, m?: string) => app.log.warn(o, m), error: (o: object, m?: string) => app.log.error(o, m) };
+
+  const modules = cfg.testRoutes ? [...MODULES, testingModule] : MODULES;
+  if (db) {
+    for (const mod of modules) {
+      await mod.register({
+        cfg, roles: cfg.roles, db, log: mlog,
+        routes: (p, o) => { routePlugins.push({ p, root: o?.root === true }); },
+        http: (fn) => { httpHooks.push(fn); },
+        job: (kind, h) => { handlers.push([kind, h]); },
+        sink: (s) => { sinks.push(s); },
+        realtimeAuth: (fn) => { realtimeAuths.push(fn); },
+        metrics: (fn) => { metricSources.push(fn); },
+      });
+      app.log.info({ module: mod.name }, 'module registered');
+    }
+  }
+  for (const h of httpHooks) h(app);
+  if (cfg.roles.has('api')) for (const r of routePlugins) await app.register(async (api) => { await r.p(api); }, r.root ? {} : { prefix: '/api/v1' });
+
+  // ---- Realtime (api role) ----
+  let gateway: RealtimeGateway | null = null;
+  let listener: EventListener | null = null;
+  if (cfg.roles.has('api') && db) {
+    gateway = new RealtimeGateway(app.server);
+    for (const a of realtimeAuths) gateway.addAuthorizer(a);
+    listener = new EventListener(cfg.databaseSessionUrl!, db, installationId, (ev) => gateway!.publish(ev), mlog);
+    await listener.start();
+  }
+
+  // ---- Worker role: jobs and the outbox ----
+  let runner: JobRunner | null = null;
+  let dispatcher: OutboxDispatcher | null = null;
+  if (cfg.roles.has('worker') && db) {
+    runner = new JobRunner(db, mlog, { nodeId, concurrency: TIER_DEFAULTS[cfg.tier].poolMax > 5 ? 8 : 2 });
+    for (const [k, h] of handlers) runner.register(k, h);
+    runner.start();
+    dispatcher = new OutboxDispatcher(db, sinks, installationId, mlog);
+    dispatcher.start();
+  }
+
+  // ---- Scheduler role: leadership with a fencing token ----
+  let elector: LeaderElector | null = null;
+  let housekeeping: NodeJS.Timeout | null = null;
+  const nodes = db ? new NodeRegistry(db, nodeId, [...cfg.roles], VERSION, () => ({ jobs_running: runner?.running ?? 0, leader: state.leader })) : null;
+  await nodes?.start();
+  if (cfg.roles.has('scheduler') && db) {
+    elector = new LeaderElector({
+      databaseUrl: cfg.databaseSessionUrl!, retryMs: Number(process.env.FC_LEADER_RETRY_MS ?? 5000), heartbeatMs: 2000, log: mlog,
+      onChange: (isLeader) => {
+        state.leader = isLeader;
+        state.fencing = null;
+        if (isLeader) void takeLease(db, 'scheduler', nodeId, 86_400_000).then((t) => { if (state.leader) { state.fencing = t; app.log.info({ fencing: t }, 'scheduler fencing token taken'); } }).catch((e) => app.log.warn({ err: (e as Error).message }, 'could not take scheduler lease'));
+      },
+    });
+    elector.start();
+    // The scheduler module (Phase 8) adds due polls, retention and backups; platform housekeeping is here.
+    housekeeping = setInterval(() => { if (state.leader) void nodes!.prune().catch(() => undefined); }, 600_000);
+    housekeeping.unref();
+  }
+  if (cfg.roles.has('poller')) app.log.info({ role: 'poller' }, 'poller role started (stub: telemetry module, Phase 8)');
+
+  metricSources.push(() => [
+    '# TYPE fc_scheduler_leader gauge', `fc_scheduler_leader ${state.leader ? 1 : 0}`,
+    '# TYPE fc_realtime_clients gauge', `fc_realtime_clients ${gateway?.clients ?? 0}`,
+    '# TYPE fc_realtime_events_delivered_total counter', `fc_realtime_events_delivered_total ${gateway?.delivered ?? 0}`,
+    '# TYPE fc_outbox_published_total counter', `fc_outbox_published_total ${dispatcher?.published ?? 0}`,
+    '# TYPE fc_jobs_running gauge', `fc_jobs_running ${runner?.running ?? 0}`,
+    '# TYPE fc_jobs_total counter',
+    ...(runner ? Object.entries(runner.stats).map(([k, v]) => `fc_jobs_total{outcome="${k}"} ${v}`) : []),
+  ]);
+
+  // ---- Listen ----
+  // Passenger replaces listen() with its own socket; elsewhere PORT/HOST apply.
+  if (cfg.listen.path) await app.listen({ path: cfg.listen.path });
+  else await app.listen({ port: cfg.listen.port!, host: cfg.listen.host });
+  state.ready = true;
+  app.log.info({ version: VERSION, node_id: nodeId, modules: modules.map((m) => m.name), config: redacted(cfg) }, 'FiberCore started');
+
+  // ---- Graceful shutdown (NFR-AVL-002, FC-P7-001 §7.4) ----
+  const shutdown = async (signal: string) => {
+    if (state.draining) return;
+    state.draining = true;
+    app.log.info({ signal, timeoutMs: cfg.shutdownTimeoutMs }, 'shutting down: draining');
+    const force = setTimeout(() => { app.log.error('shutdown timeout reached; exiting'); process.exit(1); }, cfg.shutdownTimeoutMs);
+    force.unref();
+    if (housekeeping) clearInterval(housekeeping);
+    await elector?.stop();
+    // Running jobs get most of the budget; unfinished ones are retried elsewhere after their lease expires.
+    await runner?.stop(Math.max(1000, cfg.shutdownTimeoutMs - 5000));
+    await dispatcher?.stop();
+    await listener?.stop();
+    gateway?.close();
+    const reap = setInterval(() => app.server.closeIdleConnections(), 250);
+    await app.close();
+    clearInterval(reap);
+    await nodes?.stop();
+    await db?.close();
+    app.log.info('shutdown complete');
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+}
+
+async function main() {
+  // Under Passenger (cPanel) the loader requires this file; its argv is not ours.
+  const underPassenger = 'PhusionPassenger' in globalThis;
+  const cmd = underPassenger ? 'start' : (process.argv[2] ?? 'start');
+  if (cmd === 'keygen') { process.stdout.write(randomBytes(32).toString('base64') + '\n'); return; }
+  if (cmd === 'selftest') { await selftest(); return; }
+  if (cmd === 'health') {
+    // Reads PORT only, so a container health check never depends on the full config.
+    const port = process.env.PORT ?? '3000';
+    if (!/^\d+$/.test(port)) process.exit(0);
+    try { const r = await fetch(`http://127.0.0.1:${port}/health/live`, { signal: AbortSignal.timeout(3000) }); process.exit(r.ok ? 0 : 1); } catch { process.exit(1); }
+  }
+  const cfg = config();
+  if (cmd === 'config') { process.stdout.write(JSON.stringify(redacted(cfg), null, 2) + '\n'); return; }
+  if (cmd === 'migrate') { await runMigrations(cfg); return; }
+  if (cmd !== 'start') { process.stderr.write(`unknown command "${cmd}"\n`); process.exit(64); }
+  await start(cfg);
+}
+
+main().catch((e) => {
+  log('fatal', { err: (e as Error).message }, 'startup failed');
+  process.exit(1);
+});

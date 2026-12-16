@@ -17,5 +17,7 @@ Design phase. See [`docs/`](docs/):
 - Phase 4 — [API design](docs/phase-4/01-api-design.md) + [OpenAPI 3.1 contract](docs/phase-4/openapi/fibercore-v1.yaml) *(approved)*
 - Phase 5 — [Driver design](docs/phase-5/01-driver-design.md) + [reference Driver SDK](docs/phase-5/driver-sdk/) *(approved)*
 - Phase 6 — [UI/UX design](docs/phase-6/01-ui-ux-design.md) + [clickable prototype](docs/phase-6/prototype/index.html) *(approved)*
-- Phase 7 — [Deployment design](docs/phase-7/01-deployment-design.md) + [reference server & deploy templates](docs/phase-7/reference/) *(awaiting approval)*
+- Phase 7 — [Deployment design](docs/phase-7/01-deployment-design.md) + [reference server & deploy templates](docs/phase-7/reference/) *(approved)*
+- Phase 8 — Backend modules ([`server/`](server/)):
+  - Module 1 — [Platform core](docs/phase-8/01-platform-core.md) *(approved)*
 - [Architecture decision log](docs/decisions.md)

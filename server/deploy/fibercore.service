@@ -1,0 +1,49 @@
+# systemd unit for bare-metal / VM installs.
+#   install -d -o fibercore -g fibercore /opt/fibercore /var/lib/fibercore
+#   tar -xzf fibercore-<version>.tar.gz -C /opt/fibercore
+#   install -m 0640 -o root -g fibercore .env /etc/fibercore/fibercore.env
+#   cp fibercore.service /etc/systemd/system/ && systemctl enable --now fibercore
+# For split roles, copy to fibercore-<role>.service and set FC_ROLE per unit.
+[Unit]
+Description=FiberCore OSS (fibre network management)
+Documentation=https://github.com/editoriacloud/fibercore
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fibercore
+Group=fibercore
+WorkingDirectory=/opt/fibercore
+EnvironmentFile=/etc/fibercore/fibercore.env
+Environment=NODE_ENV=production FC_DATA_DIR=/var/lib/fibercore
+ExecStart=/usr/bin/node /opt/fibercore/server.js
+Restart=on-failure
+RestartSec=5
+# 78 = configuration error: do not restart-loop, fix the config.
+RestartPreventExitStatus=78
+TimeoutStopSec=45
+KillSignal=SIGTERM
+LimitNOFILE=65536
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/fibercore
+# Collector role receiving traps/syslog on 162/514 instead: add
+#   AmbientCapabilities=CAP_NET_BIND_SERVICE  and  CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+[Install]
+WantedBy=multi-user.target
