@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P7-001 |
 | Phase     | 7 — Deployment design |
-| Status    | **Awaiting approval** (D43–D50) |
+| Status    | **Approved 2026-12-16** (D43–D50) |
 | Date      | 2026-12-12 |
 | Inputs    | SRS FC-P2-001 v1.2 (G5, FR-SYS-*, NFR-AVL-*, NFR-SEC-*, NFR-OBS-*, NFR-PORT-001, NFR-SCAL-004, NFR-REL-005, UC-07), database design FC-P3-001, API design FC-P4-001, driver design FC-P5-001, UI design FC-P6-001, decisions D1–D42 |
 | Artifacts | [`reference/`](reference/): working deployment skeleton. It builds the single-file artefact and includes config loader, migration runner, leader election, envelope encryption, health and metrics, graceful shutdown, Socket.IO, and a CLI. [`reference/deploy/`](reference/deploy/): Dockerfile, Compose, systemd unit, Caddy and nginx configs, env catalogue. [`reference/verify.sh`](reference/verify.sh): the checks in §16 |

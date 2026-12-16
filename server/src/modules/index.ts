@@ -1,0 +1,7 @@
+/**
+ * Installed modules, in dependency order. Phase 8 adds one at a time
+ * (FC-P7-001 §15): iam, audit, inventory, drivers, provisioning, ...
+ */
+import type { FcModule } from '../platform/modules.ts';
+
+export const MODULES: readonly FcModule[] = [];
