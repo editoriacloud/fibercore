@@ -7,7 +7,7 @@
 | Status    | **Approved 2026-12-12** (D30–D36) |
 | Date      | 2026-12-12 |
 | Inputs    | SRS FC-P2-001 v1.1 (FR-DRV-*, FR-PRV-*, FR-TEL-*), database design FC-P3-001, API design FC-P4-001, decisions D1–D29 |
-| Artifacts | [`driver-sdk/`](driver-sdk/): reference TypeScript for the SDK contracts, the injection-safe command builder, the plan executor, the CLI session engine, Huawei/ZTE dialects, a scripted device simulator, a reference Huawei planner, and 36 tests |
+| Artifacts | [`packages/driver-sdk/`](../../packages/driver-sdk/): reference TypeScript for the SDK contracts, the injection-safe command builder, the plan executor, the CLI session engine, Huawei/ZTE dialects, a scripted device simulator, a reference Huawei planner, and 36 tests |
 | Next      | Phase 6 — UI/UX design |
 
 ---
@@ -131,7 +131,7 @@ export default {
 } satisfies Driver;
 ```
 
-The manifest (see `DriverManifest` in [`types.ts`](driver-sdk/src/types.ts)) declares:
+The manifest (see `DriverManifest` in [`types.ts`](../../packages/driver-sdk/src/types.ts)) declares:
 
 - `id` (package name, stored in `inv.olt.driver_id`), `vendor`, `version`, and `sdk`, the semver range of the SDK it was built for.
 - `families`, each with model/firmware regexes, PON technologies, static capabilities, and a certification level (`certified` / `community` / `experimental`).
@@ -186,7 +186,7 @@ sequenceDiagram
 
 ## 6. Interfaces
 
-The full contract is in [`driver-sdk/src/types.ts`](driver-sdk/src/types.ts). Its main shapes:
+The full contract is in [`driver-sdk/src/types.ts`](../../packages/driver-sdk/src/types.ts). Its main shapes:
 
 ```ts
 interface DeviceSession {
@@ -263,7 +263,7 @@ interface PlanStep {
 
 ### 7.3 Executor semantics
 
-Implemented in [`executor.ts`](driver-sdk/src/executor.ts) and covered by tests:
+Implemented in [`executor.ts`](../../packages/driver-sdk/src/executor.ts) and covered by tests:
 
 | Situation | Behaviour | Job status |
 |---|---|---|
@@ -313,7 +313,7 @@ Drift means "the device may not match the database" (FR-PRV-011). It is raised b
 
 ## 9. CLI session engine
 
-Implemented in [`cli-session.ts`](driver-sdk/src/cli-session.ts). Vendor differences are data in a `CliDialect` ([`dialects.ts`](driver-sdk/src/dialects.ts)):
+Implemented in [`cli-session.ts`](../../packages/driver-sdk/src/cli-session.ts). Vendor differences are data in a `CliDialect` ([`dialects.ts`](../../packages/driver-sdk/src/dialects.ts)):
 
 | Dialect field | Huawei SmartAX (illustrative) | ZTE ZXA10 (illustrative) |
 |---|---|---|
@@ -382,7 +382,7 @@ Parsers are written to be tolerant: column positions are found from headers, unk
 
 ### 11.2 Recorder
 
-`fibercore driver record --olt <id>` records a read-only session (and SNMP walks) with secrets, serials and customer descriptions anonymised consistently, so operators can contribute fixtures for unsupported firmware without exposing customer data. Recordings replay through `ScriptedDevice` ([`simulator.ts`](driver-sdk/src/simulator.ts)), which reproduces chunking, pagers, confirmations and hangs.
+`fibercore driver record --olt <id>` records a read-only session (and SNMP walks) with secrets, serials and customer descriptions anonymised consistently, so operators can contribute fixtures for unsupported firmware without exposing customer data. Recordings replay through `ScriptedDevice` ([`simulator.ts`](../../packages/driver-sdk/src/simulator.ts)), which reproduces chunking, pagers, confirmations and hangs.
 
 ### 11.3 Conformance suite
 
@@ -427,7 +427,7 @@ The public support matrix (model × firmware × capability × level) is generate
 | Resources | ONU ID per PON (0–127 for most GPON boards, up to 255 where the board allows: from the family limits), service-port index per OLT |
 | Backup | `display current-configuration` (paged) or TFTP/SFTP backup where configured |
 
-The reference planner ([`reference-huawei.ts`](driver-sdk/src/reference-huawei.ts)) implements provision, delete, enable, disable and reboot this way and runs end to end against the simulator. It refuses factory reset and untagged flows rather than guessing their syntax.
+The reference planner ([`reference-huawei.ts`](../../packages/driver-sdk/src/reference-huawei.ts)) implements provision, delete, enable, disable and reboot this way and runs end to end against the simulator. It refuses factory reset and untagged flows rather than guessing their syntax.
 
 ### 12.2 ZTE ZXA10 (C300 / C320 vs C600 / C620)
 
@@ -516,7 +516,7 @@ Ingest-side numbers (100k optical rows in 0.36 s) were measured in Phase 3.
 
 ## 16. Verification
 
-Reference implementation in `docs/phase-5/driver-sdk/` (it becomes `packages/driver-sdk` in Phase 8):
+Implementation in `packages/driver-sdk/`:
 
 | Check | Result |
 |---|---|

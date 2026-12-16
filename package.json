@@ -1,0 +1,18 @@
+{
+  "name": "fibercore",
+  "version": "0.8.0-dev",
+  "private": true,
+  "description": "FiberCore OSS: API-first, vendor-neutral GPON/EPON fibre network management platform.",
+  "license": "UNLICENSED",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "postinstall": "npm ci --prefix server --no-audit --no-fund",
+    "build": "npm run build --prefix server",
+    "keygen": "node server/dist/server.js keygen",
+    "migrate": "node --env-file-if-exists=.env server/dist/server.js migrate",
+    "start": "node --env-file-if-exists=.env server/dist/server.js",
+    "setup-token": "node --env-file-if-exists=.env server/dist/server.js setup-token",
+    "test": "npm test --prefix server && npm test --prefix packages/driver-sdk",
+    "verify": "npm run verify --prefix server"
+  }
+}

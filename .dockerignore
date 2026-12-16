@@ -1,6 +1,8 @@
-# Docker build context is the repository root (docs/phase-7/reference/deploy/Dockerfile).
+# Docker build context is the repository root (server/deploy/Dockerfile).
 .git
 **/node_modules
 **/dist
 **/*.png
-docs/phase-6
+.env
+deliverables
+docs
