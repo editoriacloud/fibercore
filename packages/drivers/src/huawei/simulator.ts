@@ -7,7 +7,7 @@
 import { ScriptedDevice, type SimResponse } from '../../../driver-sdk/src/index.ts';
 import { hexSerial, vendorSerial } from './parse.ts';
 
-export interface SimOnu { slot: number; port: number; onu_id: number; serial: string; state: 'online' | 'offline' | 'LOS'; description?: string; control?: 'active' | 'deactive'; line?: string; srv?: string; resets?: number }
+export interface SimOnu { slot: number; port: number; onu_id: number; serial: string; state: 'online' | 'offline' | 'LOS'; description?: string; control?: 'active' | 'deactive'; line?: string; srv?: string; resets?: number; rx?: number; down_cause?: string }
 export interface SimServicePort { index: number; vlan: number; slot: number; port: number; onu_id: number; gemport: number; user_vlan: number }
 export interface SimBoard { slot: number; name: string; status: string; ports?: { type: string; state: 'Online' | 'Offline' | 'Up' | 'Down' }[] }
 
@@ -98,7 +98,7 @@ function render(state: HuaweiSimState, line: string): string | null {
     if (!o) return 'Failure: The ONT does not exist';
     return [RULE, `  F/S/P                   : 0/${o.slot}/${o.port}`, `  ONT-ID                  : ${o.onu_id}`, `  Control flag            : ${o.control ?? 'active'}`,
       `  Run state               : ${o.state}`, '  Config state            : normal', `  SN                      : ${o.serial} (${vendorSerial(o.serial).slice(0, 4)}-${o.serial.slice(8)})`,
-      `  Description             : ${o.description ?? ''}`, `  Line profile name       : ${o.line ?? 'FTTH_LINE'}`, `  Service profile name    : ${o.srv ?? 'FTTH_SRV'}`, RULE].join('\n');
+      `  Description             : ${o.description ?? ''}`, `  Last down cause         : ${o.down_cause ?? (o.state === 'LOS' ? 'LOS' : '-')}`, `  Line profile name       : ${o.line ?? 'FTTH_LINE'}`, `  Service profile name    : ${o.srv ?? 'FTTH_SRV'}`, RULE].join('\n');
   }
   if (line === 'display service-port all') {
     if (!state.servicePorts.length) return 'Failure: No service virtual port can be operated';
@@ -127,6 +127,14 @@ function configure(state: HuaweiSimState, line: string, mode: string): SimRespon
   const ifm = /^interface gpon 0\/(\d+)$/.exec(mode);
   if (ifm) {
     const slot = +ifm[1]!;
+    const opt = /^display ont optical-info (\d+) all$/.exec(line);
+    if (opt) {
+      const on = state.onus.filter((o) => o.slot === slot && o.port === +opt[1]! && o.state === 'online');
+      if (!on.length) return FAIL('The ONT does not exist or is offline');
+      const dash = '  ' + '-'.repeat(77);
+      return { output: [dash, '  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance', '  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)', dash,
+        ...on.map((o) => { const rx = o.rx ?? -18.5 - o.onu_id * 0.37; return `  ${String(o.onu_id).padEnd(5)}${rx.toFixed(2).padEnd(10)}${'2.13'.padEnd(10)}${(rx - 1.6).toFixed(2).padEnd(12)}${'45'.padEnd(13)}${'3.300'.padEnd(9)}${'12'.padEnd(9)}${1500 + o.onu_id * 37}`; }), dash].join('\n') };
+    }
     const add = /^ont add (\d+) (\d+) sn-auth (\S+) omci ont-lineprofile-name (\S+) ont-srvprofile-name (\S+)(?: desc "([^"]*)")?$/.exec(line);
     if (add) {
       const [port, id, sn, lp, sp, desc] = [+add[1]!, +add[2]!, add[3]!, add[4]!, add[5]!, add[6]];

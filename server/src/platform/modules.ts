@@ -32,6 +32,11 @@ export interface ModuleContext {
   realtimeAuth(fn: RealtimeAuthorize): void;
   /** Cluster-wide periodic work: runs only on the scheduler leader, never twice at once. */
   periodic(name: string, everyMs: number, fn: () => Promise<void>): void;
+  /**
+   * A long-running service (e.g. the SNMP trap receiver) started after the
+   * process listens, in processes with the given role, and stopped on shutdown.
+   */
+  service(role: Role, name: string, start: () => Promise<{ stop(): Promise<void> }>): void;
   /** Extra Prometheus lines for /metrics. */
   metrics(fn: () => string[]): void;
 }

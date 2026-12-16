@@ -5,17 +5,18 @@
  * delete, enable, disable, reboot) planned by the SDK's Huawei planner.
  */
 import {
-  cmd, createHuaweiLifecycle, DriverError, huaweiDialect, int,
+  cmd, createHuaweiLifecycle, DriverError, huaweiDialect, huaweiMode, int,
   type BoardInfo, type CapabilitySet, type DeviceProfile, type OnuConfigSnapshot, type OnuTarget, type ChassisInventory, type CliChannel, type DetectInput, type DetectResult, type DeviceSession,
-  type Driver, type DriverManifest, type OnuStatusSample, type PonRef, type PortInfo, type SessionContext,
+  type Driver, type DriverManifest, type OnuStatusSample, type OpticalSample, type PonRef, type PortInfo, type SessionContext,
 } from '../../../driver-sdk/src/index.ts';
-import { parseAutofind, parseBoards, parseOntDetail, parseOntInfo, parsePorts, parseProfiles, parseServicePorts, parseVersion, toOnuRecord, type HuaweiBoard } from './parse.ts';
+import { downState, parseAutofind, parseBoards, parseOntDetail, parseOntInfo, parseOptical, parsePorts, parseProfiles, parseServicePorts, parseVersion, toOnuRecord, type HuaweiBoard } from './parse.ts';
 
 const CAPS: CapabilitySet = {
   'detect': { support: 'full' },
   'inventory.read': { support: 'full' },
   'onu.discover': { support: 'full' },
-  'onu.status.read': { support: 'full', note: 'From the CLI ONU table; SNMP polling comes with the telemetry module.' },
+  'onu.status.read': { support: 'full', note: 'From the CLI ONU table; the down cause (LOS, dying gasp) is read for ONUs that are down.' },
+  'onu.optical.read': { support: 'full', note: 'ONU Rx/Tx, OLT Rx, temperature, voltage, bias and distance per PON port.' },
   'olt.health.read': { support: 'partial', note: 'Uptime only.' },
   'profiles.read': { support: 'full', note: 'GPON line and service profiles.' },
   'onu.provision': { support: 'partial', note: 'SN authentication; tagged flows (service ports with user VLAN translation).' },
@@ -166,7 +167,32 @@ export const huaweiDriver: Driver = {
       },
       telemetry: {
         async *readOnuStatus(pon?: PonRef): AsyncIterable<OnuStatusSample> {
-          for (const o of await ontInfo(pon)) yield { target: { pon: o.pon, onu_id: o.onu_id }, state: o.run_state };
+          // The summary table says online/offline; the down cause needs the per-ONU detail, read for at most 64 down ONUs per round.
+          let details = 0;
+          for (const o of await ontInfo(pon)) {
+            if (o.run_state !== 'offline' || details >= 64) { yield { target: { pon: o.pon, onu_id: o.onu_id }, state: o.run_state }; continue; }
+            details++;
+            const d = parseOntDetail(await cli.run(cmd`display ont info ${int(o.pon.frame, 0, 7, "frame")} ${int(o.pon.slot, 0, 31, "slot")} ${int(o.pon.port, 0, 63, "port")} ${int(o.onu_id, 0, 255, "onu")}`, P).catch(() => ''));
+            yield { target: { pon: o.pon, onu_id: o.onu_id }, state: downState(d?.last_down_cause), ...(d?.last_down_cause ? { last_down_cause: d.last_down_cause } : {}) };
+          }
+        },
+        async *readOptical(pon?: PonRef): AsyncIterable<OpticalSample> {
+          const ports = new Map<string, { frame: number; slot: number; port: number; ids: number[] }>();
+          for (const o of await ontInfo(pon)) {
+            const k = `${o.pon.frame}/${o.pon.slot}/${o.pon.port}`;
+            const e = ports.get(k) ?? { ...o.pon, ids: [] };
+            if (o.run_state === 'online') e.ids.push(o.onu_id);
+            else yield { target: { pon: o.pon, onu_id: o.onu_id }, onu_rx_dbm: null };
+            ports.set(k, e);
+          }
+          for (const p of ports.values()) {
+            if (!p.ids.length) continue;
+            let rows: OpticalSample[] = [];
+            try { rows = parseOptical(await cli.run(cmd`display ont optical-info ${int(p.port, 0, 63, "port")} all`, { mode: huaweiMode.gpon(p.frame, p.slot) }), p.frame, p.slot, p.port); } catch (e) { if (!notThere(e, /not exist|offline|no ont/i)) throw e; }
+            const seen = new Set(rows.map((r) => r.target.onu_id));
+            yield* rows;
+            for (const id of p.ids) if (!seen.has(id)) yield { target: { pon: { frame: p.frame, slot: p.slot, port: p.port }, onu_id: id }, onu_rx_dbm: null };
+          }
         },
         async readOltHealth() {
           const v = parseVersion(await cli.run(cmd`display version`, P));

@@ -53,6 +53,8 @@ export async function setReachability(tx: Tx, olt: { id: string; tenant_id: stri
   await sql`UPDATE inv.olt SET reachability = ${state}, reachability_changed_at = CASE WHEN ${changed} THEN now() ELSE reachability_changed_at END,
     last_seen_at = CASE WHEN ${state} <> 'unreachable' THEN now() ELSE last_seen_at END WHERE id = ${olt.id}`.execute(tx);
   if (changed) await emit(tx, { tenantId: olt.tenant_id, type: 'olt.reachability_changed', subjectType: 'olt', subjectId: olt.id, data: { olt_id: olt.id, from: olt.reachability, to: state, ...(reason ? { reason } : {}) } });
+  // The brief's webhook names: olt.offline when it becomes unreachable, olt.online when it comes back.
+  if (changed && (state === 'unreachable' || olt.reachability === 'unreachable')) await emit(tx, { tenantId: olt.tenant_id, type: state === 'unreachable' ? 'olt.offline' : 'olt.online', subjectType: 'olt', subjectId: olt.id, data: { olt_id: olt.id, ...(reason ? { reason } : {}) } });
 }
 
 const TECH: Record<string, InventorySnapshot['ports'][number]['technology']> = { gpon: 'gpon', xgpon: 'xgpon', xgspon: 'xgspon', combo_gpon_xgspon: 'combo_gpon_xgspon', epon: 'epon', '10g-epon': '10gepon', ethernet: 'ethernet' };

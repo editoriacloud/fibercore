@@ -88,11 +88,19 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D82 | 2026-12-16 | Device work is one job per OLT at a time (existing queue rule); sync jobs make one attempt (the schedule retries); a second sync request returns the queued or running job. Scheduled sync every 6 h per OLT (`driver_settings.sync_interval_hours`), unreachable OLTs at most every 15 min. | P8-5 §7 | Approved |
 | D83 | 2026-12-16 | The Huawei SmartAX driver ships as `experimental` (read-only: detection, chassis, ONU list and status, autofind, uptime) until golden fixtures from real devices certify its parsers; ONU lifecycle arrives with the provisioning module. A generic SNMP driver gives any SNMP device identity and uptime. | P8-5 §7 | Approved |
 | D84 | 2026-12-16 | `/jobs` API (list, long-poll, steps, cancel) with job visibility by OLT scope; `simulate-olt` CLI runs the bundled simulator on SSH/Telnet for trials, tests and the end-to-end check. | P8-5 §7 | Approved |
-| D85 | 2026-12-16 | The plan executor does not compensate a step whose single command the device rejected (nothing applied); other failures (timeout, lost session) are compensated; failed compensation marks drift. | P8-6 §7 | Proposed |
-| D86 | 2026-12-16 | Job handlers can end a job `succeeded_with_warnings`, `rolled_back` or `failed` with a result (`JobOutcome`); a clean rollback is not retried. | P8-6 §7 | Proposed |
-| D87 | 2026-12-16 | A cleanly rolled-back provisioning removes the ONU and its reservations and returns the unconfigured ONU to discovery; only drift leaves a `failed` ONU. | P8-6 §7 | Proposed |
-| D88 | 2026-12-16 | Additive `olt_profiles {line, service}` in service template specs, checked against the last OLT profile sync. | P8-6 §7 | Proposed |
-| D89 | 2026-12-16 | GPON serials stored in vendor form; 16-hex and dashed forms accepted and converted. | P8-6 §7 | Proposed |
-| D90 | 2026-12-16 | Zero-touch order: pre-registration, then enabled auto-authorization rules by priority (at least one match condition required); same job and checks as manual provisioning. | P8-6 §7 | Proposed |
-| D91 | 2026-12-16 | SDK 1.2 (additive): `InventoryFacet.readUsedResources()`; allocation skips values the device already uses. | P8-6 §7 | Proposed |
-| D92 | 2026-12-16 | Factory reset refused (422) and non-bridge WAN warned about until the TR-069/ACS integration exists. | P8-6 §7 | Proposed |
+| D85 | 2026-12-16 | The plan executor does not compensate a step whose single command the device rejected (nothing applied); other failures (timeout, lost session) are compensated; failed compensation marks drift. | P8-6 §7 | Approved |
+| D86 | 2026-12-16 | Job handlers can end a job `succeeded_with_warnings`, `rolled_back` or `failed` with a result (`JobOutcome`); a clean rollback is not retried. | P8-6 §7 | Approved |
+| D87 | 2026-12-16 | A cleanly rolled-back provisioning removes the ONU and its reservations and returns the unconfigured ONU to discovery; only drift leaves a `failed` ONU. | P8-6 §7 | Approved |
+| D88 | 2026-12-16 | Additive `olt_profiles {line, service}` in service template specs, checked against the last OLT profile sync. | P8-6 §7 | Approved |
+| D89 | 2026-12-16 | GPON serials stored in vendor form; 16-hex and dashed forms accepted and converted. | P8-6 §7 | Approved |
+| D90 | 2026-12-16 | Zero-touch order: pre-registration, then enabled auto-authorization rules by priority (at least one match condition required); same job and checks as manual provisioning. | P8-6 §7 | Approved |
+| D91 | 2026-12-16 | SDK 1.2 (additive): `InventoryFacet.readUsedResources()`; allocation skips values the device already uses. | P8-6 §7 | Approved |
+| D92 | 2026-12-16 | Factory reset refused (422) and non-bridge WAN warned about until the TR-069/ACS integration exists. | P8-6 §7 | Approved |
+| D93 | 2026-12-16 | Polls are the source of truth for ONU/OLT state; an SNMP trap is recorded and triggers an immediate status poll (≤ 1 per OLT per 15 s), so every vendor works without trap decoders. | P8-7 §7 | Proposed |
+| D94 | 2026-12-16 | Default poll intervals status 120 s (min 30) and optical 900 s (min 60) per OLT; scheduled polls are priority-8 jobs under the one-job-per-OLT rule. | P8-7 §7 | Proposed |
+| D95 | 2026-12-16 | Alarm dedup by family per object (`onu.down`, `onu.signal`, `olt.down`): one open alarm that changes type/severity; disabled ONUs raise no down alarms. | P8-7 §7 | Proposed |
+| D96 | 2026-12-16 | Signal thresholds −25/−27 dBm and −8 dBm overload with 0.5 dB hysteresis; most specific scope wins (ONU, PON, model, OLT, site, tenant). | P8-7 §7 | Proposed |
+| D97 | 2026-12-16 | PON mass outage: ≥ 4 and ≥ 50 % of enabled ONUs down → one incident typed by majority cause, alarms linked and suppressed; unreachable OLT → `olt_outage` incident. | P8-7 §7 | Proposed |
+| D98 | 2026-12-16 | Scheduled read-only poll commands are not audited (changes and failures are); finished scheduled jobs deleted after 24 h. | P8-7 §7 | Proposed |
+| D99 | 2026-12-16 | `telemetry:read` maps to `onu:read`/`olt:read`, `alarm:acknowledge` to `alarm:ack`; thresholds and maintenance windows need `alarm:clear` tenant-wide. | P8-7 §7 | Proposed |
+| D100 | 2026-12-16 | Trap receiver authenticates by source address, off by default (cPanel), UDP 162 in Docker Compose. | P8-7 §7 | Proposed |

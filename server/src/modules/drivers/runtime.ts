@@ -28,6 +28,12 @@ export interface Target {
   driverId: string | null;
   settings: Record<string, unknown>;
   pinnedHostKey: string | null;
+  /**
+   * Scheduled telemetry sets this false: successful read-only commands
+   * (display/show) are then not written to the device-command audit.
+   * Changes and failures always are.
+   */
+  auditReads?: boolean;
 }
 
 export interface Check { ok: boolean; transport?: string; error?: { code: string; message: string; reason?: string }; ms: number }
@@ -157,7 +163,7 @@ export async function connect(deps: RuntimeDeps, t: Target, signal: AbortSignal)
         const s = Date.now();
         try {
           const out = await engine.run(command, options);
-          await audit(rawChan.transport, 'cli', command.text, out, 'ok', Date.now() - s);
+          if (t.auditReads !== false || !/^\s*(display|show)\s/i.test(command.text)) await audit(rawChan.transport, 'cli', command.text, out, 'ok', Date.now() - s);
           return out;
         } catch (e) {
           const status = e instanceof DriverError && e.code === 'timeout' ? 'timeout' : 'error';

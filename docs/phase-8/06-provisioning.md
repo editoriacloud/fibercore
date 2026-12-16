@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P8-006 |
 | Phase     | 8 — Backend modules (module 6 of 8, FC-P7-001 §15) |
-| Status    | **Proposed** (D85–D92), for approval |
+| Status    | **Approved 2026-12-16** (D85–D92) |
 | Date      | 2026-12-16 |
 | Inputs    | SRS FR-PRV-001…012, FR-DSC-001…006, FR-SVC-001…005; DB design (`prov.*`, `svc.*`); API design FC-P4-001 (`/onus`, `/discovery`, `/expected-onus`, catalogue); driver design FC-P5-001 §7 (plans, executor); D51–D84 |
 | Code      | [`server/src/modules/provisioning/`](../../server/src/modules/provisioning/) (`catalog.ts`, `engine.ts`, `routes.ts`); Huawei lifecycle in [`packages/drivers/src/huawei/`](../../packages/drivers/src/huawei/); SDK 1.2 in [`packages/driver-sdk/`](../../packages/driver-sdk/); migration [`250_provisioning.sql`](../../server/migrations/250_provisioning.sql); tests [`server/test/provisioning.test.ts`](../../server/test/provisioning.test.ts) |

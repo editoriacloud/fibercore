@@ -7,7 +7,7 @@
  * devices before the family is marked `certified` (FC-P5-001 §11); until
  * then the families are `experimental`.
  */
-import type { CardInfo, DiscoveredOnu, OnuOperState, OnuRecord, PonRef, PonTechnology } from '../../../driver-sdk/src/index.ts';
+import type { CardInfo, DiscoveredOnu, OnuOperState, OnuRecord, OpticalSample, PonRef, PonTechnology } from '../../../driver-sdk/src/index.ts';
 
 export interface HuaweiVersion { model: string | null; firmware: string | null; patch: string | null; uptime_s: number | null }
 
@@ -163,7 +163,7 @@ export function hexSerial(s: string): string {
   return /^[A-Z0-9]{4}[0-9A-F]{8}$/.test(v) ? Buffer.from(v.slice(0, 4), 'latin1').toString('hex').toUpperCase() + v.slice(4) : v;
 }
 
-export interface OntDetail { serial: string; admin_up: boolean; online: boolean; line_profile?: string; service_profile?: string; description?: string }
+export interface OntDetail { serial: string; admin_up: boolean; online: boolean; line_profile?: string; service_profile?: string; description?: string; last_down_cause?: string }
 
 /** `display ont info F S P ID`: "Key : value" lines. */
 export function parseOntDetail(text: string): OntDetail | null {
@@ -173,9 +173,11 @@ export function parseOntDetail(text: string): OntDetail | null {
   const lp = f('Line profile name');
   const sp = f('Service profile name');
   const desc = f('Description');
+  const cause = f('Last down cause');
   return {
     serial: vendorSerial(sn.split(/\s+/)[0]!), admin_up: (f('Control flag') ?? '').toLowerCase() === 'active', online: (f('Run state') ?? '').toLowerCase() === 'online',
     ...(lp ? { line_profile: lp } : {}), ...(sp ? { service_profile: sp } : {}), ...(desc ? { description: desc } : {}),
+    ...(cause && cause !== '-' ? { last_down_cause: cause } : {}),
   };
 }
 
@@ -197,6 +199,32 @@ export function parseProfiles(text: string): { id: string; name: string }[] {
   for (const line of text.split('\n')) {
     const m = /^\s*(\d{1,5})\s+([A-Za-z0-9][\w.\-/]*)\s*$/.exec(line);
     if (m) out.push({ id: m[1]!, name: m[2]! });
+  }
+  return out;
+}
+
+/** Maps a Huawei "Last down cause" to the canonical state (LOS, LOFi, dying-gasp, ...). */
+export function downState(cause: string | undefined): OnuOperState {
+  const v = (cause ?? '').toLowerCase();
+  if (/\blos\b|lofi|lof\b|losi|fiber|fibre/.test(v)) return 'los';
+  if (/dying/.test(v)) return 'dying_gasp';
+  if (/power/.test(v)) return 'power_off';
+  return 'offline';
+}
+
+const num = (s: string | undefined): number | null => (s === undefined || !/^-?\d+(\.\d+)?$/.test(s) ? null : Number(s));
+
+/**
+ * `display ont optical-info P all` (interface gpon F/S): one row per online ONU:
+ * ONT-ID, ONU Rx, ONU Tx, OLT Rx, temperature, voltage, bias current, distance.
+ */
+export function parseOptical(text: string, frame: number, slot: number, port: number): OpticalSample[] {
+  const out: OpticalSample[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*(\d+)\s+(-?[\d.]+|-)\s+(-?[\d.]+|-)\s+(-?[\d.]+|-)\s+(-?[\d.]+|-)\s+(-?[\d.]+|-)\s+(-?[\d.]+|-)\s+(\d+|-)\s*$/.exec(line);
+    if (!m) continue;
+    out.push({ target: { pon: { frame, slot, port }, onu_id: Number(m[1]) }, onu_rx_dbm: num(m[2]), onu_tx_dbm: num(m[3]), olt_rx_dbm: num(m[4]),
+      temperature_c: num(m[5]), voltage_v: num(m[6]), bias_ma: num(m[7]), distance_m: num(m[8]) });
   }
   return out;
 }

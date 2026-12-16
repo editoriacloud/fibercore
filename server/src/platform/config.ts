@@ -39,6 +39,8 @@ export interface Config {
   readonly dataDir: string;
   readonly collector: { readonly coreUrl: string | null; readonly token: string | null };
   readonly testRoutes: boolean;
+  /** SNMP trap receiver (poller role): UDP port, 0 = off; bind address. */
+  readonly traps: { readonly port: number; readonly host: string };
 }
 
 /** Per-tier defaults (FC-P7-001 §4). Explicit variables always win. */
@@ -215,6 +217,7 @@ export function loadConfig(opts: LoadOptions): Config {
     dataDir: isAbsolute(dataDirRaw) ? dataDirRaw : resolve(opts.appDir, dataDirRaw),
     collector,
     testRoutes: bool('FC_TEST_ROUTES', false),
+    traps: { port: int('FC_SNMP_TRAP_PORT', 0, 0, 65535), host: str('FC_SNMP_TRAP_HOST') ?? '0.0.0.0' },
   };
   if (cfg.testRoutes && nodeEnv === 'production') problems.push('FC_TEST_ROUTES must not be enabled in production.');
 

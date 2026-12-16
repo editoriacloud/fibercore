@@ -121,3 +121,20 @@ test('profiles are read from the OLT', async () => {
   assert.equal(huaweiParse.vendorSerial('48575443A1B2C3D4'), 'HWTCA1B2C3D4');
   assert.equal(huaweiParse.hexSerial('HWTCA1B2C3D4'), '48575443A1B2C3D4');
 });
+
+test('telemetry: status with down causes, optical levels per PON port', async () => {
+  const st = defaultHuaweiState();
+  st.onus.push({ slot: 1, port: 0, onu_id: 2, serial: '48575443A1B2C3D6', state: 'LOS' }, { slot: 1, port: 1, onu_id: 1, serial: '48575443A1B2C3D7', state: 'offline', down_cause: 'dying-gasp' });
+  st.onus[0]!.rx = -27.4;
+  const { s } = await session(st);
+  const status = new Map<string, string>();
+  for await (const x of s.telemetry!.readOnuStatus!()) status.set(`${x.target.pon.slot}/${x.target.pon.port}:${x.target.onu_id}`, x.state);
+  assert.deepEqual(Object.fromEntries(status), { '1/0:0': 'online', '1/0:1': 'offline', '1/1:0': 'online', '1/0:2': 'los', '1/1:1': 'dying_gasp' });
+  const opt = new Map<string, number | null>();
+  for await (const x of s.telemetry!.readOptical!()) opt.set(`${x.target.pon.slot}/${x.target.pon.port}:${x.target.onu_id}`, x.onu_rx_dbm);
+  assert.equal(opt.get('1/0:0'), -27.4);
+  assert.equal(opt.get('1/1:0'), -18.5);
+  assert.equal(opt.get('1/0:1'), null);
+  assert.equal(opt.size, 5);
+  assert.equal(huaweiParse.downState('LOFi'), 'los');
+});

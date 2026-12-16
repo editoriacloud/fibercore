@@ -52,8 +52,11 @@ const ONU_SQL = sql`SELECT u.id, u.olt_id, o.name AS olt_name, o.site_id, u.pon_
   CASE WHEN m.id IS NULL THEN NULL ELSE jsonb_build_object('id', m.id, 'vendor', m.vendor, 'model', m.model, 'device_type', m.device_type) END AS model,
   u.vendor_code, u.equipment_id, u.firmware_version, u.hardware_version, u.description, u.external_ref, u.address, u.lat::float8 AS lat, u.lng::float8 AS lng,
   u.admin_state, u.oper_state, u.oper_state_changed_at, u.last_down_cause, u.last_online_at, u.last_offline_at, u.management_mode, u.provisioning_status,
-  u.tags, (u.delegate_tenant_id IS NOT NULL) AS delegated, u.created_at, u.updated_at, u.version
-  FROM inv.onu u LEFT JOIN inv.olt o ON o.id = u.olt_id LEFT JOIN inv.olt_port pp ON pp.id = u.pon_port_id LEFT JOIN inv.onu_model m ON m.id = u.model_id`;
+  u.tags, (u.delegate_tenant_id IS NOT NULL) AS delegated, u.created_at, u.updated_at, u.version,
+  CASE WHEN tl.onu_id IS NULL THEN NULL ELSE jsonb_build_object('optical_ts', tl.optical_ts, 'onu_rx_dbm', tl.onu_rx_dbm, 'onu_tx_dbm', tl.onu_tx_dbm, 'olt_rx_dbm', tl.olt_rx_dbm,
+    'temperature_c', tl.temperature_c, 'signal_level', coalesce(tl.signal_level, 'unknown'), 'in_bps', tl.in_bps, 'out_bps', tl.out_bps, 'distance_m', tl.distance_m) END AS latest
+  FROM inv.onu u LEFT JOIN inv.olt o ON o.id = u.olt_id LEFT JOIN inv.olt_port pp ON pp.id = u.pon_port_id LEFT JOIN inv.onu_model m ON m.id = u.model_id
+  LEFT JOIN tel.onu_latest tl ON tl.onu_id = u.id`;
 
 /** Own ONUs by OLT/site scope; ONUs delegated to this tenant (wholesale) need the permission tenant-wide. */
 export function onuScope(p: Principal, perm: Permission): RawBuilder<unknown> {
@@ -82,7 +85,7 @@ export function onuRoutes(db: Database, cursors: Cursors) {
         oper_state: { type: 'string', pattern: '^[a-z_]+(,[a-z_]+)*$' }, admin_state: { type: 'string', enum: ['enabled', 'disabled', 'suspended'] },
         provisioning_status: { type: 'string', enum: ['pending', 'provisioning', 'provisioned', 'failed', 'deprovisioning', 'drift'] }, model_id: { type: 'string', format: 'uuid' },
         serial_number: { type: 'string', maxLength: 16 }, mac_address: { type: 'string', maxLength: 17 }, loid: { type: 'string', maxLength: 64 }, external_ref: { type: 'string', maxLength: 128 },
-        tag: { type: 'string', maxLength: 50 }, q: { type: 'string', minLength: 2, maxLength: 100 } } } },
+        tag: { type: 'string', maxLength: 50 }, q: { type: 'string', minLength: 2, maxLength: 100 }, signal_level: { type: 'string', pattern: '^(ok|warning|critical|overload|unknown)(,(ok|warning|critical|overload|unknown))*$' } } } },
     }, async (req) => {
       const p = principalOf(req);
       const q = req.query as Record<string, string | undefined> & { limit: number };
@@ -103,6 +106,7 @@ export function onuRoutes(db: Database, cursors: Cursors) {
       if (q.loid) f.push(sql`u.loid = ${q.loid}`);
       if (q.external_ref) f.push(sql`u.external_ref = ${q.external_ref}`);
       if (q.tag) f.push(sql`${q.tag} = ANY(u.tags)`);
+      if (q.signal_level) f.push(sql`coalesce(tl.signal_level, 'unknown') = ANY(${q.signal_level.split(',')}::text[])`);
       if (like) f.push(sql`(u.serial_number ILIKE ${like} OR u.external_ref ILIKE ${like} OR u.description ILIKE ${like} OR u.loid ILIKE ${like} OR u.address ILIKE ${like})`);
       if (c) f.push(sql`u.id > ${c.id}::uuid`);
       const rows = await db.tenant(p.tenantId, async (tx) => (await sql<{ id: string }>`${ONU_SQL} WHERE ${sql.join(f, sql` AND `)} ORDER BY u.id LIMIT ${q.limit + 1}`.execute(tx)).rows)

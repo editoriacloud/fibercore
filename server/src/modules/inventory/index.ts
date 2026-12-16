@@ -15,7 +15,7 @@ import { siteRoutes } from './sites.ts';
 
 export { applyInventorySnapshot, type InventorySnapshot } from './sync.ts';
 export { openCredential } from './credentials.ts';
-export { setOnuOperState, importOnus, loadOnu, onuScope, type ExistingOnu } from './onus.ts';
+export { setOnuOperState, importOnus, loadOnu, onuScope, type ExistingOnu, type OperState } from './onus.ts';
 export { matchModel } from './models.ts';
 export { deviceHostProblem } from './olts.ts';
 
