@@ -219,6 +219,31 @@ try {
   });
 
   // 8. Selftest needs no configuration.
+  await check('IAM: setup token from the CLI, first admin, signed-in API call, JWKS', async () => {
+    const tok = spawnSync(process.execPath, ['server.js', 'setup-token'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
+    assert.equal(tok.status, 0, tok.stderr);
+    const setupToken = tok.stdout.trim();
+    const p = startApp(3714);
+    await waitReady(3714);
+    assert.ok(p.logs.some((l) => l.setup_token === setupToken), 'setup token logged at start');
+    const post = (path, body, token) => fetch(`http://127.0.0.1:3714/api/v1${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    const s = await post('/setup', { setup_token: setupToken, tenant: { slug: 'e2e', name: 'E2E' }, admin: { email: 'admin@e2e.test', display_name: 'Admin', password: 'end to end passphrase 1' } });
+    assert.equal(s.status, 201, await s.clone().text());
+    const { access_token } = await s.json();
+    const u = await fetch('http://127.0.0.1:3714/api/v1/users', { headers: { authorization: `Bearer ${access_token}` } });
+    assert.equal(u.status, 200);
+    assert.equal((await fetch('http://127.0.0.1:3714/api/v1/users')).status, 401);
+    const j = await (await fetch('http://127.0.0.1:3714/.well-known/jwks.json')).json();
+    assert.equal(j.keys[0].crv, 'Ed25519');
+    const rp = spawnSync(process.execPath, ['server.js', 'reset-password', 'admin@e2e.test'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
+    assert.equal(rp.status, 0, rp.stderr);
+    // Another process changed the database: the server's 30 s session cache bounds the delay.
+    const t0 = Date.now();
+    assert.ok(await waitFor(async () => (await fetch('http://127.0.0.1:3714/api/v1/auth/me', { headers: { authorization: `Bearer ${access_token}` } })).status === 401, 40_000), 'CLI reset ends sessions');
+    p.kill('SIGTERM'); await p.exited;
+    return `CLI reset took effect in the running server after ${((Date.now() - t0) / 1000).toFixed(0)} s`;
+  });
+
   await check('selftest runs with an empty environment', async () => {
     const r = spawnSync(process.execPath, ['server.js', 'selftest'], { cwd: APP, env: { PATH: process.env.PATH }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr + r.stdout);

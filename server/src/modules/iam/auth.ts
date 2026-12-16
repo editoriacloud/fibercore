@@ -25,7 +25,6 @@ export interface Challenge { status: 'mfa_required'; challenge_token: string; me
 
 const LOCK_AFTER = 5;
 const MAX_MFA_ATTEMPTS = 5;
-const REUSE_GRACE_S = 10; // parallel refreshes from two tabs within this window are not treated as theft
 
 interface LoginUser {
   id: string; tenant_id: string; email: string; password_hash: string | null; status: string; tenant_status: string;
@@ -40,9 +39,11 @@ export class AuthService {
   private readonly hasher: Hasher;
   private readonly master: Buffer;
   readonly refreshTtlDays: number;
+  /** Parallel refreshes from two tabs within this window are not treated as theft. */
+  readonly reuseGraceS: number;
 
-  constructor(db: Database, keys: SigningKeys, hasher: Hasher, master: Buffer, refreshTtlDays = 14) {
-    this.db = db; this.keys = keys; this.hasher = hasher; this.master = master; this.refreshTtlDays = refreshTtlDays;
+  constructor(db: Database, keys: SigningKeys, hasher: Hasher, master: Buffer, o: { refreshTtlDays?: number; reuseGraceS?: number } = {}) {
+    this.db = db; this.keys = keys; this.hasher = hasher; this.master = master; this.refreshTtlDays = o.refreshTtlDays ?? 14; this.reuseGraceS = o.reuseGraceS ?? 10;
   }
 
   private async loadByEmail(email: string): Promise<LoginUser | null> {
@@ -167,7 +168,7 @@ export class AuthService {
           JOIN iam.user u ON u.id = s.user_id JOIN iam.tenant tn ON tn.id = u.tenant_id
          WHERE rt.id = ${row.id} FOR UPDATE OF rt, s`.execute(tx)).rows[0]!;
       if (t.revoked || t.expired || !t.user_ok) return { kind: 'denied' as const };
-      if (t.used_s !== null && t.used_s > REUSE_GRACE_S) {
+      if (t.used_s !== null && t.used_s >= this.reuseGraceS) {
         await sql`UPDATE iam.session SET revoked_at = now(), revoked_reason = 'reuse_detected' WHERE id = ${row.session_id}`.execute(tx);
         return { kind: 'reuse' as const };
       }

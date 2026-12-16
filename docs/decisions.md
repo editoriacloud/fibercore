@@ -59,3 +59,11 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D53 | 2026-12-16 | Realtime authorizes in the handshake and is fail-closed; topic subscriptions (event types or subjects); per-tenant delivery with optional per-principal filter; best effort, reconciled by `sequence`. | P8-1 §8 | Approved |
 | D54 | 2026-12-16 | Server code lives in `server/`; `server/migrations/` is the schema source of truth; `docs/phase-3/ddl/` is the frozen design reference. | P8-1 §2 | Approved |
 | D55 | 2026-12-16 | Error catalogue adds `malformed_request`, `method_not_allowed`, `payload_too_large`, `unsupported_media_type`, `internal_error`. | P8-1 §4 | Approved |
+| D56 | 2026-12-16 | The permission catalogue and the 10 built-in roles are defined in code and synced at start; built-ins read-only; tenants add custom roles. | P8-2 §4 | Proposed |
+| D57 | 2026-12-16 | Privilege-escalation guard: roles, assignments and API keys only carry permissions the actor holds tenant-wide; acting on a stronger user is refused; error `grant_exceeds_own` (422). | P8-2 §4 | Proposed |
+| D58 | 2026-12-16 | First-run setup only while no user exists, with a setup token = HMAC(master key, installation id) from the start-up log or `server.js setup-token`; error `setup_completed` (409). | P8-2 §4 | Proposed |
+| D59 | 2026-12-16 | Refresh tokens rotate on every use; reuse after a 10 s grace window revokes the whole session. | P8-2 §4 | Proposed |
+| D60 | 2026-12-16 | Restricted sessions (forced password change, required MFA not yet set up) answer 403 with an `action` field outside the endpoints that resolve them. | P8-2 §4 | Proposed |
+| D61 | 2026-12-16 | scrypt hashing with bounded concurrency (2 running, 50 queued, then 429) and a dummy hash for unknown accounts; confirms D49 scrypt in place of FR-IAM-001's argon2id. | P8-2 §4 | Proposed |
+| D62 | 2026-12-16 | Additive endpoints: `/auth/sessions`, `/auth/password`, `/auth/mfa/totp*`, `/setup`, `/users/{id}/mfa`, `/users/{id}/sessions`; CLI `setup-token` and `reset-password`. | P8-2 §4 | Proposed |
+| D63 | 2026-12-16 | Every `/api/v1` route declares `config.permission`; the server refuses to start otherwise (FR-IAM-014). | P8-2 §4 | Proposed |
