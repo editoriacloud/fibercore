@@ -219,11 +219,11 @@ try {
   });
 
   // 8. Selftest needs no configuration.
-  await check('IAM + audit + inventory: setup token from the CLI, first admin, signed-in API call, JWKS, sealed and verified audit chain', async () => {
+  await check('IAM + audit + inventory + drivers: setup token from the CLI, first admin, signed-in API call, JWKS, sealed and verified audit chain', async () => {
     const tok = spawnSync(process.execPath, ['server.js', 'setup-token'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
     assert.equal(tok.status, 0, tok.stderr);
     const setupToken = tok.stdout.trim();
-    const p = startApp(3714);
+    const p = startApp(3714, { FC_DEVICE_HOST_ALLOW: '127.0.0.1' });
     await waitReady(3714);
     assert.ok(p.logs.some((l) => l.setup_token === setupToken), 'setup token logged at start');
     const post = (path, body, token) => fetch(`http://127.0.0.1:3714/api/v1${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
@@ -246,6 +246,17 @@ try {
     assert.equal(olt.status, 201, await olt.clone().text());
     const models = await (await fetch('http://127.0.0.1:3714/api/v1/onu-models', { headers: { authorization: `Bearer ${access_token}` } })).json();
     assert.ok(models.data.length >= 18, 'built-in ONU models synced');
+    // Drivers: the bundled OLT simulator over SSH, a connection test and a full inventory sync as jobs.
+    const sim = startApp(0, {}, APP, ['server.js', 'simulate-olt', '--ssh-port', '3722']);
+    assert.ok(await waitFor(() => sim.logs.some((l) => /simulated OLT ready/.test(l.msg ?? '')), 10_000), 'simulator started');
+    const tc = await (await post('/olts/test-connection?wait=30', { mgmt_host: '127.0.0.1', transports: ['ssh'], ssh_port: 3722, cli_credentials: { kind: 'ssh', params: { username: 'admin' }, secret: { password: 'admin' } } }, access_token)).json();
+    assert.equal(tc.result?.driver?.id, '@fibercore/driver-huawei', JSON.stringify(tc));
+    const simCred = await (await post('/credential-sets', { name: 'sim', kind: 'ssh', params: { username: 'admin' }, secret: { password: 'admin' } }, access_token)).json();
+    const simOlt = await (await post('/olts', { name: 'SIM-OLT', mgmt_host: '127.0.0.1', ssh_port: 3722, transports: ['ssh'], cli_credential_id: simCred.id, lifecycle: 'active' }, access_token)).json();
+    const sync = await (await post(`/olts/${simOlt.id}/sync?wait=30`, {}, access_token)).json();
+    assert.equal(sync.status, 'succeeded', JSON.stringify(sync));
+    assert.equal(sync.result.inventory.boards, 7);
+    sim.kill('SIGTERM'); await sim.exited;
     // Audit: the leader seals the chain in the background; the CLI verifies it.
     const nu = await post('/users', { email: 'noc@e2e.test', display_name: 'NOC', password: 'end to end passphrase 2' }, access_token);
     assert.equal(nu.status, 201, await nu.clone().text());

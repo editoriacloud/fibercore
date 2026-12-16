@@ -10,7 +10,9 @@
  * and a planning context, and they hand back plans and parsed data.
  */
 
-export const SDK_VERSION = '1.0.0';
+import type { CliDialect } from './cli-session.ts';
+
+export const SDK_VERSION = '1.1.0';
 
 // ---------------------------------------------------------------------------
 // Capabilities
@@ -198,6 +200,12 @@ export interface DriverLogger {
 
 export interface Driver {
   readonly manifest: DriverManifest;
+  /**
+   * SDK 1.1: how this driver's devices talk on SSH/Telnet. The core builds
+   * the CLI engine (and its audit trail) from it, so a driver never touches
+   * the raw byte stream or the credentials.
+   */
+  readonly cli_dialect?: CliDialect;
   /** Pure function over already-collected facts; no I/O. */
   detect(input: DetectInput): DetectResult | null;
   open(ctx: SessionContext): Promise<DeviceSession>;
@@ -234,6 +242,12 @@ export interface InventoryFacet {
   readOnus(pon?: PonRef): Promise<readonly OnuRecord[]>;
   readProfiles?(): Promise<readonly DeviceProfile[]>;
   readVlans?(): Promise<readonly number[]>;
+  /**
+   * SDK 1.1: the whole chassis in one call (boards of every role, PON and
+   * uplink ports, optical modules, identity). Preferred by the core for
+   * inventory sync; readCards/readPonPorts remain the minimum.
+   */
+  readChassis?(): Promise<ChassisInventory>;
 }
 
 export interface DiscoveryFacet {
@@ -294,6 +308,47 @@ export interface CardInfo {
   readonly type: string;
   readonly status: 'normal' | 'fault' | 'offline' | 'unknown';
   readonly firmware?: string;
+}
+
+export type BoardRole = 'control' | 'pon' | 'uplink' | 'power' | 'fan' | 'other';
+
+export interface BoardInfo extends CardInfo {
+  readonly frame?: number;
+  readonly kind: BoardRole;
+  /** The device's own status word, kept for display. */
+  readonly vendor_status?: string;
+  readonly serial?: string;
+  readonly hardware_version?: string;
+}
+
+export interface OpticalModuleInfo {
+  readonly vendor?: string;
+  readonly part_number?: string;
+  readonly serial?: string;
+  readonly module_type?: string;
+  readonly wavelength_nm?: number;
+}
+
+export interface PortInfo {
+  readonly kind: 'pon' | 'uplink' | 'mgmt';
+  readonly technology: PonTechnology | 'combo_gpon_xgspon' | 'ethernet';
+  readonly frame: number;
+  readonly slot: number;
+  readonly port: number;
+  /** Device-style name, e.g. "0/1/0". */
+  readonly name: string;
+  readonly admin_up?: boolean | null;
+  readonly oper_up?: boolean | null;
+  readonly speed_mbps?: number | null;
+  readonly max_onus?: number | null;
+  readonly description?: string | null;
+  readonly optical_module?: OpticalModuleInfo | null;
+}
+
+export interface ChassisInventory {
+  readonly identity?: { readonly model?: string; readonly firmware?: string; readonly hardware_version?: string; readonly serial?: string };
+  readonly boards: readonly BoardInfo[];
+  readonly ports: readonly PortInfo[];
 }
 
 export interface PonPortInfo {

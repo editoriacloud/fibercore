@@ -12,7 +12,7 @@
     "migrate": "node --env-file-if-exists=.env server/dist/server.js migrate",
     "start": "node --env-file-if-exists=.env server/dist/server.js",
     "setup-token": "node --env-file-if-exists=.env server/dist/server.js setup-token",
-    "test": "npm test --prefix server && npm test --prefix packages/driver-sdk",
+    "test": "npm test --prefix server && npm test --prefix packages/driver-sdk && npm test --prefix packages/drivers",
     "verify": "npm run verify --prefix server"
   }
 }

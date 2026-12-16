@@ -61,7 +61,7 @@ export function deviceHostProblem(host: string): string | null {
 export const OLT_SQL = sql`SELECT o.id, o.name, o.site_id, (SELECT jsonb_build_object('id', s.id, 'code', s.code, 'name', s.name) FROM inv.site s WHERE s.id = o.site_id) AS site,
   o.vendor, o.model, o.firmware_version, o.hardware_version, o.serial_number, o.driver_id, o.driver_mode, o.driver_version,
   o.mgmt_host, o.ssh_port, o.telnet_port, o.snmp_port, o.netconf_port, o.transports, o.cli_credential_id, o.snmp_credential_id, o.netconf_credential_id, o.collector_id,
-  o.lifecycle, o.reachability, o.reachability_changed_at, o.last_seen_at, o.last_inventory_sync_at, o.last_backup_at, o.pon_technologies, o.driver_settings,
+  o.lifecycle, o.reachability, o.reachability_changed_at, o.ssh_host_key, o.last_seen_at, o.last_inventory_sync_at, o.last_backup_at, o.pon_technologies, o.driver_settings,
   o.lat::float8 AS lat, o.lng::float8 AS lng, o.tags, o.notes,
   (SELECT count(*)::int FROM inv.onu u WHERE u.olt_id = o.id AND u.deleted_at IS NULL) AS onu_count,
   (SELECT count(*)::int FROM inv.olt_port pp WHERE pp.olt_id = o.id AND pp.kind = 'pon' AND pp.removed_at IS NULL) AS pon_port_count,

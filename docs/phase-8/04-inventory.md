@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P8-004 |
 | Phase     | 8 — Backend modules (module 4 of 8, FC-P7-001 §15) |
-| Status    | **Awaiting approval** (D70–D76) |
+| Status    | **Approved 2026-12-16** (D70–D76) |
 | Date      | 2026-12-16 |
 | Inputs    | SRS FR-INV-001…013, 020, 024; database design FC-P3-001 (`inv` schema, 030_inventory.sql); API design FC-P4-001 §12; driver design FC-P5-001; D49 (envelope encryption), D51–D69 |
 | Code      | [`server/src/modules/inventory/`](../../server/src/modules/inventory/); migration [`server/migrations/230_inventory.sql`](../../server/migrations/230_inventory.sql); tests [`server/test/inventory.test.ts`](../../server/test/inventory.test.ts) |

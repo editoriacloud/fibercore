@@ -15,6 +15,8 @@ RUN --mount=type=secret,id=extra_ca,required=false \
  && npm install --no-save --ignore-scripts --no-audit --no-fund @esbuild/linux-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')@0.25.12
 COPY server/migrations ./migrations
 COPY server/src ./src
+COPY packages/driver-sdk/src ../packages/driver-sdk/src
+COPY packages/drivers/src ../packages/drivers/src
 COPY server/deploy ./deploy
 COPY server/build.mjs ./
 ARG FC_VERSION=0.8.0-dev
