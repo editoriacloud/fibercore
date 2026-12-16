@@ -1,16 +1,15 @@
 /**
  * Huawei SmartAX GPON driver (MA5608T / MA5680T / MA5683T, MA5800-X2/X7/X15/X17).
- * Module 5 scope: detection, identity, chassis inventory, ONU list and
- * status, autofind discovery and OLT uptime. ONU lifecycle (provision,
- * delete, actions) is added with the provisioning module from the
- * SDK's reference planner.
+ * Detection, identity, chassis inventory, ONU list and status, autofind
+ * discovery, OLT uptime, GPON profiles, and the ONU lifecycle (provision,
+ * delete, enable, disable, reboot) planned by the SDK's Huawei planner.
  */
 import {
-  cmd, DriverError, huaweiDialect, int,
-  type BoardInfo, type CapabilitySet, type ChassisInventory, type CliChannel, type DetectInput, type DetectResult, type DeviceSession,
+  cmd, createHuaweiLifecycle, DriverError, huaweiDialect, int,
+  type BoardInfo, type CapabilitySet, type DeviceProfile, type OnuConfigSnapshot, type OnuTarget, type ChassisInventory, type CliChannel, type DetectInput, type DetectResult, type DeviceSession,
   type Driver, type DriverManifest, type OnuStatusSample, type PonRef, type PortInfo, type SessionContext,
 } from '../../../driver-sdk/src/index.ts';
-import { parseAutofind, parseBoards, parseOntInfo, parsePorts, parseVersion, toOnuRecord, type HuaweiBoard } from './parse.ts';
+import { parseAutofind, parseBoards, parseOntDetail, parseOntInfo, parsePorts, parseProfiles, parseServicePorts, parseVersion, toOnuRecord, type HuaweiBoard } from './parse.ts';
 
 const CAPS: CapabilitySet = {
   'detect': { support: 'full' },
@@ -18,13 +17,20 @@ const CAPS: CapabilitySet = {
   'onu.discover': { support: 'full' },
   'onu.status.read': { support: 'full', note: 'From the CLI ONU table; SNMP polling comes with the telemetry module.' },
   'olt.health.read': { support: 'partial', note: 'Uptime only.' },
+  'profiles.read': { support: 'full', note: 'GPON line and service profiles.' },
+  'onu.provision': { support: 'partial', note: 'SN authentication; tagged flows (service ports with user VLAN translation).' },
+  'onu.delete': { support: 'full' },
+  'onu.enable': { support: 'full' },
+  'onu.disable': { support: 'full' },
+  'onu.reboot': { support: 'full' },
+  'onu.import': { support: 'full' },
 };
 
 export const huaweiManifest: DriverManifest = {
   id: '@fibercore/driver-huawei',
   vendor: 'huawei',
   version: '0.5.0',
-  sdk: '^1.1.0',
+  sdk: '^1.2.0',
   transports: ['ssh', 'telnet', 'snmp'],
   detection: {
     sys_object_id_prefixes: ['1.3.6.1.4.1.2011.'],
@@ -105,6 +111,27 @@ export const huaweiDriver: Driver = {
       }
     };
     const chassis = () => readChassis(cli, ctx.signal);
+    const notThere = (e: unknown, re: RegExp) => e instanceof DriverError && e.code === 'command_rejected' && re.test(String(e.detail?.output ?? ''));
+    const readOnuConfig = async (t: OnuTarget): Promise<OnuConfigSnapshot> => {
+      const fr = int(t.pon.frame, 0, 7, 'frame'), sl = int(t.pon.slot, 0, 31, 'slot'), po = int(t.pon.port, 0, 15, 'port'), id = int(t.onu_id, 0, 255, 'onu_id');
+      let detail;
+      try { detail = parseOntDetail(await cli.run(cmd`display ont info ${fr} ${sl} ${po} ${id}`, P)); } catch (e) { if (notThere(e, /not exist/i)) return { exists: false, flows: [] }; throw e; }
+      if (!detail) return { exists: false, flows: [] };
+      let rows: ReturnType<typeof parseServicePorts> = [];
+      try { rows = parseServicePorts(await cli.run(cmd`display service-port port ${fr}/${sl}/${po} ont ${id}`, P)); } catch (e) { if (!notThere(e, /no service|not exist/i)) throw e; }
+      return {
+        exists: true, serial: detail.serial, admin_up: detail.admin_up, online: detail.online,
+        ...(detail.line_profile ? { line_profile: detail.line_profile } : {}), ...(detail.service_profile ? { service_profile: detail.service_profile } : {}),
+        flows: rows.map((r) => ({ svlan: r.svlan, cvlan: r.cvlan, gemport: r.gemport })),
+      };
+    };
+    const readProfiles = async (): Promise<DeviceProfile[]> => {
+      const out: DeviceProfile[] = [];
+      for (const [kind, c] of [['line', cmd`display ont-lineprofile gpon all`], ['service', cmd`display ont-srvprofile gpon all`]] as const) {
+        try { for (const p of parseProfiles(await cli.run(c, P))) out.push({ kind, device_ref: p.id, name: p.name }); } catch (e) { if (!notThere(e, /not exist|no profile/i)) throw e; }
+      }
+      return out;
+    };
     return {
       capabilities: CAPS,
       identity: { family_key: familyOf(model), model, firmware: version.firmware ?? 'unknown' },
@@ -118,7 +145,14 @@ export const huaweiDriver: Driver = {
           }));
         },
         async readOnus(pon?: PonRef) { return (await ontInfo(pon)).map(toOnuRecord); },
+        readProfiles,
+        async readUsedResources() {
+          let rows: ReturnType<typeof parseServicePorts> = [];
+          try { rows = parseServicePorts(await cli.run(cmd`display service-port all`, P)); } catch (e) { if (!notThere(e, /no service|not exist/i)) throw e; }
+          return rows.map((r) => ({ kind: 'service_port', scope_key: 'olt', value: r.index }));
+        },
       },
+      lifecycle: createHuaweiLifecycle(readOnuConfig),
       discovery: {
         async discover(pon?: PonRef) {
           try {

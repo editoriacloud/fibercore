@@ -93,5 +93,6 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
   - Module 2 — [Identity and access](docs/phase-8/02-iam.md) *(approved)*
   - Module 3 — [Audit](docs/phase-8/03-audit.md) *(approved)*
   - Module 4 — [Inventory](docs/phase-8/04-inventory.md) *(approved)*
-  - Module 5 — [Driver runtime and the first driver family](docs/phase-8/05-drivers.md) *(awaiting approval: D77–D84)*
+  - Module 5 — [Driver runtime and the first driver family](docs/phase-8/05-drivers.md) *(approved)*
+  - Module 6 — [Provisioning and discovery](docs/phase-8/06-provisioning.md) *(proposed)*
 - [Architecture decision log](docs/decisions.md)

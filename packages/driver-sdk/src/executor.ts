@@ -178,6 +178,8 @@ export class PlanExecutor {
       const step = plan.steps[i]!;
       const rec = records[i]!;
       if (rec.status !== 'succeeded' && rec.status !== 'failed') continue;
+      // A single command the device refused outright changed nothing: there is nothing to undo.
+      if (rec.status === 'failed' && rec.error?.code === 'command_rejected' && step.action.type === 'cli' && step.action.commands.length === 1) continue;
       if (!step.compensation) {
         if (rec.status === 'succeeded') {
           drift = true;
@@ -195,7 +197,8 @@ export class PlanExecutor {
         rec.status = 'compensation_failed';
         // Keep the original failure on the failed step; record this one as a warning.
         warnings.push(`compensation of ${step.id} failed: ${toError(err).message}`);
-        if (prior === 'succeeded' || prior === 'failed') drift = true;
+        // An in-doubt step whose undo failed may still be on the device.
+        if (prior === 'succeeded' || rec.error?.code !== 'command_rejected') drift = true;
       }
       rec.finished_at = now();
       await persist();

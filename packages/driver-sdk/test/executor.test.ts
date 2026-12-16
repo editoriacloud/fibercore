@@ -10,6 +10,7 @@ import { cmd } from '../src/tokens.ts';
 class FakeRunner implements ActionRunner {
   readonly log: string[] = [];
   failOn = new Set<string>();
+  timeoutOn = new Set<string>();
   delayMs = 0;
   async run(_olt: string, action: PlanAction): Promise<string> {
     if (action.type !== 'cli') throw new Error('cli only');
@@ -17,6 +18,7 @@ class FakeRunner implements ActionRunner {
       if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
       this.log.push(c.text);
       if (this.failOn.has(c.text)) throw new DriverError('command_rejected', `rejected ${c.text}`);
+      if (this.timeoutOn.has(c.text)) throw new DriverError('timeout', `no answer to ${c.text}`);
     }
     return 'ok';
   }
@@ -53,15 +55,23 @@ test('applies all steps in order', async () => {
   assert.ok(r.steps.every((s) => s.status === 'succeeded'));
 });
 
-test('failure compensates completed steps and the failed step in reverse order', async () => {
+test('failure compensates completed steps in reverse; a single command the device refused is not undone', async () => {
   const { runner, exec } = setup();
   runner.failOn.add('do c');
   const r = await exec.execute(plan([step('a'), step('b'), step('c'), step('d')]), { job_id: 'j2' });
   assert.equal(r.status, 'rolled_back');
   assert.equal(r.drift, false);
   assert.equal(r.error?.code, 'command_rejected');
-  assert.deepEqual(runner.log, ['do a', 'do b', 'do c', 'undo c', 'undo b', 'undo a']);
-  assert.deepEqual(r.steps.map((s) => s.status), ['compensated', 'compensated', 'compensated', 'skipped']);
+  assert.deepEqual(runner.log, ['do a', 'do b', 'do c', 'undo b', 'undo a']);
+  assert.deepEqual(r.steps.map((s) => s.status), ['compensated', 'compensated', 'failed', 'skipped']);
+});
+
+test('a step that timed out is in doubt and is compensated too', async () => {
+  const { runner, exec } = setup();
+  runner.timeoutOn.add('do b');
+  const r = await exec.execute(plan([step('a'), step('b'), step('c')]), { job_id: 'j2t' });
+  assert.equal(r.status, 'rolled_back');
+  assert.deepEqual(runner.log, ['do a', 'do b', 'undo b', 'undo a']);
 });
 
 test('failed compensation ends failed with drift', async () => {

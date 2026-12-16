@@ -10,7 +10,7 @@ import { Problem, type ProblemCode } from '../../platform/errors.ts';
 import { emit } from '../../platform/outbox.ts';
 import { open, keyId, type Sealed } from '../../platform/crypto.ts';
 import type { JobContext } from '../../platform/jobs.ts';
-import { applyInventorySnapshot, openCredential, type InventorySnapshot } from '../inventory/index.ts';
+import { applyInventorySnapshot, importOnus, openCredential, type InventorySnapshot } from '../inventory/index.ts';
 import type { OpenedCredential } from '../inventory/credentials.ts';
 import { connect, connectionError, type Connection, type RuntimeDeps, type Target } from './runtime.ts';
 import { DriverError, type ChassisInventory, type DeviceSession } from './sdk.ts';
@@ -116,8 +116,14 @@ export async function syncOlt(deps: ServiceDeps, ctx: JobContext) {
       if (!chassis) warnings.push(`Driver ${driver.manifest.id} cannot read the chassis inventory of this device.`);
     }
     await ctx.progress(60);
-    let onusSeen: number | null = null;
-    if (scope.has('onus') && s.inventory) onusSeen = (await s.inventory.readOnus()).length;
+    let onus: Awaited<ReturnType<NonNullable<DeviceSession['inventory']>['readOnus']>> | null = null;
+    if (scope.has('onus') && s.inventory) onus = await s.inventory.readOnus();
+    const importOnusToo = (ctx.job.input as { import_onus?: boolean }).import_onus === true;
+    let profiles: Awaited<ReturnType<NonNullable<NonNullable<DeviceSession['inventory']>['readProfiles']>>> | null = null;
+    if (scope.has('profiles')) {
+      if (s.inventory?.readProfiles) profiles = await s.inventory.readProfiles();
+      else warnings.push('This driver does not read OLT profiles.');
+    }
     const result = await ctx.tx(async (tx) => {
       // TOFU: pin the first SSH host key seen.
       if (conn.hostKey && !olt.ssh_host_key) await sql`UPDATE inv.olt SET ssh_host_key = ${conn.hostKey}, ssh_host_key_at = now() WHERE id = ${olt.id}`.execute(tx);
@@ -126,10 +132,27 @@ export async function syncOlt(deps: ServiceDeps, ctx: JobContext) {
           capabilities = ${JSON.stringify(s.capabilities)}::jsonb, updated_at = now(), version = version + 1 WHERE id = ${olt.id}`.execute(tx);
       await setReachability(tx, olt, 'reachable');
       const inv = chassis ? await applyInventorySnapshot(tx, olt.tenant_id, olt.id, toSnapshot(chassis, driver.manifest.vendor, s.identity.model), { type: ctx.job.requested_by_type, id: ctx.job.requested_by_id }) : null;
+      let profileCount: number | null = null;
+      if (profiles) {
+        // Profiles the OLT no longer has are marked removed, never deleted (mappings keep their history).
+        await sql`UPDATE svc.vendor_profile SET removed_at = now() WHERE olt_id = ${olt.id} AND removed_at IS NULL
+          AND (kind, vendor_ref) NOT IN (SELECT * FROM unnest(${profiles.map((p) => p.kind)}::text[], ${profiles.map((p) => p.device_ref)}::text[]))`.execute(tx);
+        for (const p of profiles) {
+          await sql`INSERT INTO svc.vendor_profile (tenant_id, olt_id, kind, vendor_ref, name) VALUES (${olt.tenant_id}, ${olt.id}, ${p.kind}, ${p.device_ref}, ${p.name})
+            ON CONFLICT (olt_id, kind, vendor_ref) WHERE removed_at IS NULL DO UPDATE SET name = excluded.name, synced_at = now()`.execute(tx);
+        }
+        profileCount = profiles.length;
+      }
+      const imported = onus && importOnusToo
+        ? await importOnus(tx, olt.tenant_id, olt.id, onus.map((o) => ({ frame: o.target.pon.frame, slot: o.target.pon.slot, port: o.target.pon.port, onu_index: o.target.onu_id, serial: o.target.serial, admin_up: o.admin_up, ...(o.description ? { description: o.description } : {}) })))
+        : null;
+      if (imported?.unknown_ports.length) warnings.push(`ONUs on ports not in the inventory were not imported (${imported.unknown_ports.join(', ')}); include "inventory" in the scope.`);
       return {
         driver: describe(conn), identity: s.identity, capabilities: Object.keys(s.capabilities),
         inventory: inv ? { first_sync: inv.first_sync, changes: inv.changes.length, boards: inv.boards, ports: inv.ports, sfps: inv.sfps } : null,
-        ...(onusSeen !== null ? { onus_seen: onusSeen } : {}),
+        ...(onus ? { onus_seen: onus.length } : {}),
+        ...(imported ? { onus_imported: imported.imported, onus_skipped: imported.skipped } : {}),
+        ...(profileCount !== null ? { profiles: profileCount } : {}),
         ssh_host_key: conn.hostKey, warnings,
       };
     });

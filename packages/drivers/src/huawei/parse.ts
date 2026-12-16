@@ -114,7 +114,7 @@ export function parseOntInfo(text: string): HuaweiOnu[] {
     const m = /^\s*(\d+)\/\s*(\d+)\/(\d+)\s+(\d+)\s+([0-9A-F]{16})\s+(\S+)\s+(\S+)\s+(\S+)/i.exec(line);
     if (m) {
       const pon = { frame: Number(m[1]), slot: Number(m[2]), port: Number(m[3]) };
-      out.set(`${pon.frame}/${pon.slot}/${pon.port}:${m[4]}`, { pon, onu_id: Number(m[4]), serial: m[5]!.toUpperCase(), control: m[6]!, run_state: runState(m[7]!), config_state: m[8]! });
+      out.set(`${pon.frame}/${pon.slot}/${pon.port}:${m[4]}`, { pon, onu_id: Number(m[4]), serial: vendorSerial(m[5]!), control: m[6]!, run_state: runState(m[7]!), config_state: m[8]! });
       continue;
     }
     const d = /^\s*(\d+)\/\s*(\d+)\/(\d+)\s+(\d+)\s{2,}(\S.*?)\s*$/.exec(line);
@@ -136,12 +136,67 @@ export function parseAutofind(text: string): DiscoveredOnu[] {
     const sn = f('Ont SN');
     if (!fsp || !sn) continue;
     const [frame, slot, port] = fsp.split('/').map((x) => Number(x.trim()));
-    const serial = /^([0-9A-F]{16})/i.exec(sn)?.[1]?.toUpperCase();
+    const hex = /^([0-9A-F]{16})/i.exec(sn)?.[1];
+    const serial = hex ? vendorSerial(hex) : undefined;
     if (!serial || [frame, slot, port].some((x) => x === undefined || Number.isNaN(x))) continue;
     const model = f('Ont EquipmentID');
     const firmware = f('Ont SoftwareVersion');
     const loid = f('Loid');
     out.push({ pon: { frame: frame!, slot: slot!, port: port! }, serial, ...(model ? { model } : {}), ...(firmware ? { firmware } : {}), ...(loid ? { loid } : {}) });
+  }
+  return out;
+}
+
+/** 16-hex GPON serial → vendor form (48575443A1B2C3D4 → HWTCA1B2C3D4). Other forms pass through upper-cased. */
+export function vendorSerial(s: string): string {
+  const h = s.trim().toUpperCase();
+  if (/^[0-9A-F]{16}$/.test(h)) {
+    const v = Buffer.from(h.slice(0, 8), 'hex').toString('latin1');
+    if (/^[A-Z0-9]{4}$/.test(v)) return v + h.slice(8);
+  }
+  return h;
+}
+
+/** Vendor-form serial → 16-hex form (what Huawei tables print). */
+export function hexSerial(s: string): string {
+  const v = s.trim().toUpperCase();
+  return /^[A-Z0-9]{4}[0-9A-F]{8}$/.test(v) ? Buffer.from(v.slice(0, 4), 'latin1').toString('hex').toUpperCase() + v.slice(4) : v;
+}
+
+export interface OntDetail { serial: string; admin_up: boolean; online: boolean; line_profile?: string; service_profile?: string; description?: string }
+
+/** `display ont info F S P ID`: "Key : value" lines. */
+export function parseOntDetail(text: string): OntDetail | null {
+  const f = (k: string) => new RegExp(String.raw`^[ \t]*${k}[ \t]*:[ \t]*(.*?)[ \t]*$`, 'mi').exec(text)?.[1]?.trim() || undefined;
+  const sn = f('SN');
+  if (!sn) return null;
+  const lp = f('Line profile name');
+  const sp = f('Service profile name');
+  const desc = f('Description');
+  return {
+    serial: vendorSerial(sn.split(/\s+/)[0]!), admin_up: (f('Control flag') ?? '').toLowerCase() === 'active', online: (f('Run state') ?? '').toLowerCase() === 'online',
+    ...(lp ? { line_profile: lp } : {}), ...(sp ? { service_profile: sp } : {}), ...(desc ? { description: desc } : {}),
+  };
+}
+
+export interface ServicePortRow { index: number; svlan: number; frame: number; slot: number; port: number; onu_id: number; gemport: number; cvlan: number }
+
+/** `display service-port port F/S/P ont ID` table rows. */
+export function parseServicePorts(text: string): ServicePortRow[] {
+  const out: ServicePortRow[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+\S+\s+gpon\s+(\d+)\/\s*(\d+)\s*\/\s*(\d+)\s+(\d+)\s+(\d+)\s+vlan\s+(\d+)/i.exec(line);
+    if (m) out.push({ index: +m[1]!, svlan: +m[2]!, frame: +m[3]!, slot: +m[4]!, port: +m[5]!, onu_id: +m[6]!, gemport: +m[7]!, cvlan: +m[8]! });
+  }
+  return out;
+}
+
+/** `display ont-lineprofile gpon all` / `display ont-srvprofile gpon all`: "ID  name" rows. */
+export function parseProfiles(text: string): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*(\d{1,5})\s+([A-Za-z0-9][\w.\-/]*)\s*$/.exec(line);
+    if (m) out.push({ id: m[1]!, name: m[2]! });
   }
   return out;
 }

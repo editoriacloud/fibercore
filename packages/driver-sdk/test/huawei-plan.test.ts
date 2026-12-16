@@ -115,9 +115,8 @@ test('end to end: device rejection mid-plan rolls back on the device', async () 
   const r = await exec.execute(plan, { job_id: 'e2e-2' });
   assert.equal(r.status, 'rolled_back');
   assert.equal(r.drift, false);
-  assert.deepEqual(dev.received.slice(-5), [
+  assert.deepEqual(dev.received.slice(-4), [
     'service-port 101 vlan 200 gpon 0/1/0 ont 0 gemport 2 multi-service user-vlan 200 tag-transform translate',
-    'undo service-port 101',
     'undo service-port 100',
     'interface gpon 0/1',
     'ont delete 0 0',

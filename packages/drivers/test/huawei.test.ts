@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CliEngine, huaweiDialect } from '../../driver-sdk/src/index.ts';
+import { CliActionRunner, CliEngine, huaweiDialect, KeyedMutex, MemoryExecutionStore, PlanExecutor, type PlanningContext, type ProvisionIntent } from '../../driver-sdk/src/index.ts';
 import { BUNDLED_DRIVERS, defaultHuaweiState, detectHuawei, genericSnmpDriver, huaweiDriver, huaweiParse, huaweiSimulator } from '../src/index.ts';
 
 const log = { debug() {}, info() {}, warn() {} };
@@ -45,10 +45,10 @@ test('identity, chassis, ONUs, discovery and uptime through the CLI engine (page
   assert.ok(!sim.received.includes('display board 0/3'), 'a failed board is not queried');
   const onus = await s.inventory!.readOnus();
   assert.equal(onus.length, 3);
-  assert.deepEqual(onus[0], { target: { pon: { frame: 0, slot: 1, port: 0 }, onu_id: 0, serial: '48575443A1B2C3D4' }, admin_up: true, description: 'Cust 1042' });
+  assert.deepEqual(onus[0], { target: { pon: { frame: 0, slot: 1, port: 0 }, onu_id: 0, serial: 'HWTCA1B2C3D4' }, admin_up: true, description: 'Cust 1042' });
   assert.equal((await s.inventory!.readOnus({ frame: 0, slot: 1, port: 1 })).length, 1);
   const found = await s.discovery!.discover();
-  assert.deepEqual(found, [{ pon: { frame: 0, slot: 1, port: 1 }, serial: '48575443DEADBEEF', model: 'EG8145V5', firmware: 'V5R019C10S125' }]);
+  assert.deepEqual(found, [{ pon: { frame: 0, slot: 1, port: 1 }, serial: 'HWTCDEADBEEF', model: 'EG8145V5', firmware: 'V5R019C10S125' }]);
   const states = []; for await (const x of s.telemetry!.readOnuStatus!()) states.push(x.state);
   assert.deepEqual(states, ['online', 'offline', 'online']);
   assert.deepEqual(await s.telemetry!.readOltHealth!(), { uptime_s: ((12 * 24 + 3) * 60 + 4) * 60 + 5 });
@@ -66,4 +66,58 @@ test('parsers tolerate unknown rows and odd spacing', () => {
   assert.deepEqual(huaweiParse.parseBoards('  0\n  5   H901GPSF  Offline\n garbage line\n'), [{ slot: 5, type: 'H901GPSF', status: 'offline', vendor_status: 'Offline', kind: 'pon' }]);
   assert.equal(huaweiParse.parseVersion('VERSION : MA5608TV800R018C10\n').model, 'MA5608T');
   assert.deepEqual(huaweiParse.parsePorts('  0  XGS-PON  Online  0 20 In port\n  1  WEIRD  Online\n'), [{ port: 0, type: 'XGS-PON', kind: 'pon', technology: 'xgspon', oper_up: true, speed_mbps: null, optical_module: true }]);
+});
+
+function planning(start = 0): PlanningContext {
+  const used = new Map<string, Set<number>>();
+  return {
+    olt_id: 'o1', known: {},
+    async allocate(kind, scope, preferred) {
+      const set = used.get(`${kind}:${scope}`) ?? new Set<number>(); used.set(`${kind}:${scope}`, set);
+      let v = preferred ?? (kind === 'service_port' ? 100 + start : 0);
+      while (preferred === undefined && set.has(v)) v++;
+      set.add(v); return v;
+    },
+  };
+}
+
+test('lifecycle: provision the autofound ONU, verify by read-back, disable, reboot, delete', async () => {
+  const { s, engine, sim } = await session();
+  const st = (sim as unknown as { opts?: unknown }); void st;
+  const intent: ProvisionIntent = { target: { pon: { frame: 0, slot: 1, port: 1 }, serial: 'HWTCDEADBEEF', onu_id: 1 }, auth: { method: 'sn' }, description: 'Cust 2001',
+    service: { line_profile: 'FTTH_LINE', service_profile: 'FTTH_SRV', flows: [{ name: 'internet', mode: 'routing', svlan: 100, cvlan: 100, gemport: 1 }] } };
+  const exec = new PlanExecutor({ runner: new CliActionRunner(engine), store: new MemoryExecutionStore(), lock: new KeyedMutex() });
+  const plan = await s.lifecycle!.planProvision(intent, planning());
+  const target = { pon: intent.target.pon, onu_id: 1, serial: 'HWTCDEADBEEF' };
+  const r = await exec.execute(plan, { job_id: 'p1', verify: () => s.lifecycle!.readOnuConfig(target) });
+  assert.equal(r.status, 'succeeded', JSON.stringify(r));
+  const cfg = await s.lifecycle!.readOnuConfig(target);
+  assert.deepEqual(cfg, { exists: true, serial: 'HWTCDEADBEEF', admin_up: true, online: true, line_profile: 'FTTH_LINE', service_profile: 'FTTH_SRV', flows: [{ svlan: 100, cvlan: 100, gemport: 1 }] });
+  assert.deepEqual(await s.discovery!.discover(), [], 'no longer unconfigured');
+
+  const off = await exec.execute(await s.lifecycle!.planAction(target, 'disable', planning()), { job_id: 'p2', verify: () => s.lifecycle!.readOnuConfig(target) });
+  assert.equal(off.status, 'succeeded');
+  assert.equal((await s.lifecycle!.readOnuConfig(target)).admin_up, false);
+  assert.equal((await exec.execute(await s.lifecycle!.planAction(target, 'reboot', planning()), { job_id: 'p3' })).status, 'succeeded');
+  const del = await exec.execute(await s.lifecycle!.planDelete(target, planning()), { job_id: 'p4', verify: () => s.lifecycle!.readOnuConfig(target) });
+  assert.equal(del.status, 'succeeded', JSON.stringify(del));
+  assert.equal((await s.lifecycle!.readOnuConfig(target)).exists, false);
+});
+
+test('lifecycle: a missing VLAN on the OLT rolls the ONU back off the device', async () => {
+  const { s, engine } = await session();
+  const intent: ProvisionIntent = { target: { pon: { frame: 0, slot: 1, port: 1 }, serial: 'HWTCDEADBEEF', onu_id: 2 }, auth: { method: 'sn' },
+    service: { line_profile: 'FTTH_LINE', service_profile: 'FTTH_SRV', flows: [{ name: 'internet', mode: 'routing', svlan: 100, cvlan: 100 }, { name: 'iptv', mode: 'bridging', svlan: 999, cvlan: 999, gemport: 2 }] } };
+  const exec = new PlanExecutor({ runner: new CliActionRunner(engine), store: new MemoryExecutionStore(), lock: new KeyedMutex() });
+  const r = await exec.execute(await s.lifecycle!.planProvision(intent, planning()), { job_id: 'r1' });
+  assert.equal(r.status, 'rolled_back', JSON.stringify(r.steps) + JSON.stringify(r.warnings));
+  assert.match(r.error!.message, /rejected/);
+  assert.equal((await s.lifecycle!.readOnuConfig({ pon: intent.target.pon, onu_id: 2, serial: 'HWTCDEADBEEF' })).exists, false);
+});
+
+test('profiles are read from the OLT', async () => {
+  const { s } = await session();
+  assert.deepEqual((await s.inventory!.readProfiles!()).map((p) => `${p.kind}:${p.device_ref}:${p.name}`), ['line:0:line-profile_default_0', 'line:10:FTTH_LINE', 'service:0:srv-profile_default_0', 'service:10:FTTH_SRV']);
+  assert.equal(huaweiParse.vendorSerial('48575443A1B2C3D4'), 'HWTCA1B2C3D4');
+  assert.equal(huaweiParse.hexSerial('HWTCA1B2C3D4'), '48575443A1B2C3D4');
 });

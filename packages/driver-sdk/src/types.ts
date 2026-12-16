@@ -12,7 +12,7 @@
 
 import type { CliDialect } from './cli-session.ts';
 
-export const SDK_VERSION = '1.1.0';
+export const SDK_VERSION = '1.2.0';
 
 // ---------------------------------------------------------------------------
 // Capabilities
@@ -242,6 +242,11 @@ export interface InventoryFacet {
   readOnus(pon?: PonRef): Promise<readonly OnuRecord[]>;
   readProfiles?(): Promise<readonly DeviceProfile[]>;
   readVlans?(): Promise<readonly number[]>;
+  /**
+   * SDK 1.2: pool values already in use on the device (e.g. service-port
+   * indexes created outside FiberCore), so allocation never collides.
+   */
+  readUsedResources?(): Promise<readonly ResourceUse[]>;
   /**
    * SDK 1.1: the whole chassis in one call (boards of every role, PON and
    * uplink ports, optical modules, identity). Preferred by the core for
@@ -521,6 +526,9 @@ export interface Allocation {
   readonly scope_key: string;
   readonly value: number;
 }
+
+/** A pool value the device already uses (SDK 1.2). */
+export interface ResourceUse { readonly kind: string; readonly scope_key: string; readonly value: number }
 
 export interface PlanningContext {
   readonly olt_id: string;

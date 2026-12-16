@@ -5,8 +5,10 @@
  * be tried without hardware.
  */
 import { ScriptedDevice, type SimResponse } from '../../../driver-sdk/src/index.ts';
+import { hexSerial, vendorSerial } from './parse.ts';
 
-export interface SimOnu { slot: number; port: number; onu_id: number; serial: string; state: 'online' | 'offline' | 'LOS'; description?: string }
+export interface SimOnu { slot: number; port: number; onu_id: number; serial: string; state: 'online' | 'offline' | 'LOS'; description?: string; control?: 'active' | 'deactive'; line?: string; srv?: string; resets?: number }
+export interface SimServicePort { index: number; vlan: number; slot: number; port: number; onu_id: number; gemport: number; user_vlan: number }
 export interface SimBoard { slot: number; name: string; status: string; ports?: { type: string; state: 'Online' | 'Offline' | 'Up' | 'Down' }[] }
 
 export interface HuaweiSimState {
@@ -16,6 +18,10 @@ export interface HuaweiSimState {
   boards: SimBoard[];
   onus: SimOnu[];
   autofind: { slot: number; port: number; serial: string; equipment: string; software: string }[];
+  lineProfiles: { id: number; name: string }[];
+  srvProfiles: { id: number; name: string }[];
+  vlans: number[];
+  servicePorts: SimServicePort[];
 }
 
 export function defaultHuaweiState(): HuaweiSimState {
@@ -39,6 +45,10 @@ export function defaultHuaweiState(): HuaweiSimState {
       { slot: 1, port: 1, onu_id: 0, serial: '5A544547C0FFEE01', state: 'online', description: 'Shop 7' },
     ],
     autofind: [{ slot: 1, port: 1, serial: '48575443DEADBEEF', equipment: 'EG8145V5', software: 'V5R019C10S125' }],
+    lineProfiles: [{ id: 0, name: 'line-profile_default_0' }, { id: 10, name: 'FTTH_LINE' }],
+    srvProfiles: [{ id: 0, name: 'srv-profile_default_0' }, { id: 10, name: 'FTTH_SRV' }],
+    vlans: [1, 100, 200, 300],
+    servicePorts: [{ index: 0, vlan: 100, slot: 1, port: 0, onu_id: 0, gemport: 1, user_vlan: 100 }],
   };
 }
 
@@ -70,7 +80,7 @@ function render(state: HuaweiSimState, line: string): string | null {
     if (!state.onus.length) return 'Failure: There is no ONT available';
     const fsp = (o: SimOnu) => `0/${String(o.slot).padStart(2)}/${o.port}`;
     return [RULE, '  F/S/P   ONT         SN         Control     Run      Config   Match    Protect', '          ID                     flag        state    state    state    side', RULE,
-      ...state.onus.map((o) => `  ${fsp(o).padEnd(8)}${String(o.onu_id).padStart(3)}  ${o.serial}  active      ${o.state.padEnd(8)} normal   match    no`), RULE,
+      ...state.onus.map((o) => `  ${fsp(o).padEnd(8)}${String(o.onu_id).padStart(3)}  ${o.serial}  ${(o.control ?? 'active').padEnd(10)}  ${o.state.padEnd(8)} normal   match    no`), RULE,
       '  F/S/P   ONT-ID   Description', RULE,
       ...state.onus.filter((o) => o.description).map((o) => `  ${fsp(o).padEnd(8)}${String(o.onu_id).padStart(6)}   ${o.description}`), RULE,
       `  In port 0/ 1/0 , the total of ONTs are: ${state.onus.length}, online: ${state.onus.filter((o) => o.state === 'online').length}`].join('\n');
@@ -81,6 +91,96 @@ function render(state: HuaweiSimState, line: string): string | null {
       `   Ont SN              : ${a.serial} (HWTC-${a.serial.slice(8)})`, '   Password            : 0x00000000000000000000', '   Loid                : ',
       '   VenderID            : HWTC', `   Ont SoftwareVersion : ${a.software}`, `   Ont EquipmentID     : ${a.equipment}`].join('\n'));
     return ['   ' + '-'.repeat(76), blocks.join('\n   ' + '-'.repeat(76) + '\n'), '   ' + '-'.repeat(76), `   The number of GPON autofind ONT is ${state.autofind.length}`].join('\n');
+  }
+  const info = /^display ont info (\d+) (\d+) (\d+) (\d+)$/.exec(line);
+  if (info) {
+    const o = state.onus.find((x) => x.slot === +info[2]! && x.port === +info[3]! && x.onu_id === +info[4]!);
+    if (!o) return 'Failure: The ONT does not exist';
+    return [RULE, `  F/S/P                   : 0/${o.slot}/${o.port}`, `  ONT-ID                  : ${o.onu_id}`, `  Control flag            : ${o.control ?? 'active'}`,
+      `  Run state               : ${o.state}`, '  Config state            : normal', `  SN                      : ${o.serial} (${vendorSerial(o.serial).slice(0, 4)}-${o.serial.slice(8)})`,
+      `  Description             : ${o.description ?? ''}`, `  Line profile name       : ${o.line ?? 'FTTH_LINE'}`, `  Service profile name    : ${o.srv ?? 'FTTH_SRV'}`, RULE].join('\n');
+  }
+  if (line === 'display service-port all') {
+    if (!state.servicePorts.length) return 'Failure: No service virtual port can be operated';
+    return ['  ' + '-'.repeat(75), '  INDEX VLAN VLAN     PORT F/ S/ P VPI  VCI   FLOW  FLOW       RX   TX   STATE', '        ID   ATTR     TYPE                    TYPE  PARA', '  ' + '-'.repeat(75),
+      ...state.servicePorts.map((r) => `  ${String(r.index).padStart(5)} ${String(r.vlan).padStart(4)} common   gpon 0/${r.slot} /${r.port}  ${r.onu_id}    ${r.gemport}     vlan  ${String(r.user_vlan).padEnd(10)} 6    6    up`), '  ' + '-'.repeat(75),
+      `  Total : ${state.servicePorts.length}  (Up/Down :    ${state.servicePorts.length}/0)`].join('\n');
+  }
+  const sp = /^display service-port port 0\/(\d+)\/(\d+) ont (\d+)$/.exec(line);
+  if (sp) {
+    const rows = state.servicePorts.filter((r) => r.slot === +sp[1]! && r.port === +sp[2]! && r.onu_id === +sp[3]!);
+    if (!rows.length) return 'Failure: No service virtual port can be operated';
+    return ['  ' + '-'.repeat(75), '  INDEX VLAN VLAN     PORT F/ S/ P VPI  VCI   FLOW  FLOW       RX   TX   STATE', '        ID   ATTR     TYPE                    TYPE  PARA', '  ' + '-'.repeat(75),
+      ...rows.map((r) => `  ${String(r.index).padStart(5)} ${String(r.vlan).padStart(4)} common   gpon 0/${r.slot} /${r.port}  ${r.onu_id}    ${r.gemport}     vlan  ${String(r.user_vlan).padEnd(10)} 6    6    up`), '  ' + '-'.repeat(75)].join('\n');
+  }
+  if (line === 'display ont-lineprofile gpon all' || line === 'display ont-srvprofile gpon all') {
+    const list = line.includes('line') ? state.lineProfiles : state.srvProfiles;
+    return [RULE, '  Profile-ID  Profile-name', RULE, ...list.map((p) => `  ${String(p.id).padEnd(10)}  ${p.name}`), RULE, `  Total: ${list.length}`].join('\n');
+  }
+  return null;
+}
+
+const FAIL = (m: string): SimResponse => ({ output: `  Failure: ${m}` });
+
+/** Configuration commands: interface gpon (ont ...) and config (service-port ...). */
+function configure(state: HuaweiSimState, line: string, mode: string): SimResponse | null {
+  const ifm = /^interface gpon 0\/(\d+)$/.exec(mode);
+  if (ifm) {
+    const slot = +ifm[1]!;
+    const add = /^ont add (\d+) (\d+) sn-auth (\S+) omci ont-lineprofile-name (\S+) ont-srvprofile-name (\S+)(?: desc "([^"]*)")?$/.exec(line);
+    if (add) {
+      const [port, id, sn, lp, sp, desc] = [+add[1]!, +add[2]!, add[3]!, add[4]!, add[5]!, add[6]];
+      if (state.onus.some((o) => o.slot === slot && o.port === port && o.onu_id === id)) return FAIL('The ONT ID has already existed');
+      const hex = hexSerial(sn);
+      if (state.onus.some((o) => o.serial === hex)) return FAIL('SN already exists');
+      if (!state.lineProfiles.some((p) => p.name === lp)) return FAIL('The line profile does not exist');
+      if (!state.srvProfiles.some((p) => p.name === sp)) return FAIL('The service profile does not exist');
+      const seen = state.autofind.findIndex((a) => a.serial === hex);
+      if (seen >= 0) state.autofind.splice(seen, 1);
+      state.onus.push({ slot, port, onu_id: id, serial: hex, state: seen >= 0 ? 'online' : 'offline', line: lp, srv: sp, control: 'active', ...(desc ? { description: desc } : {}) });
+      return { output: `  Number of ONTs that can be added: 1, success: 1\n  PortID :${port}, ONTID :${id}` };
+    }
+    const one = /^ont (delete|activate|deactivate|reset) (\d+) (\d+)$/.exec(line);
+    if (one) {
+      const i = state.onus.findIndex((o) => o.slot === slot && o.port === +one[2]! && o.onu_id === +one[3]!);
+      if (i < 0) return FAIL('The ONT does not exist');
+      const o = state.onus[i]!;
+      if (one[1] === 'activate') { o.control = 'active'; return { output: '' }; }
+      if (one[1] === 'deactivate') { o.control = 'deactive'; return { output: '' }; }
+      const apply = () => {
+        if (one[1] === 'delete') { state.onus.splice(state.onus.indexOf(o), 1); state.servicePorts = state.servicePorts.filter((r) => !(r.slot === slot && r.port === o.port && r.onu_id === o.onu_id)); return '  Number of ONTs that can be deleted: 1, success: 1'; }
+        o.resets = (o.resets ?? 0) + 1;
+        return '';
+      };
+      // The change happens only when the device reads the "yes" answer.
+      const ok: SimResponse = { get output() { return apply(); } };
+      const prompt = one[1] === 'delete' ? '  Are you sure to release the ONT? (y/n)[n]:' : '  Are you sure to reset the ONT? (y/n)[n]:';
+      return { confirm: { prompt, yes: ok, no: { output: '' } } };
+    }
+    return null;
+  }
+  if (mode === 'config') {
+    const add = /^service-port (\d+) vlan (\d+) gpon 0\/(\d+)\/(\d+) ont (\d+) gemport (\d+) multi-service user-vlan (\d+) tag-transform translate$/.exec(line);
+    if (add) {
+      const [index, vlan, slot, port, onu, gem, uv] = add.slice(1).map(Number) as [number, number, number, number, number, number, number];
+      if (state.servicePorts.some((r) => r.index === index)) return FAIL('The service virtual port has existed already');
+      if (!state.vlans.includes(vlan)) return FAIL('The VLAN does not exist');
+      if (!state.onus.some((o) => o.slot === slot && o.port === port && o.onu_id === onu)) return FAIL('The ONT does not exist');
+      state.servicePorts.push({ index, vlan, slot, port, onu_id: onu, gemport: gem, user_vlan: uv });
+      return { output: '' };
+    }
+    const undo = /^undo service-port (\d+)$/.exec(line);
+    if (undo) {
+      const before = state.servicePorts.length;
+      state.servicePorts = state.servicePorts.filter((r) => r.index !== +undo[1]!);
+      return before === state.servicePorts.length ? FAIL('The service virtual port does not exist') : { output: '' };
+    }
+    const undoAll = /^undo service-port port 0\/(\d+)\/(\d+) ont (\d+)$/.exec(line);
+    if (undoAll) {
+      state.servicePorts = state.servicePorts.filter((r) => !(r.slot === +undoAll[1]! && r.port === +undoAll[2]! && r.onu_id === +undoAll[3]!));
+      return { output: '' };
+    }
+    return null;
   }
   return null;
 }
@@ -96,8 +196,12 @@ export function huaweiSimulator(state: HuaweiSimState = defaultHuaweiState(), op
     handle(line, mode): SimResponse {
       if (line === 'enable') return { mode: 'privileged' };
       if (line === 'config' && mode !== 'user') return { mode: 'config' };
+      const gif = /^interface gpon 0\/(\d+)$/.exec(line);
+      if (gif && mode === 'config') return state.boards.some((b) => b.slot === +gif[1]!) ? { mode: `interface gpon 0/${gif[1]}` } : FAIL('The board does not exist');
       if (line === 'quit') return { mode: mode === 'config' ? 'privileged' : mode.startsWith('interface') ? 'config' : 'user' };
       if (mode === 'user') return { output: '                  ^\r\n  % Unknown command, the error locates at \'^\'' };
+      const conf = configure(state, line, mode);
+      if (conf) return conf;
       const out = render(state, line);
       return { output: out ?? `                  ^\r\n  % Unknown command, the error locates at '^'` };
     },

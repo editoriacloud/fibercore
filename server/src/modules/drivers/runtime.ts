@@ -38,6 +38,9 @@ export interface Connection {
   facts: DetectInput & { sys_name?: string };
   checks: { snmp?: Check; cli?: Check; driver?: Check };
   session: DeviceSession | null;
+  /** The audited channels the driver was given (the plan executor runs on the same ones). */
+  cli: CliChannel | null;
+  snmp: SnmpChannel | null;
   hostKey: string | null;
   close(): Promise<void>;
 }
@@ -54,7 +57,7 @@ export interface RuntimeDeps { db: Database; registry: DriverRegistry; log: { wa
  */
 export async function connect(deps: RuntimeDeps, t: Target, signal: AbortSignal): Promise<Connection> {
   const closers: (() => void)[] = [];
-  const conn: Connection = { driver: null, family: null, confidence: null, facts: {}, checks: {}, session: null, hostKey: null, close: async () => { await conn.session?.close().catch(() => undefined); for (const c of closers.reverse()) try { c(); } catch { /* closing */ } } };
+  const conn: Connection = { driver: null, family: null, confidence: null, facts: {}, checks: {}, session: null, cli: null, snmp: null, hostKey: null, close: async () => { await conn.session?.close().catch(() => undefined); for (const c of closers.reverse()) try { c(); } catch { /* closing */ } } };
   const timeoutMs = num(t.settings.timeout_ms, 15_000);
   const audit = async (transport: 'ssh' | 'telnet' | 'snmp', operation: string, command: string, response: string | null, status: 'ok' | 'error' | 'timeout', ms: number) => {
     if (!t.oltId) return; // a connection test before the OLT exists has nothing to file it under
@@ -177,6 +180,8 @@ export async function connect(deps: RuntimeDeps, t: Target, signal: AbortSignal)
       },
     };
   }
+  conn.cli = cli ?? null;
+  conn.snmp = snmpCh ?? null;
   try {
     conn.session = await conn.driver.open({
       olt_id: t.oltId ?? 'test', settings: t.settings, signal,
