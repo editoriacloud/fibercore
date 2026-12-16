@@ -219,7 +219,7 @@ try {
   });
 
   // 8. Selftest needs no configuration.
-  await check('IAM + audit: setup token from the CLI, first admin, signed-in API call, JWKS, sealed and verified audit chain', async () => {
+  await check('IAM + audit + inventory: setup token from the CLI, first admin, signed-in API call, JWKS, sealed and verified audit chain', async () => {
     const tok = spawnSync(process.execPath, ['server.js', 'setup-token'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
     assert.equal(tok.status, 0, tok.stderr);
     const setupToken = tok.stdout.trim();
@@ -235,6 +235,17 @@ try {
     assert.equal((await fetch('http://127.0.0.1:3714/api/v1/users')).status, 401);
     const j = await (await fetch('http://127.0.0.1:3714/.well-known/jwks.json')).json();
     assert.equal(j.keys[0].crv, 'Ed25519');
+    // Inventory: a site, a sealed credential set and an OLT through the built artefact.
+    const site = await post('/sites', { code: 'CO-1', name: 'Central Office' }, access_token);
+    assert.equal(site.status, 201, await site.clone().text());
+    const cred = await post('/credential-sets', { name: 'ssh', kind: 'ssh', params: { username: 'nms' }, secret: { password: 'olt-secret-123' } }, access_token);
+    assert.equal(cred.status, 201);
+    const credBody = await cred.text();
+    assert.ok(!credBody.includes('olt-secret-123'), 'credential secret never returned');
+    const olt = await post('/olts', { name: 'OLT-1', mgmt_host: '10.0.0.2', site_id: (await site.json()).id, cli_credential_id: JSON.parse(credBody).id }, access_token);
+    assert.equal(olt.status, 201, await olt.clone().text());
+    const models = await (await fetch('http://127.0.0.1:3714/api/v1/onu-models', { headers: { authorization: `Bearer ${access_token}` } })).json();
+    assert.ok(models.data.length >= 18, 'built-in ONU models synced');
     // Audit: the leader seals the chain in the background; the CLI verifies it.
     const nu = await post('/users', { email: 'noc@e2e.test', display_name: 'NOC', password: 'end to end passphrase 2' }, access_token);
     assert.equal(nu.status, 201, await nu.clone().text());

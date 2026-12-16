@@ -25,6 +25,7 @@ export interface IamOptions { reuseGraceS?: number; loginPerMinute?: number; acc
 /** Built-in roles are defined in code and synced on start, so upgrades can add permissions. */
 export async function syncBuiltinRoles(db: Database) {
   await db.system(async (tx) => {
+    await sql`SELECT pg_advisory_xact_lock(1178825317, 6)`.execute(tx);
     for (const r of BUILTIN_ROLES) {
       await sql`INSERT INTO iam.role (tenant_id, key, name, description, permissions, is_builtin)
         VALUES (NULL, ${r.key}, ${r.name}, ${r.description}, ${[...r.permissions]}::text[], true)
