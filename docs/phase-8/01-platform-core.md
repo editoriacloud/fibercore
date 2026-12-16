@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P8-001 |
 | Phase     | 8 — Backend modules (module 1 of 8, FC-P7-001 §15) |
-| Status    | **Awaiting approval** (D51–D55) |
+| Status    | **Approved 2026-12-16** (D51–D55) |
 | Date      | 2026-12-16 |
 | Inputs    | Database design FC-P3-001 (`ops`, `intg` schemas, RLS), API design FC-P4-001 (§2 request ids, §6 errors, §7 jobs, §10 events), driver design FC-P5-001 (D31 one writer per OLT), deployment design FC-P7-001 (D43–D50), decisions D1–D50 |
 | Code      | [`server/`](../../server/): the FiberCore server package. Platform code is in [`server/src/platform/`](../../server/src/platform/); this module's migration is [`server/migrations/200_platform_core.sql`](../../server/migrations/200_platform_core.sql) |

@@ -131,10 +131,11 @@ async function start(cfg: Config) {
 
   // ---- Module wiring ----
   const metricSources: (() => string[])[] = [];
-  const routePlugins: ((api: FastifyInstance) => Promise<void> | void)[] = [];
+  const routePlugins: { p: (api: FastifyInstance) => Promise<void> | void; root: boolean }[] = [];
+  const httpHooks: ((app: FastifyInstance) => void)[] = [];
   const sinks: OutboxSink[] = [];
   const handlers: [string, JobHandler][] = [];
-  let realtimeAuth: RealtimeAuthorize | null = null;
+  const realtimeAuths: RealtimeAuthorize[] = [];
 
   const app = buildApp({
     cfg, version: VERSION, appDir: APP_DIR, db,
@@ -153,23 +154,25 @@ async function start(cfg: Config) {
     for (const mod of modules) {
       await mod.register({
         cfg, roles: cfg.roles, db, log: mlog,
-        routes: (p) => { routePlugins.push(p); },
+        routes: (p, o) => { routePlugins.push({ p, root: o?.root === true }); },
+        http: (fn) => { httpHooks.push(fn); },
         job: (kind, h) => { handlers.push([kind, h]); },
         sink: (s) => { sinks.push(s); },
-        realtimeAuth: (fn) => { realtimeAuth = fn; },
+        realtimeAuth: (fn) => { realtimeAuths.push(fn); },
         metrics: (fn) => { metricSources.push(fn); },
       });
       app.log.info({ module: mod.name }, 'module registered');
     }
   }
-  if (cfg.roles.has('api')) for (const p of routePlugins) await app.register(async (api) => { await p(api); }, { prefix: '/api/v1' });
+  for (const h of httpHooks) h(app);
+  if (cfg.roles.has('api')) for (const r of routePlugins) await app.register(async (api) => { await r.p(api); }, r.root ? {} : { prefix: '/api/v1' });
 
   // ---- Realtime (api role) ----
   let gateway: RealtimeGateway | null = null;
   let listener: EventListener | null = null;
   if (cfg.roles.has('api') && db) {
     gateway = new RealtimeGateway(app.server);
-    if (realtimeAuth) gateway.setAuthorizer(realtimeAuth);
+    for (const a of realtimeAuths) gateway.addAuthorizer(a);
     listener = new EventListener(cfg.databaseSessionUrl!, db, installationId, (ev) => gateway!.publish(ev), mlog);
     await listener.start();
   }

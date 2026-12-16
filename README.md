@@ -19,5 +19,5 @@ Design phase. See [`docs/`](docs/):
 - Phase 6 — [UI/UX design](docs/phase-6/01-ui-ux-design.md) + [clickable prototype](docs/phase-6/prototype/index.html) *(approved)*
 - Phase 7 — [Deployment design](docs/phase-7/01-deployment-design.md) + [reference server & deploy templates](docs/phase-7/reference/) *(approved)*
 - Phase 8 — Backend modules ([`server/`](server/)):
-  - Module 1 — [Platform core](docs/phase-8/01-platform-core.md) *(awaiting approval)*
+  - Module 1 — [Platform core](docs/phase-8/01-platform-core.md) *(approved)*
 - [Architecture decision log](docs/decisions.md)

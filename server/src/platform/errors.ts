@@ -33,6 +33,8 @@ export const PROBLEMS = {
   resource_exhausted: [422, 'No free resource available'],
   idempotency_key_reused: [422, 'Idempotency-Key reused with a different request'],
   quota_exceeded: [422, 'Tenant quota reached'],
+  grant_exceeds_own: [422, 'You cannot grant permissions you do not hold'], // + (module 2)
+  setup_completed: [409, 'Setup was already completed'], // + (module 2)
   rate_limited: [429, 'Too many requests'],
   device_rate_limited: [429, 'Device read budget exhausted'],
   internal_error: [500, 'Internal error'], // +

@@ -27,7 +27,7 @@ export function topicMatches(topic: string, e: CloudEvent): boolean {
 export class RealtimeGateway {
   readonly io: SocketServer;
   delivered = 0;
-  private authorize: RealtimeAuthorize | null = null;
+  private readonly authorizers: RealtimeAuthorize[] = [];
 
   constructor(server: HttpServer) {
     this.io = new SocketServer(server, { path: '/api/v1/realtime', serveClient: false, transports: ['polling', 'websocket'], maxHttpBufferSize: 64 * 1024 });
@@ -35,15 +35,18 @@ export class RealtimeGateway {
     // message can arrive before its principal is known.
     this.io.use((s, next) => {
       const run = async () => {
-        try { return this.authorize ? await this.authorize({ headers: s.handshake.headers, auth: s.handshake.auth ?? {} }) : null; } catch { return null; }
+        for (const a of this.authorizers) {
+          try { const p = await a({ headers: s.handshake.headers, auth: s.handshake.auth ?? {} }); if (p) return p; } catch { /* try the next */ }
+        }
+        return null;
       };
       void run().then((p) => { s.data.principal = p; s.data.topics = []; next(); });
     });
     this.io.on('connection', (s) => this.onConnect(s));
   }
 
-  /** Installed by the IAM module. */
-  setAuthorizer(fn: RealtimeAuthorize) { this.authorize = fn; }
+  /** Installed by the IAM module (and the test module). */
+  addAuthorizer(fn: RealtimeAuthorize) { this.authorizers.push(fn); }
 
   get clients() { return this.io.engine.clientsCount; }
 

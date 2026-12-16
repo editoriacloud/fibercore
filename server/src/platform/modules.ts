@@ -20,13 +20,15 @@ export interface ModuleContext {
   readonly roles: ReadonlySet<Role>;
   readonly db: Database;
   readonly log: { info(o: object, m?: string): void; warn(o: object, m?: string): void; error(o: object, m?: string): void };
-  /** Register HTTP routes; they are mounted under /api/v1. Only called when the process has the api role. */
-  routes(plugin: (api: FastifyInstance) => Promise<void> | void): void;
+  /** Register HTTP routes, mounted under /api/v1 (or at the root with { root: true }). Only used with the api role. */
+  routes(plugin: (api: FastifyInstance) => Promise<void> | void, opts?: { root?: boolean }): void;
+  /** Root-level hooks that must apply to every module's routes (the IAM guard). Runs before any routes are added. */
+  http(fn: (app: FastifyInstance) => void): void;
   /** Handle a job kind. Only takes effect in processes with the worker role. */
   job(kind: string, handler: JobHandler): void;
   /** Receive every committed event (inside the dispatch transaction). */
   sink(s: OutboxSink): void;
-  /** Supply the realtime authorizer (IAM module). */
+  /** Add a realtime authorizer; the first that recognises a credential wins. */
   realtimeAuth(fn: RealtimeAuthorize): void;
   /** Extra Prometheus lines for /metrics. */
   metrics(fn: () => string[]): void;
@@ -35,4 +37,8 @@ export interface ModuleContext {
 export interface FcModule {
   readonly name: string;
   register(ctx: ModuleContext): void | Promise<void>;
+  /** Called once the process is listening (e.g. first-run notices). */
+  started?(): void | Promise<void>;
+  /** CLI commands: `node server.js <name> [args]`. They get a context without HTTP. */
+  readonly commands?: Readonly<Record<string, { readonly help: string; run(ctx: ModuleContext, args: readonly string[]): Promise<number> }>>;
 }
