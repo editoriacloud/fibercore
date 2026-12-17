@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // End-to-end check of the built UI against a running FiberCore (FC-P9-001 §6).
 //
-//   FC_E2E_URL=http://localhost:3000 FC_E2E_EMAIL=… FC_E2E_PASSWORD=… node test/e2e.mjs [--shots dir] [--authorize]
+//   FC_E2E_URL=http://localhost:3000 FC_E2E_EMAIL=… FC_E2E_PASSWORD=… node test/e2e.mjs [--shots dir] [--authorize] [--changes] [--wizard host:port]
 //
 // Needs Playwright with Chromium (resolvable from here or globally) and axe-core
 // (a devDependency). For every route in light, dark and phone layouts it checks:
@@ -9,6 +9,10 @@
 // axe-core WCAG 2.0/2.1/2.2 A/AA violations. It then runs the flows: sign-in,
 // command palette, capability gating, type-to-confirm, keyboard chart readout
 // and, with --authorize, a real authorize (preview, then job to success).
+// --changes runs the increment-2 flows that change data (FC-P9-002): edit an
+// ONU, bulk reboot two ONUs, create a template and a rule (with its live test),
+// back up an OLT and compare snapshots. --wizard host:port adds an OLT through
+// the wizard (use a simulator: node server.js simulate-olt --ssh-port 2223).
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,6 +31,9 @@ const shotsAt = process.argv.indexOf('--shots');
 const shots = shotsAt > 0 ? process.argv[shotsAt + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });
 const doAuthorize = process.argv.includes('--authorize');
+const doChanges = process.argv.includes('--changes');
+const wizardAt = process.argv.indexOf('--wizard');
+const wizardTarget = wizardAt > 0 ? process.argv[wizardAt + 1] : null;
 
 const failures = [];
 const passes = [];
@@ -42,7 +49,7 @@ if (!login.access_token) { console.error('API sign-in failed', login); process.e
 const onu = (await api('/onus?limit=1', login.access_token)).data?.[0];
 const olt = (await api('/olts?limit=1', login.access_token)).data?.[0];
 const routes = ['/', '/onus', '/onus?oper_state=los,offline,dying_gasp,power_off', ...(onu ? [`/onus/${onu.id}`, `/onus/${onu.id}?tab=details`] : []),
-  '/unconfigured', '/olts', ...(olt ? [`/olts/${olt.id}`] : []), '/alarms', '/alarms?tab=incidents', '/jobs', '/no-such-page'];
+  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/alarms', '/alarms?tab=incidents', '/jobs', '/no-such-page'];
 
 const browser = await chromium.launch();
 const layouts = [
@@ -61,7 +68,7 @@ async function signIn(page) {
 
 async function settle(page) {
   await page.waitForLoadState('networkidle').catch(() => {});
-  await page.waitForFunction(() => !document.querySelector('.empty[role="status"]'), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector('.empty[role="status"], .empty [role="status"]'), null, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(150);
 }
 
@@ -143,7 +150,7 @@ for (const l of layouts) {
         await page.getByRole('button', { name: 'Preview commands' }).click();
         await page.getByText('Preview only: nothing has been sent').waitFor({ timeout: 15_000 }).then(() => pass('authorize: dry-run preview with commands'), (e) => fail('authorize preview', e.message));
         if (!(await page.locator('.drawer .steps code', { hasText: 'ont add' }).count())) fail('authorize preview', 'no ont add command shown');
-        await page.getByLabel(/Customer reference/).fill('E2E-0001');
+        await page.getByLabel(/Customer reference/).fill(`E2E-${Date.now().toString(36)}`);
         if (shots) await page.screenshot({ path: join(shots, 'authorize-preview.png') });
         await page.locator('.drawer-foot').getByRole('button', { name: 'Authorize', exact: true }).click();
         await page.locator('.drawer .st', { hasText: /^Succeeded/ }).waitFor({ timeout: 30_000 }).then(() => pass('authorize: job runs to success with live steps'), async (e) => fail('authorize job', `${e.message} ${await page.locator('.drawer-body').textContent()}`));
@@ -152,10 +159,101 @@ for (const l of layouts) {
         if (await open.count()) { await open.click(); await page.waitForURL('**/onus/*'); pass('authorize: Open ONU'); } else fail('authorize', 'no Open ONU link');
       }
     }
+    if (doChanges) await changes(page);
+    if (wizardTarget) await wizard(page);
   }
   await ctx.close();
 }
 await browser.close();
+async function step(name, fn) {
+  try { await fn(); pass(name); } catch (e) { fail(name, e.message.split('\n')[0]); }
+}
+
+async function changes(page) {
+  const stamp = Date.now().toString(36);
+  if (onu) await step('ONU edit: drawer saves with If-Match and the page updates', async () => {
+    await page.goto(`${BASE}/onus/${onu.id}?tab=details`); await settle(page);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByLabel('Description').fill(`E2E edit ${stamp}`);
+    await page.getByLabel('Tags').fill('e2e, vip');
+    if (shots) await page.screenshot({ path: join(shots, 'onu-edit.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.kv', { hasText: `E2E edit ${stamp}` }).waitFor({ timeout: 5000 });
+  });
+  await step('bulk: select two ONUs, reboot, one job each', async () => {
+    await page.goto(`${BASE}/onus?oper_state=online`); await settle(page);
+    const boxes = page.locator('.vt-body .c-chk input');
+    await boxes.nth(0).check(); await boxes.nth(1).check();
+    await page.getByRole('region', { name: 'Bulk actions' }).getByText('2 selected').waitFor();
+    if (shots) await page.screenshot({ path: join(shots, 'onus-bulk.png') });
+    await page.getByRole('region', { name: 'Bulk actions' }).getByRole('button', { name: /^Reboot/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Reboot' }).click();
+    await page.getByText(/Reboot: 2 of 2 queued/).first().waitFor({ timeout: 15_000 });
+  });
+  await step('template: create through the editor', async () => {
+    await page.goto(`${BASE}/templates`); await settle(page);
+    await page.getByRole('button', { name: 'New template' }).click();
+    await page.locator('#t-name').fill(`E2E ${stamp}`);
+    await page.getByLabel(/OLT line profile/).fill('FTTH_LINE');
+    await page.getByLabel(/OLT service profile/).fill('FTTH_SRV');
+    if (shots) await page.screenshot({ path: join(shots, 'template-editor.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Create' }).click();
+    await page.getByRole('cell', { name: `E2E ${stamp}` }).first().waitFor({ timeout: 5000 });
+  });
+  await step('rule: live test against discovered ONUs, then save', async () => { try {
+    const un = (await api('/discovery/unauthorized-onus?status=all&limit=1', login.access_token)).data?.[0];
+    await page.goto(`${BASE}/templates?tab=rules`); await settle(page);
+    await page.getByRole('button', { name: 'New rule' }).click();
+    await page.locator('.drawer').getByLabel('Name', { exact: true }).fill(`E2E rule ${stamp}`);
+    await page.getByLabel(/Serial number starts with/).fill((un?.serial_number ?? 'HWTC').slice(0, 4));
+    if (un) await page.locator('.rule-test', { hasText: /match/ }).waitFor({ timeout: 5000 });
+    if (shots) await page.screenshot({ path: join(shots, 'rule-editor.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('cell', { name: `E2E rule ${stamp}` }).first().waitFor({ timeout: 5000 });
+    } catch (e) { if (shots) await page.screenshot({ path: join(shots, 'rule-fail.png') }); throw e; }
+  });
+  if (olt) await step('backups: back up now, then compare two snapshots', async () => {
+    await page.goto(`${BASE}/olts/${olt.id}?tab=backups`); await settle(page);
+    for (let i = 0; i < 2 && !(await page.getByText('Compare snapshots').count()); i++) {
+      await page.getByRole('button', { name: 'Back up now' }).click();
+      await page.locator('.st', { hasText: /^Succeeded/ }).first().waitFor({ timeout: 30_000 });
+      await page.getByRole('button', { name: 'Dismiss' }).click();
+      await page.waitForTimeout(800);
+    }
+    await page.getByText('Compare snapshots').waitFor({ timeout: 5000 });
+    await page.locator('pre.diff, :text("The two snapshots are identical")').first().waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'View' }).first().click();
+    await page.getByRole('region', { name: 'Configuration text' }).or(page.getByLabel('Configuration text')).first().waitFor({ timeout: 5000 });
+    if (shots) await page.screenshot({ path: join(shots, 'olt-backups.png'), fullPage: true });
+  });
+}
+
+async function wizard(page) {
+  const [host, port] = wizardTarget.split(':');
+  const name = `E2E-OLT-${Date.now().toString(36)}`;
+  await step('wizard: connection test detects the driver', async () => {
+    await page.goto(`${BASE}/olts/new`); await settle(page);
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByLabel('Management address').fill(host);
+    await page.locator('#w-port').fill(port);
+    await page.getByLabel('Username').fill('admin');
+    await page.getByLabel('Password', { exact: true }).fill('admin');
+    await page.getByRole('button', { name: 'Test connection' }).click();
+    const next = page.getByRole('button', { name: 'Next' });
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Next' && b.getAttribute('aria-disabled') !== 'true'), null, { timeout: 30_000 });
+    if (shots) await page.screenshot({ path: join(shots, 'wizard-detect.png'), fullPage: true });
+    await next.click();
+    if (shots) await page.screenshot({ path: join(shots, 'wizard-capabilities.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Next' }).click().catch(() => {});
+  });
+  await step('wizard: create the OLT and import its ONUs', async () => {
+    await page.getByRole('button', { name: new RegExp(`^Add ${name}`) }).click();
+    await page.getByRole('button', { name: 'Open OLT' }).waitFor({ timeout: 60_000 });
+    await page.locator('.st', { hasText: /^Succeeded/ }).first().waitFor({ timeout: 60_000 });
+    if (shots) await page.screenshot({ path: join(shots, 'wizard-done.png'), fullPage: true });
+  });
+}
+
 console.log(`\n${passes.length} passed, ${failures.length} failed`);
 console.log(failures.length ? 'CHECKS FAILED' : 'ALL CHECKS PASSED');
 process.exit(failures.length ? 1 : 0);

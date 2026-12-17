@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P9-001 |
 | Phase     | 9 — Web UI (built against the API from the approved Phase 6 design) |
-| Status    | **Proposed** (D109–D117), awaiting approval |
+| Status    | **Approved 2026-12-17** (D109–D117) |
 | Date      | 2026-12-17 |
 | Inputs    | UI/UX design FC-P6-001 (D37–D42) and its prototype, API FC-P4-001, deployment FC-P7-001, backend modules FC-P8-001…008 |
 | Artifacts | [`apps/web/`](../../apps/web/): the React SPA. [`server/src/platform/webui.ts`](../../server/src/platform/webui.ts): same-origin serving. [`apps/web/test/e2e.mjs`](../../apps/web/test/e2e.mjs): browser checks. [`screens/`](screens/): screenshots |

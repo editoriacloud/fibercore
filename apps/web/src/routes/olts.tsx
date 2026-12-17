@@ -1,14 +1,15 @@
 /** OLTs (FC-P6-001 §6.7): list and a detail page with sync, discovery and backup as jobs. */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getRouteApi, Link } from '@tanstack/react-router';
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { api, type Page } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
 import { ago, dateTime, num, type Level } from '../lib/format.ts';
 import type { Job, Olt, Report } from '../lib/types.ts';
-import { Badge, Button, Card, Empty, ErrorBox, KV, Loading, PageHead, toast } from '../components/ui.tsx';
+import { Badge, Button, Card, Empty, ErrorBox, Icon, KV, Loading, PageHead, toast } from '../components/ui.tsx';
 import { JobProgress } from '../components/job.tsx';
 import { HBars } from '../components/charts.tsx';
+import { OltBackups } from './olt-backups.tsx';
 
 const REACH: Record<string, { level: Level; label: string }> = {
   reachable: { level: 'good', label: 'Reachable' }, unreachable: { level: 'critical', label: 'Unreachable' }, degraded: { level: 'warning', label: 'Degraded' }, unknown: { level: 'neutral', label: 'Unknown' },
@@ -16,13 +17,15 @@ const REACH: Record<string, { level: Level; label: string }> = {
 const reach = (r: string) => REACH[r] ?? { level: 'neutral' as Level, label: r };
 
 export function OltList() {
+  const { canAny } = useSession();
   const list = useQuery({ queryKey: ['olts', 'list'], queryFn: ({ signal }) => api.get<Page<Olt>>('/olts', { limit: 500 }, signal) });
   return (
     <>
-      <PageHead title="OLTs" sub={list.data ? `${list.data.data.length} total` : undefined} />
+      <PageHead title="OLTs" sub={list.data ? `${list.data.data.length} total` : undefined}
+        actions={canAny('olt:write') ? <Link className="btn primary" to="/olts/new"><Icon name="plus" size={16} />Add OLT</Link> : undefined} />
       <Card title="All OLTs" body={false}>
         {list.isPending ? <Loading /> : list.isError ? <ErrorBox error={list.error} retry={() => void list.refetch()} /> : !list.data.data.length ? (
-          <Empty>No OLTs yet. Add one with <code className="mono">POST /olts</code> (the add-OLT wizard comes in the next UI release), or try the simulator: <code className="mono">node server.js simulate-olt</code>.</Empty>
+          <Empty>No OLTs yet. {canAny('olt:write') ? <><Link to="/olts/new">Add one with the wizard</Link>, </> : 'Add one with '}<code className="mono">POST /olts</code>, or try the simulator: <code className="mono">node server.js simulate-olt</code>.</Empty>
         ) : (
           <div className="table-scroll" tabIndex={0} role="region" aria-label="OLTs table">
             <table className="t">
@@ -49,6 +52,8 @@ const route = getRouteApi('/olts/$oltId');
 
 export function OltDetail() {
   const { oltId } = route.useParams();
+  const { tab = 'overview' } = route.useSearch();
+  const nav = useNavigate();
   const { canAny } = useSession();
   const olt = useQuery({ queryKey: ['olt', oltId], queryFn: ({ signal }) => api.get<Olt>(`/olts/${oltId}`, undefined, signal) });
   const caps = useQuery({ queryKey: ['olt', oltId, 'caps'], queryFn: () => api.get<{ driver_id: string | null; driver_version: string | null; capabilities: Record<string, { support: string; note?: string }> }>(`/olts/${oltId}/capabilities`) });
@@ -70,8 +75,13 @@ export function OltDetail() {
         actions={<>
           {canAny('olt:sync') && <Button onClick={() => void start('Sync', 'sync', { import_onus: true })}>Sync</Button>}
           {canAny('olt:sync') && <Button onClick={() => void start('Discovery', 'discover')} reason={caps.data && !has('onu.discover') ? 'capability onu.discover: not supported by this driver' : null}>Discover ONUs</Button>}
-          {canAny('olt:backup') && <Button onClick={() => void start('Backup', 'backups')} reason={caps.data && !has('config.backup') ? 'capability config.backup: not supported by this driver' : null}>Back up config</Button>}
+          {canAny('olt:backup') && tab !== 'backups' && <Button onClick={() => void start('Backup', 'backups')} reason={caps.data && !has('config.backup') ? 'capability config.backup: not supported by this driver' : null}>Back up config</Button>}
         </>} />
+      <div className="tabs" role="tablist" aria-label="OLT sections" style={{ marginBottom: 16 }}>
+        {([['overview', 'Overview'], ['backups', 'Config backups']] as const).filter(([k]) => k !== 'backups' || canAny('olt:backup')).map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => void nav({ to: '/olts/$oltId', params: { oltId }, search: { tab: k }, replace: true })}>{l}</button>))}
+      </div>
+      {tab === 'backups' ? <OltBackups oltId={o.id} oltName={o.name} canBackup={caps.data && !has('config.backup') ? 'capability config.backup: not supported by this driver' : null} /> : <>
       {jobId && <div style={{ marginBottom: 16 }}><Card title="Running job" tools={<button type="button" className="btn sm ghost" onClick={() => setJobId(null)}>Dismiss</button>}><JobProgress id={jobId} /></Card></div>}
       <div className="grid g-2" style={{ marginBottom: 16 }}>
         <Card title="Device">
@@ -98,6 +108,7 @@ export function OltDetail() {
           </div>
         )}
       </Card>
+      </>}
     </>
   );
 }

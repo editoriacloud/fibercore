@@ -2,14 +2,14 @@
  * ONU detail (FC-P6-001 §6.3): state first, actions gated by permission
  * (hidden) and capability (disabled with the reason), every change a job (D41).
  */
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { api, type Page } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
 import { ago, dateTime, dbm, num, onuState, signalLevel, SIGNAL } from '../lib/format.ts';
 import type { Job, Onu } from '../lib/types.ts';
-import { Badge, Button, Card, Confirm, Empty, ErrorBox, KV, Loading, PageHead, toast } from '../components/ui.tsx';
+import { Badge, Button, Card, Confirm, Drawer, Empty, ErrorBox, KV, Loading, PageHead, toast } from '../components/ui.tsx';
 import { JobProgress } from '../components/job.tsx';
 import { LineChart } from '../components/charts.tsx';
 
@@ -29,6 +29,7 @@ export function OnuDetail() {
     queryFn: () => api.get<{ capabilities: Caps }>(`/olts/${onu.data!.olt_id}/capabilities`) });
   const [pending, setPending] = useState<Action | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   if (onu.isPending) return <Loading />;
   if (onu.isError) return <><PageHead title="ONU" crumbs={<Link to="/onus">ONUs</Link>} /><ErrorBox error={onu.error} retry={() => void onu.refetch()} /></>;
@@ -65,9 +66,13 @@ export function OnuDetail() {
     <>
       <PageHead title={name} crumbs={<><Link to="/onus">ONUs</Link> / <Link to="/olts/$oltId" params={{ oltId: o.olt_id }}>{o.olt_name}</Link> / {o.pon_port_name}:{o.onu_index}</>}
         sub={<Badge level={st.level} label={st.label} />}
-        actions={actions.filter((a) => canAny(a.perm)).map((a) => (
-          <Button key={a.key} kind={a.danger ? 'danger' : undefined} reason={reason(a)} onClick={() => (a.confirm || a.type ? setPending(a) : void run(a).catch((e) => toast('critical', String((e as Error).message))))}>{a.label}</Button>
-        ))} />
+        actions={<>
+          {canAny('onu:update') && <Button onClick={() => setEditing(true)}>Edit</Button>}
+          {actions.filter((a) => canAny(a.perm)).map((a) => (
+            <Button key={a.key} kind={a.danger ? 'danger' : undefined} reason={reason(a)} onClick={() => (a.confirm || a.type ? setPending(a) : void run(a).catch((e) => toast('critical', String((e as Error).message))))}>{a.label}</Button>
+          ))}
+        </>} />
+      {editing && <OnuEdit onu={o} onClose={() => setEditing(false)} />}
 
       <div className="grid g-4" style={{ marginBottom: 16 }}>
         <div className="card tile"><div className="label">Status</div><div className="value"><Badge level={st.level} label={st.label} /></div>
@@ -103,6 +108,50 @@ export function OnuDetail() {
         typeToConfirm={pending?.type ? (o.external_ref ?? o.serial_number ?? undefined) : undefined}
         onConfirm={async () => { await run(pending!); if (pending?.key === 'delete') void nav({ to: '/onus' }); }} onClose={() => setPending(null)} />
     </>
+  );
+}
+
+/** Edit the ONU's record in FiberCore (PATCH with If-Match, D21); nothing is sent to the OLT. */
+function OnuEdit({ onu, onClose }: { onu: Onu; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [f, setF] = useState({ external_ref: onu.external_ref ?? '', description: onu.description ?? '', address: onu.address ?? '', tags: onu.tags.join(', ') });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr(null);
+    const tags = [...new Set(f.tags.split(',').map((t) => t.trim()).filter(Boolean))];
+    const body: Record<string, unknown> = {};
+    const str = (v: string) => v.trim() || null;
+    if (str(f.external_ref) !== onu.external_ref) body.external_ref = str(f.external_ref);
+    if (str(f.description) !== onu.description) body.description = str(f.description);
+    if (str(f.address) !== onu.address) body.address = str(f.address);
+    if (tags.join('\u0000') !== onu.tags.join('\u0000')) body.tags = tags;
+    try {
+      if (Object.keys(body).length) {
+        const saved = await api.patch<Onu>(`/onus/${onu.id}`, body, onu.version);
+        qc.setQueryData(['onu', onu.id], (old: Onu | undefined) => (old ? { ...old, ...saved } : saved));
+        void qc.invalidateQueries({ queryKey: ['onus'] });
+        toast('good', 'ONU saved.');
+      }
+      onClose();
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Drawer open title="Edit ONU" onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" form="onu-form" busy={busy}>Save</Button></>}>
+      <form id="onu-form" onSubmit={submit}>
+        {err != null && <ErrorBox error={err} />}
+        <p className="muted" style={{ marginTop: 0 }}>These fields live in FiberCore; the OLT is not changed.</p>
+        <div className="field"><label htmlFor="e-ref">Customer reference</label><span className="hint" id="e-ref-h">Your billing or CRM identifier for this subscriber.</span>
+          <input id="e-ref" className="input" aria-describedby="e-ref-h" value={f.external_ref} onChange={set('external_ref')} maxLength={128} /></div>
+        <div className="field"><label htmlFor="e-desc">Description</label><input id="e-desc" className="input" value={f.description} onChange={set('description')} maxLength={500} /></div>
+        <div className="field"><label htmlFor="e-addr">Address</label><textarea id="e-addr" className="input" rows={2} value={f.address} onChange={set('address')} maxLength={500} /></div>
+        <div className="field"><label htmlFor="e-tags">Tags</label><span className="hint" id="e-tags-h">Separate with commas.</span>
+          <input id="e-tags" className="input" aria-describedby="e-tags-h" value={f.tags} onChange={set('tags')} /></div>
+      </form>
+    </Drawer>
   );
 }
 

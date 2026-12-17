@@ -67,6 +67,9 @@ export function Shell({ children }: { children: ReactNode }) {
       { to: '/onus', label: 'ONUs', icon: 'onu', perm: 'onu:read' },
       { to: '/unconfigured', label: 'Unconfigured', icon: 'plus', perm: 'discovery:read', count: counts.unconfigured },
     ] },
+    { label: 'Service', items: [
+      { to: '/templates', label: 'Service templates', icon: 'template', perm: 'template:read' },
+    ] },
     { label: 'Operations', items: [
       { to: '/alarms', label: 'Alarms', icon: 'alarm', perm: 'alarm:read', count: counts.urgent, alert: true },
       { to: '/jobs', label: 'Jobs', icon: 'jobs', perm: 'job:read' },
@@ -128,9 +131,10 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-const PAGES = [
+const PAGES: { label: string; to: string; perm: string; search?: Record<string, string> }[] = [
   { label: 'Dashboard', to: '/', perm: 'onu:read' }, { label: 'OLTs', to: '/olts', perm: 'olt:read' }, { label: 'ONUs', to: '/onus', perm: 'onu:read' },
   { label: 'Unconfigured ONUs', to: '/unconfigured', perm: 'discovery:read' }, { label: 'Alarms and incidents', to: '/alarms', perm: 'alarm:read' }, { label: 'Jobs', to: '/jobs', perm: 'job:read' },
+  { label: 'Service templates', to: '/templates', perm: 'template:read' }, { label: 'Auto-authorization rules', to: '/templates', search: { tab: 'rules' }, perm: 'onu:provision' }, { label: 'Add OLT', to: '/olts/new', perm: 'olt:write' },
 ];
 
 /** Command palette (§4.2): combobox + listbox, grouped results, keyboard navigation. */
@@ -151,7 +155,7 @@ function Palette({ onClose }: { onClose: () => void }) {
       key: `${h.type}:${h.id}`, group: h.type === 'onu' ? 'ONUs' : h.type === 'olt' ? 'OLTs' : 'Other', label: h.label, sub: h.sublabel, status: h.type === 'onu' ? h.status : null,
       go: () => void (h.type === 'onu' ? nav({ to: '/onus/$onuId', params: { onuId: h.id } }) : h.type === 'olt' ? nav({ to: '/olts/$oltId', params: { oltId: h.id } }) : undefined),
     })),
-    ...pages.map((p) => ({ key: `page:${p.to}`, group: 'Pages', label: p.label, go: () => void nav({ to: p.to }) })),
+    ...pages.map((p) => ({ key: `page:${p.to}`, group: 'Pages', label: p.label, go: () => void nav({ to: p.to, search: (p as { search?: Record<string, string> }).search ?? {} }) })),
   ];
   useEffect(() => { setSel(0); }, [debounced, q]);
   const pick = (i: number) => { const it = items[i]; if (it) { onClose(); it.go(); } };

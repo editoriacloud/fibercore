@@ -9,9 +9,11 @@ import { Unconfigured } from './routes/unconfigured.tsx';
 import { OltDetail, OltList } from './routes/olts.tsx';
 import { Alarms } from './routes/alarms.tsx';
 import { Jobs } from './routes/jobs.tsx';
+import { OltWizard } from './routes/olt-wizard.tsx';
+import { Templates } from './routes/templates.tsx';
 import { pick } from './lib/search.ts';
 
-const TITLES: Record<string, string> = { '/': 'Dashboard', '/onus': 'ONUs', '/olts': 'OLTs', '/unconfigured': 'Unconfigured ONUs', '/alarms': 'Alarms', '/jobs': 'Jobs' };
+const TITLES: Record<string, string> = { '/': 'Dashboard', '/onus': 'ONUs', '/olts': 'OLTs', '/unconfigured': 'Unconfigured ONUs', '/alarms': 'Alarms', '/jobs': 'Jobs', '/olts/new': 'Add OLT', '/templates': 'Service templates' };
 
 const root = createRootRoute({
   component: () => <Shell><Outlet /></Shell>,
@@ -26,14 +28,18 @@ const onu = createRoute({ getParentRoute: () => root, path: '/onus/$onuId', comp
   validateSearch: (s: Record<string, unknown>): { tab?: string } => pick(s, ['tab'] as const, 20) });
 const unconfigured = r('/unconfigured', Unconfigured);
 const olts = r('/olts', OltList);
-const olt = r('/olts/$oltId', OltDetail);
+const oltNew = r('/olts/new', OltWizard);
+const olt = createRoute({ getParentRoute: () => root, path: '/olts/$oltId', component: OltDetail,
+  validateSearch: (s: Record<string, unknown>): { tab?: string } => pick(s, ['tab'] as const, 20) });
+const templates = createRoute({ getParentRoute: () => root, path: '/templates', component: Templates,
+  validateSearch: (s: Record<string, unknown>): { tab?: string } => pick(s, ['tab'] as const, 20) });
 const alarms = createRoute({ getParentRoute: () => root, path: '/alarms', component: Alarms,
   validateSearch: (s: Record<string, unknown>): { tab?: string; severity?: string } => pick(s, ['tab', 'severity'] as const, 40) });
 const jobs = createRoute({ getParentRoute: () => root, path: '/jobs', component: Jobs,
   validateSearch: (s: Record<string, unknown>): { job?: string; status?: string } => pick(s, ['job', 'status'] as const, 40) });
 
 export const router = createRouter({
-  routeTree: root.addChildren([dashboard, onus, onu, unconfigured, olts, olt, alarms, jobs]),
+  routeTree: root.addChildren([dashboard, onus, onu, unconfigured, olts, oltNew, olt, templates, alarms, jobs]),
   defaultPreload: 'intent',
   scrollRestoration: true,
 });
