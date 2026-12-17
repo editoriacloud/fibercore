@@ -22,6 +22,10 @@
 // mismatches, the fibre path, the map (markers, keyboard zoom, list view), the
 // field view (search, fresh reading), columns and a shared saved view, French
 // and Arabic (right-to-left, with an axe run), and the installable app.
+// --plant runs the Phase 10 flows (FC-P10-002): a warehouse and a technician,
+// receiving scanned serials and a quantity, issuing and the item history, then
+// patch-panel ports, a splice in a closure and the fibre trace (it seeds its
+// own ODF, closure and cables through the API).
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -64,7 +68,7 @@ const olt = (await api('/olts?limit=1', login.access_token)).data?.[0];
 const placedOnu = (await api('/odn/mismatches', login.access_token)).data?.[0]?.onu_id;
 const routes = ['/', '/onus', '/onus?cols=customer,status,rx,olt_rx,distance,tags', '/onus?oper_state=los,offline,dying_gasp,power_off', ...(onu ? [`/onus/${onu.id}`, `/onus/${onu.id}?tab=details`] : []),
   '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/admin/users', '/admin/users?tab=roles', '/admin/api-keys', '/admin/webhooks', '/admin/audit', '/settings/alarms', '/account', '/alarms', '/alarms?tab=incidents', '/jobs',
-  '/network', '/network?tab=mismatches', '/map', '/map?list=1', '/field', '/field?q=HWTC', ...(placedOnu ? [`/field?onu=${placedOnu}`, `/onus/${placedOnu}?tab=path`] : []), '/no-such-page'];
+  '/network', '/network?tab=mismatches', '/network?tab=plant', '/stock', '/stock?tab=movements', '/stock?tab=warehouses', '/stock?tab=technicians', '/stock?tab=sfp', '/map', '/map?list=1', '/field', '/field?q=HWTC', ...(placedOnu ? [`/field?onu=${placedOnu}`, `/onus/${placedOnu}?tab=path`] : []), '/no-such-page'];
 
 const browser = await chromium.launch();
 const layouts = [
@@ -178,6 +182,7 @@ for (const l of layouts) {
     if (wizardTarget) await wizard(page);
     if (process.argv.includes('--admin')) await admin(page);
     if (process.argv.includes('--field')) await field(page);
+    if (process.argv.includes('--plant')) await plant(page);
   }
   await ctx.close();
 }
@@ -521,4 +526,120 @@ async function field(page) {
     const reg = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? r.scope : null; });
     if (!reg) throw new Error('no service worker registered');
   });
+}
+
+async function post(path, body) {
+  const r = await fetch(`${BASE}/api/v1${path}`, { method: 'POST', headers: { authorization: `Bearer ${login.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+async function plant(page) {
+  const stamp = Date.now().toString(36).toUpperCase();
+  const sn = (i) => `E2E${stamp.slice(-1)}${(Date.now() % 1e7).toString(16).toUpperCase().padStart(7, '0')}${i}`.slice(0, 12);
+  await step('stock: add a warehouse and a technician', async () => {
+    await page.goto(BASE + '/stock?tab=warehouses'); await settle(page);
+    await page.getByRole('button', { name: 'Add warehouse' }).click();
+    await page.getByLabel('Name').fill(`E2E store ${stamp}`);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('link', { name: `E2E store ${stamp}` }).waitFor({ timeout: 5000 });
+    await page.goto(BASE + '/stock?tab=technicians'); await settle(page);
+    await page.getByRole('button', { name: 'Add technician' }).click();
+    await page.getByLabel('Name').fill(`E2E tech ${stamp}`);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('cell', { name: `E2E tech ${stamp}` }).waitFor({ timeout: 5000 });
+  });
+  const serials = [sn(1), sn(2)];
+  await step('stock: receive two scanned serials and a quantity', async () => {
+    await page.goto(BASE + '/stock'); await settle(page);
+    await page.getByRole('button', { name: 'Receive stock' }).click();
+    let d = page.getByRole('dialog');
+    await page.locator('#rcv-wh').selectOption({ label: `E2E store ${stamp}` });
+    await d.getByLabel('Type').selectOption('sfp');
+    await d.getByLabel('SKU').fill('GPON-C+');
+    await d.getByLabel('Serial numbers').fill(`${serials[0]}\n${serials[1]}\n${serials[0]}`);
+    const why = await page.locator('#rcv-form').evaluate(() => document.querySelector('.drawer-foot .btn.primary')?.getAttribute('title'));
+    if (!/twice/.test(why ?? '')) throw new Error(`duplicate not flagged: ${why}`);
+    await d.getByLabel('Serial numbers').fill(serials.join('\n'));
+    await d.getByLabel('Delivery note or PO').fill(`DN-${stamp}`);
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Receive' }).click();
+    await page.getByText('2 items received.').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Receive stock' }).click();
+    d = page.getByRole('dialog');
+    await page.locator('#rcv-wh').selectOption({ label: `E2E store ${stamp}` });
+    await d.getByLabel('Type').selectOption('connector');
+    await d.getByLabel('SKU').fill(`SC-${stamp}`);
+    await page.locator('#rcv-qty').fill('50');
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Receive' }).click();
+    await page.getByText('1 item received.').waitFor({ timeout: 5000 });
+  });
+  await step('stock: issue a serialised item to the technician; its history shows both movements', async () => {
+    await page.goto(BASE + `/stock?q=${serials[0]}`); await settle(page);
+    await page.getByRole('button', { name: `Move ${serials[0]}` }).click();
+    let d = page.getByRole('dialog');
+    await d.getByLabel('Issue to technician').check();
+    await d.getByLabel('Technician', { exact: true }).selectOption({ label: `E2E tech ${stamp}` });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Issue to technician' }).click();
+    await page.getByText('Issue to technician: done.').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'GPON-C+' }).first().click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByText(`E2E store ${stamp} → E2E tech ${stamp}`).waitFor({ timeout: 5000 });
+    await dlg.getByText(`DN-${stamp}`).waitFor();
+    if (shots) await page.screenshot({ path: join(shots, 'flow-stock-history.png') });
+    await dlg.getByRole('button', { name: 'Close' }).last().click();
+    await page.goto(BASE + `/stock?q=SC-${stamp}`); await settle(page);
+    await page.getByRole('button', { name: `Move SC-${stamp}` }).click();
+    d = page.getByRole('dialog');
+    await d.getByLabel('Issue to technician').check();
+    await d.getByLabel('Technician', { exact: true }).selectOption({ label: `E2E tech ${stamp}` });
+    await page.locator('#mv-qty').fill('12');
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Issue to technician' }).click();
+    await page.getByText('Issue to technician: done.').waitFor({ timeout: 5000 });
+    const rows = await page.locator('tbody tr').count();
+    if (rows !== 2) throw new Error(`expected the store row and the technician row, got ${rows}`);
+    if (shots) await page.screenshot({ path: join(shots, 'flow-stock-items.png') });
+  });
+  // Plant: an ODF and a closure joined by a feeder, a drop cable out of the closure.
+  const odf = await post('/odn/nodes', { kind: 'odf', code: `ODF-${stamp}`, name: 'E2E central office' });
+  const clo = await post('/odn/nodes', { kind: 'closure', code: `CLO-${stamp}` });
+  const cables = [];
+  cables.push(await post('/odn/cables', { code: `F-${stamp}`, cable_role: 'feeder', fiber_count: 12, length_m: 1800, a_node_id: odf.id, b_node_id: clo.id }));
+  cables.push(await post('/odn/cables', { code: `D-${stamp}`, cable_role: 'distribution', fiber_count: 12, length_m: 400, a_node_id: clo.id }));
+  await step('plant: add ports to the ODF and terminate a fibre and a PON port on one', async () => {
+    await page.goto(BASE + `/network?tab=plant&node=${odf.id}`); await settle(page);
+    await page.getByRole('button', { name: 'Add ports' }).click();
+    await page.getByLabel('Number of ports').fill('12');
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Add ports' }).click();
+    await page.getByText('12 ports added.').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: /^Port 1:/ }).click();
+    await page.getByLabel('Outside-plant fibre').selectOption({ label: `F-${stamp} · 1 (blue)` });
+    if (olt) {
+      await page.getByLabel('Patched to OLT').selectOption(olt.id);
+      await page.locator('#po-pon option').nth(1).waitFor({ state: 'attached', timeout: 5000 });
+      await page.locator('#po-pon').selectOption({ index: 1 });
+    }
+    await page.getByLabel('Label').fill('E2E feeder 1');
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: /^Port 1:.*E2E feeder 1/ }).waitFor({ timeout: 5000 });
+    if (shots) await page.screenshot({ path: join(shots, 'flow-plant-panel.png') });
+  });
+  await step('plant: record a splice in the closure and trace the fibre to the ODF port', async () => {
+    await page.goto(BASE + `/network?tab=plant&node=${clo.id}`); await settle(page);
+    await page.getByRole('button', { name: 'Record splice' }).click();
+    await page.getByLabel('Fibre', { exact: true }).selectOption({ label: `F-${stamp} · 1 (blue) · used` });
+    await page.getByLabel('Spliced to').selectOption({ label: `D-${stamp} · 5 (slate)` });
+    await page.getByLabel('Measured loss (dB)').fill('0.04');
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.getByText('Splice recorded.').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Trace' }).first().click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByText(`ODF-${stamp} · Panel 1, port 1`).waitFor({ timeout: 5000 });
+    await dlg.getByText('Cable end not placed').waitFor();
+    await dlg.getByText(/2\.20 km, 1 splice,/).waitFor();
+    if (shots) await page.screenshot({ path: join(shots, 'flow-plant-trace.png') });
+    await dlg.getByRole('button', { name: 'Close' }).last().click();
+  });
+  // Leave no patch behind: the OLT port must be free for the next run.
+  for (const c of cables) await fetch(`${BASE}/api/v1/odn/cables/${c.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${login.access_token}` } });
+  for (const n of [odf, clo]) await fetch(`${BASE}/api/v1/odn/nodes/${n.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${login.access_token}` } });
 }

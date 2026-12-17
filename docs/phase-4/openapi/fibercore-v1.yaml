@@ -61,7 +61,8 @@ tags:
   - name: Meta
     description: Event catalogue and other metadata.
   - name: ODN
-    description: Fibre network map, PON trees and optical paths.
+    description: Fibre network map, PON trees, optical paths, patch-panel ports, splices and fibre traces.
+  - { name: Stock, description: 'Warehouses, technicians, stock items and the movement ledger (receive, transfer, issue, return, install, RMA, scrap).' }
   - name: Reports
     description: Read-only aggregates in JSON or CSV.
   - name: Collectors
@@ -1305,7 +1306,7 @@ paths:
           in: query
           schema:
             type: string
-            pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
       responses:
         '200':
           description: Discovery feed, most recently seen first.
@@ -1341,13 +1342,13 @@ paths:
               properties:
                 service_template_id:
                   type: string
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 service_template_version:
                   type: integer
                   minimum: 1
                 model_id:
                   type: string
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 onu_index:
                   type: integer
                   minimum: 0
@@ -1529,7 +1530,7 @@ paths:
               properties:
                 key:
                   type: string
-                  pattern: ^[a-z0-9][a-z0-9_.-]{ 1,62 }$
+                  pattern: ^[a-z0-9][a-z0-9_.-]{1,62}$
                 name:
                   type: string
                   minLength: 1
@@ -1576,7 +1577,7 @@ paths:
                           maxItems: 100
                           items:
                             type: string
-                            pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                     parameters:
                       type: array
                       maxItems: 50
@@ -1589,7 +1590,7 @@ paths:
                         properties:
                           name:
                             type: string
-                            pattern: ^[a-z][a-z0-9_]{ 0,62 }$
+                            pattern: ^[a-z][a-z0-9_]{0,62}$
                           type:
                             type: string
                             enum:
@@ -1620,7 +1621,7 @@ paths:
                         properties:
                           name:
                             type: string
-                            pattern: ^[a-z][a-z0-9_-]{ 0,31 }$
+                            pattern: ^[a-z][a-z0-9_-]{0,31}$
                           kind:
                             type: string
                             enum:
@@ -1646,7 +1647,7 @@ paths:
                                 pattern: ^\{ \{ [a-z][a-z0-9_]*\ }\ }$
                           bandwidth_profile_id:
                             type: string
-                            pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                           uni_mode:
                             type: string
                             enum:
@@ -1692,17 +1693,17 @@ paths:
                           type: boolean
                     acs_preset_id:
                       type: string
-                      pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                      pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                     olt_profiles:
                       type: object
                       additionalProperties: false
                       properties:
                         line:
                           type: string
-                          pattern: ^[A-Za-z0-9][A-Za-z0-9_.\-/]{ 0,63 }$
+                          pattern: ^[A-Za-z0-9][A-Za-z0-9_.\-/]{0,63}$
                         service:
                           type: string
-                          pattern: ^[A-Za-z0-9][A-Za-z0-9_.\-/]{ 0,63 }$
+                          pattern: ^[A-Za-z0-9][A-Za-z0-9_.\-/]{0,63}$
       responses:
         '201':
           description: Created.
@@ -1966,7 +1967,7 @@ paths:
           in: query
           schema:
             type: string
-            pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
       responses:
         '200':
           description: Alarms.
@@ -2209,13 +2210,13 @@ paths:
                         maxItems: 100
                         items:
                           type: string
-                          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                       olt_ids:
                         type: array
                         maxItems: 500
                         items:
                           type: string
-                          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                       tags:
                         type: array
                         maxItems: 20
@@ -2487,6 +2488,655 @@ paths:
       responses:
         '200': { description: OK. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /warehouses:
+    get:
+      tags: [Stock]
+      operationId: listWarehouses
+      summary: List warehouses with their stock counts
+      x-permission: stock:read
+      description: Stock permissions are granted tenant-wide (D146); a site- or OLT-scoped grant answers 403.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: site_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Warehouses, by name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Warehouse' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Stock]
+      operationId: createWarehouse
+      summary: Create a warehouse
+      x-permission: stock:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                site_id: { type: [string, 'null'], format: uuid }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Warehouse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /warehouses/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [Stock]
+      operationId: getWarehouse
+      summary: Get a warehouse
+      x-permission: stock:read
+      responses:
+        '200':
+          description: The warehouse.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Warehouse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Stock]
+      operationId: updateWarehouse
+      summary: Rename a warehouse or move it to another site
+      x-permission: stock:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                site_id: { type: [string, 'null'], format: uuid }
+      responses:
+        '200':
+          description: The warehouse.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Warehouse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Stock]
+      operationId: deleteWarehouse
+      summary: Delete a warehouse that never held stock
+      description: A warehouse that appears in the movement ledger is kept (409); rename it instead.
+      x-permission: stock:write
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /technicians:
+    get:
+      tags: [Stock]
+      operationId: listTechnicians
+      summary: List technicians with the number of stock items they hold
+      x-permission: stock:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: Technicians, by name.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/Technician' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Stock]
+      operationId: createTechnician
+      summary: Add a technician, optionally linked to a user
+      x-permission: stock:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TechnicianWrite'
+                - required: [name]
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Technician' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /technicians/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [Stock]
+      operationId: getTechnician
+      summary: Get a technician
+      x-permission: stock:read
+      responses:
+        '200':
+          description: The technician.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Technician' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Stock]
+      operationId: updateTechnician
+      summary: Change a technician; deactivate one who holds no stock
+      x-permission: stock:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TechnicianWrite'
+                - minProperties: 1
+      responses:
+        '200':
+          description: The technician.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Technician' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Stock]
+      operationId: deleteTechnician
+      summary: Delete a technician who appears in no stock or splice record
+      description: Otherwise 409; set active to false instead.
+      x-permission: stock:write
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /stock-items:
+    get:
+      tags: [Stock]
+      operationId: listStockItems
+      summary: List stock items, newest first
+      description: Quantity rows emptied by movements are left out unless include_empty is true.
+      x-permission: stock:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: q, in: query, description: Serial number or SKU fragment., schema: { type: string, maxLength: 100 } }
+        - { name: item_type, in: query, schema: { $ref: '#/components/schemas/StockItemType' } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/StockStatus' } }
+        - { name: warehouse_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: technician_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: installed_ref, in: query, description: The ONU or SFP module an item is installed on., schema: { $ref: '#/components/schemas/Id' } }
+        - { name: serialised, in: query, schema: { type: boolean } }
+        - { name: include_empty, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Stock items.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/StockItem' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /stock-items/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [Stock]
+      operationId: getStockItem
+      summary: Get a stock item with its movements (its asset history)
+      x-permission: stock:read
+      responses:
+        '200':
+          description: The item and up to 200 movements, newest first.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/StockItem'
+                  - type: object
+                    required: [movements]
+                    properties:
+                      movements: { type: array, items: { $ref: '#/components/schemas/StockMovement' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Stock]
+      operationId: updateStockItem
+      summary: Correct an item's SKU, model or notes
+      description: Place, status and quantity change only through movements. The SKU of quantity stock is fixed.
+      x-permission: stock:write
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                sku: { type: string, minLength: 1, maxLength: 64 }
+                onu_model_id: { type: [string, 'null'], format: uuid }
+                notes: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '200':
+          description: The item.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StockItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /stock-movements:
+    get:
+      tags: [Stock]
+      operationId: listStockMovements
+      summary: The stock ledger, newest first
+      x-permission: stock:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/StockMovementType' } }
+        - { name: stock_item_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: warehouse_id, in: query, description: Movements into or out of this warehouse., schema: { $ref: '#/components/schemas/Id' } }
+        - { name: technician_id, in: query, description: Movements to or from this technician., schema: { $ref: '#/components/schemas/Id' } }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Movements.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/StockMovement' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Stock]
+      operationId: createStockMovement
+      summary: Receive, transfer, issue, return, install, send to RMA or scrap stock
+      description: |
+        One request is one movement (a receive is one per line), applied in one transaction.
+
+        | type | needs | from | to |
+        |---|---|---|---|
+        | receive | warehouse_id, items | — | in_stock |
+        | transfer | stock_item_id, warehouse_id | in_stock | in_stock |
+        | issue | stock_item_id, technician_id | in_stock | issued |
+        | return | stock_item_id, warehouse_id | issued (installed, rma: serialised only) | in_stock |
+        | install | stock_item_id, optional onu_id | in_stock, issued | installed |
+        | rma | stock_item_id (serialised only) | in_stock, issued, installed | rma |
+        | scrap | stock_item_id | anything but scrapped | scrapped |
+
+        Serialised items move whole. Quantity stock moves `quantity` (default: all of the row); the destination row for the SKU and place
+        absorbs it, and installed or scrapped quantity leaves the ledger. A move from the wrong status answers 409.
+        ONUs provisioned or imported, and SFPs found by an OLT sync, are installed automatically by serial (`automatic: true`).
+      x-permission: stock:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [type]
+              properties:
+                type: { $ref: '#/components/schemas/StockMovementType' }
+                stock_item_id: { $ref: '#/components/schemas/Id' }
+                quantity: { type: integer, minimum: 1, maximum: 1000000 }
+                warehouse_id: { $ref: '#/components/schemas/Id' }
+                technician_id: { $ref: '#/components/schemas/Id' }
+                onu_id: { $ref: '#/components/schemas/Id' }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [item_type, sku]
+                    description: A serial number for one serialised item, or a quantity.
+                    properties:
+                      item_type: { $ref: '#/components/schemas/StockItemType' }
+                      sku: { type: string, minLength: 1, maxLength: 64 }
+                      serial_number: { type: string, minLength: 1, maxLength: 64, description: 'GPON serials in either form; stored as HWTC1A2B3C4D.' }
+                      quantity: { type: integer, minimum: 1, maximum: 1000000 }
+                      onu_model_id: { type: [string, 'null'], format: uuid }
+                      notes: { type: string, maxLength: 500 }
+                reference: { type: string, maxLength: 120, description: 'Delivery note, purchase order, RMA or ticket number.' }
+                note: { type: string, maxLength: 500 }
+            examples:
+              receive:
+                value: { type: receive, warehouse_id: 0190b7c2-3f00-7000-8000-000000000001, reference: DN-1001, items: [{ item_type: onu, sku: HG8546M, serial_number: HWTCA1B2C3D4 }, { item_type: connector, sku: SC-APC, quantity: 100 }] }
+              issue:
+                value: { type: issue, stock_item_id: 0190b7c2-3f00-7000-8000-000000000002, technician_id: 0190b7c2-3f00-7000-8000-000000000003 }
+      responses:
+        '201':
+          description: The movements recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/StockMovement' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /sfp-modules:
+    get:
+      tags: [OLTs]
+      operationId: listSfpModules
+      summary: SFP modules seen in OLT ports, with the stock item each is linked to
+      x-permission: olt:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: q, in: query, description: Serial or part number fragment., schema: { type: string, maxLength: 100 } }
+        - { name: olt_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: current, in: query, description: Only modules still in their port., schema: { type: boolean, default: true } }
+      responses:
+        '200':
+          description: SFP modules, newest first.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ListEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/SfpModule' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /sfp-modules/{id}:
+    get:
+      tags: [OLTs]
+      operationId: getSfpModule
+      summary: Get an SFP module with its asset history
+      x-permission: olt:read
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: The module and its history (discovered, installed, replaced, removed).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SfpModule'
+                  - type: object
+                    required: [history]
+                    properties:
+                      history:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { $ref: '#/components/schemas/Id' }
+                            event: { type: string }
+                            details: { type: object }
+                            actor_type: { type: string }
+                            actor_id: { type: [string, 'null'], format: uuid }
+                            occurred_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /odn/odf-ports:
+    get:
+      tags: [ODN]
+      operationId: listOdfPorts
+      summary: Ports of the patch panels in a node
+      x-permission: odn:read
+      parameters:
+        - { name: node_id, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: panel, in: query, schema: { type: string, maxLength: 32 } }
+      responses:
+        '200':
+          description: Ports by panel and number.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/OdfPort' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [ODN]
+      operationId: createOdfPorts
+      summary: Add a run of ports to a panel
+      description: Ports go on odf, cabinet, fdt, fat, building and other nodes. Numbers are unique per panel.
+      x-permission: odn:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [node_id, count]
+              properties:
+                node_id: { $ref: '#/components/schemas/Id' }
+                panel: { type: string, minLength: 1, maxLength: 32, default: '1' }
+                count: { type: integer, minimum: 1, maximum: 288 }
+                first_port_no: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+                connector: { $ref: '#/components/schemas/Connector' }
+      responses:
+        '201':
+          description: The ports created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/OdfPort' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /odn/odf-ports/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    patch:
+      tags: [ODN]
+      operationId: updateOdfPort
+      summary: Label a port, terminate a fibre on it or patch an OLT port to it
+      description: |
+        The fibre's cable must end at the port's node, and that fibre end must be neither spliced nor terminated there already.
+        An OLT port is patched to one panel port. Connecting a free port marks it used and disconnecting everything frees it,
+        unless status is given.
+      x-permission: odn:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                label: { type: [string, 'null'], maxLength: 120 }
+                connector:
+                  oneOf:
+                    - $ref: '#/components/schemas/Connector'
+                    - type: 'null'
+                status: { type: string, enum: [free, used, reserved, damaged] }
+                fiber_id: { type: [string, 'null'], format: uuid }
+                olt_port_id: { type: [string, 'null'], format: uuid }
+      responses:
+        '200':
+          description: The port.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OdfPort' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [ODN]
+      operationId: deleteOdfPort
+      summary: Remove a port
+      x-permission: odn:write
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /odn/splices:
+    get:
+      tags: [ODN]
+      operationId: listSplices
+      summary: Splices in a node, on a fibre or on a cable
+      description: Give at least one of node_id, fiber_id and cable_id.
+      x-permission: odn:read
+      parameters:
+        - { name: node_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: fiber_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: cable_id, in: query, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 500 } }
+      responses:
+        '200':
+          description: Splices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Splice' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [ODN]
+      operationId: createSplice
+      summary: Record a fibre-to-fibre splice in a closure
+      description: Both cables must end at the node; each fibre end is spliced or terminated once per node. Free fibres become used.
+      x-permission: odn:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [node_id, fiber_a_id, fiber_b_id]
+              properties:
+                node_id: { $ref: '#/components/schemas/Id', description: The closure (or other node) where both cables end. }
+                fiber_a_id: { $ref: '#/components/schemas/Id' }
+                fiber_b_id: { $ref: '#/components/schemas/Id' }
+                loss_db: { type: [number, 'null'], minimum: 0, maximum: 10 }
+                spliced_at: { type: [string, 'null'], format: date-time }
+                technician_id: { type: [string, 'null'], format: uuid }
+                notes: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '201':
+          description: The splice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Splice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /odn/splices/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    patch:
+      tags: [ODN]
+      operationId: updateSplice
+      summary: Record loss, date, technician or notes of a splice
+      x-permission: odn:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SpliceWrite'
+                - minProperties: 1
+      responses:
+        '200':
+          description: The splice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Splice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [ODN]
+      operationId: deleteSplice
+      summary: Remove a splice
+      x-permission: odn:write
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /odn/nodes:
     get:
       tags: [ODN]
@@ -2506,7 +3156,7 @@ paths:
           in: query
           schema:
             type: string
-            pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         - name: bbox
           in: query
           schema:
@@ -2558,7 +3208,7 @@ paths:
                   type:
                     - string
                     - 'null'
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 address:
                   type:
                     - string
@@ -2645,7 +3295,7 @@ paths:
                   type:
                     - string
                     - 'null'
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 address:
                   type:
                     - string
@@ -2702,7 +3352,7 @@ paths:
           in: query
           schema:
             type: string
-            pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         - name: ratio_out
           in: query
           schema:
@@ -2738,7 +3388,7 @@ paths:
                   type:
                     - string
                     - 'null'
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 ratio_out:
                   type: integer
                   enum:
@@ -2829,7 +3479,7 @@ paths:
                   type:
                     - string
                     - 'null'
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 splitter_type:
                   type: string
                   enum:
@@ -2898,7 +3548,7 @@ paths:
           in: query
           schema:
             type: string
-            pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         - name: cable_role
           in: query
           schema:
@@ -2967,12 +3617,12 @@ paths:
                   type:
                     - string
                     - 'null'
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 b_node_id:
                   type:
                     - string
                     - 'null'
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 install_method:
                   type:
                     - string
@@ -3084,12 +3734,12 @@ paths:
                   type:
                     - string
                     - 'null'
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 b_node_id:
                   type:
                     - string
                     - 'null'
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 install_method:
                   type:
                     - string
@@ -3180,6 +3830,26 @@ paths:
       responses:
         '200': { description: OK. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/fibers/{id}/trace:
+    get:
+      tags: [ODN]
+      operationId: traceFiber
+      summary: Follow a fibre through splices to the ports it ends on
+      description: |
+        The path runs from the far end of the fibre's a-side to the far end of its b-side: panel ports, fibres and splices in order.
+        An end is a panel port, an open fibre end (`open`), a cable with no node at that end (`unplaced`), or a loop.
+        The loss estimate counts cable attenuation, recorded splice loss (0.1 dB when not recorded) and 0.5 dB per panel port.
+      x-permission: odn:read
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: The trace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FiberTrace' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /odn/tree:
     get:
       tags: [ODN]
@@ -5308,7 +5978,7 @@ paths:
                   enum: [tenant, site, olt, pon_port, onu_model, onu]
                 scope_id:
                   type: [string, 'null']
-                  pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
                 direction:
                   type: string
                   enum: [below, above]
@@ -6227,7 +6897,7 @@ components:
           enum: [tenant, site, olt, pon_port, onu_model, onu]
         scope_id:
           type: [string, 'null']
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         direction:
           type: string
           enum: [below, above]
@@ -6351,6 +7021,220 @@ components:
             step: { type: string }
             response_excerpt: { type: string }
         job_id: { $ref: '#/components/schemas/Id' }
+    # ---------- stock and physical plant (FC-P10-002)
+    StockItemType: { type: string, enum: [onu, sfp, splitter, cable, connector, other] }
+    StockStatus: { type: string, enum: [in_stock, issued, installed, rma, scrapped] }
+    StockMovementType: { type: string, enum: [receive, transfer, issue, return, install, rma, scrap] }
+    Connector: { type: string, enum: [sc_apc, sc_upc, lc_apc, lc_upc, fc_upc, other] }
+    Warehouse:
+      type: object
+      required: [id, name, site_id, site_name, stock, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        site_id: { type: [string, 'null'], format: uuid }
+        site_name: { type: [string, 'null'] }
+        stock:
+          type: object
+          description: Rows in the warehouse, serialised items among them, and total quantity.
+          properties:
+            items: { type: integer }
+            serialised: { type: integer }
+            quantity: { type: integer }
+        created_at: { type: string, format: date-time }
+    TechnicianWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        phone: { type: [string, 'null'], maxLength: 40 }
+        user_id: { type: [string, 'null'], format: uuid, description: 'The user account of the technician, if any.' }
+        active: { type: boolean }
+        notes: { type: [string, 'null'], maxLength: 500 }
+    Technician:
+      type: object
+      required: [id, name, phone, user_id, user_name, active, notes, items_held, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        phone: { type: [string, 'null'] }
+        user_id: { type: [string, 'null'], format: uuid }
+        user_name: { type: [string, 'null'] }
+        active: { type: boolean }
+        notes: { type: [string, 'null'] }
+        items_held: { type: integer, description: Stock rows issued to the technician. }
+        created_at: { type: string, format: date-time }
+    StockItem:
+      type: object
+      required: [id, item_type, sku, serial_number, quantity, status, warehouse_id, technician_id, installed_ref, version]
+      description: Serialised (one item, quantity 1) or a quantity of one SKU in one place. Where it is follows from status.
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        item_type: { $ref: '#/components/schemas/StockItemType' }
+        sku: { type: string }
+        serial_number: { type: [string, 'null'] }
+        quantity: { type: integer, minimum: 0 }
+        status: { $ref: '#/components/schemas/StockStatus' }
+        onu_model_id: { type: [string, 'null'], format: uuid }
+        onu_model: { type: [string, 'null'] }
+        warehouse_id: { type: [string, 'null'], format: uuid, description: Set when in_stock. }
+        warehouse_name: { type: [string, 'null'] }
+        technician_id: { type: [string, 'null'], format: uuid, description: Set when issued. }
+        technician_name: { type: [string, 'null'] }
+        installed_ref: { type: [string, 'null'], format: uuid, description: The ONU or SFP module the item is installed on. }
+        installed_on:
+          type: [object, 'null']
+          properties:
+            type: { type: string, enum: [onu, sfp_module] }
+            id: { $ref: '#/components/schemas/Id' }
+            serial_number: { type: string }
+            external_ref: { type: [string, 'null'] }
+            olt_id: { type: [string, 'null'], format: uuid }
+            port: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        version: { type: integer }
+    StockMovement:
+      type: object
+      required: [id, type, stock_item_id, quantity, to_status, actor_type, occurred_at]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        type: { $ref: '#/components/schemas/StockMovementType' }
+        stock_item_id: { $ref: '#/components/schemas/Id' }
+        to_stock_item_id: { type: [string, 'null'], format: uuid, description: The quantity row that absorbed the moved quantity. }
+        item_type: { $ref: '#/components/schemas/StockItemType' }
+        sku: { type: string }
+        serial_number: { type: [string, 'null'] }
+        quantity: { type: integer, minimum: 1 }
+        from_status:
+          oneOf:
+            - $ref: '#/components/schemas/StockStatus'
+            - type: 'null'
+        to_status: { $ref: '#/components/schemas/StockStatus' }
+        from_warehouse_id: { type: [string, 'null'], format: uuid }
+        from_warehouse_name: { type: [string, 'null'] }
+        to_warehouse_id: { type: [string, 'null'], format: uuid }
+        to_warehouse_name: { type: [string, 'null'] }
+        from_technician_id: { type: [string, 'null'], format: uuid }
+        from_technician_name: { type: [string, 'null'] }
+        to_technician_id: { type: [string, 'null'], format: uuid }
+        to_technician_name: { type: [string, 'null'] }
+        installed_ref: { type: [string, 'null'], format: uuid }
+        reference: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+        automatic: { type: boolean, description: 'Installed by serial when an ONU was provisioned or imported, or an OLT sync found an SFP.' }
+        actor_type: { type: string }
+        actor_id: { type: [string, 'null'], format: uuid }
+        occurred_at: { type: string, format: date-time }
+    SfpModule:
+      type: object
+      required: [id, serial_number, olt_port_id, olt_id, installed_at, removed_at, stock_item_id]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        vendor: { type: [string, 'null'] }
+        part_number: { type: [string, 'null'] }
+        serial_number: { type: [string, 'null'] }
+        module_type: { type: [string, 'null'], examples: [GPON C+, XGS-PON N1] }
+        wavelength_nm: { type: [integer, 'null'] }
+        ddm: { type: object, description: The last digital diagnostics snapshot. }
+        installed_at: { type: string, format: date-time }
+        removed_at: { type: [string, 'null'], format: date-time }
+        olt_port_id: { type: [string, 'null'], format: uuid }
+        port_name: { type: [string, 'null'] }
+        olt_id: { type: [string, 'null'], format: uuid }
+        olt_name: { type: [string, 'null'] }
+        stock_item_id: { type: [string, 'null'], format: uuid, description: The stock item linked by serial. }
+    FiberRef:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        cable_id: { $ref: '#/components/schemas/Id' }
+        cable_code: { type: string }
+        fiber_no: { type: integer }
+        tube_no: { type: [integer, 'null'] }
+        color: { type: [string, 'null'] }
+        status: { type: string, enum: [free, used, reserved, damaged] }
+    OdfPort:
+      type: object
+      required: [id, node_id, panel, port_no, connector, status, label, fiber_id, olt_port_id]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        node_id: { $ref: '#/components/schemas/Id' }
+        panel: { type: string }
+        port_no: { type: integer }
+        connector:
+          oneOf:
+            - $ref: '#/components/schemas/Connector'
+            - type: 'null'
+        status: { type: string, enum: [free, used, reserved, damaged] }
+        label: { type: [string, 'null'] }
+        fiber_id: { type: [string, 'null'], format: uuid }
+        fiber:
+          oneOf:
+            - $ref: '#/components/schemas/FiberRef'
+            - type: 'null'
+        olt_port_id: { type: [string, 'null'], format: uuid }
+        olt_port:
+          type: [object, 'null']
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+            olt_id: { $ref: '#/components/schemas/Id' }
+            olt_name: { type: string }
+    SpliceWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        loss_db: { type: [number, 'null'], minimum: 0, maximum: 10 }
+        spliced_at: { type: [string, 'null'], format: date-time }
+        technician_id: { type: [string, 'null'], format: uuid }
+        notes: { type: [string, 'null'], maxLength: 500 }
+    Splice:
+      type: object
+      required: [id, node_id, fiber_a_id, fiber_b_id, loss_db, spliced_at, technician_id, notes]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        node_id: { $ref: '#/components/schemas/Id' }
+        node_code: { type: string }
+        fiber_a_id: { $ref: '#/components/schemas/Id' }
+        fiber_a: { $ref: '#/components/schemas/FiberRef' }
+        fiber_b_id: { $ref: '#/components/schemas/Id' }
+        fiber_b: { $ref: '#/components/schemas/FiberRef' }
+        loss_db: { type: [number, 'null'] }
+        spliced_at: { type: [string, 'null'], format: date-time }
+        technician_id: { type: [string, 'null'], format: uuid }
+        technician_name: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+    FiberTrace:
+      type: object
+      required: [fiber, path, ends, splices, length_m, estimated_loss_db]
+      properties:
+        fiber: { $ref: '#/components/schemas/FiberRef' }
+        path:
+          type: array
+          items:
+            type: object
+            required: [kind]
+            properties:
+              kind: { type: string, enum: [odf_port, fiber, splice, end] }
+              node_id: { type: [string, 'null'], format: uuid }
+              node_code: { type: [string, 'null'] }
+              fiber: { $ref: '#/components/schemas/FiberRef' }
+              splice_id: { $ref: '#/components/schemas/Id' }
+              loss_db: { type: [number, 'null'] }
+              port: { $ref: '#/components/schemas/OdfPort' }
+              reason: { type: string, enum: [open, unplaced, loop, limit] }
+        ends:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: string, enum: [odf_port, open, unplaced, loop, limit] }
+        splices: { type: integer }
+        length_m: { type: integer }
+        estimated_loss_db: { type: number }
+
     ListEnvelope:
       type: object
       required: [data, page]
@@ -6541,7 +7425,7 @@ components:
       properties:
         code:
           type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{ 0,31 }$
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$
         name:
           type: string
           minLength: 1
@@ -6592,7 +7476,7 @@ components:
       properties:
         code:
           type: string
-          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{ 0,31 }$
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$
         name:
           type: string
           minLength: 1
@@ -6732,10 +7616,10 @@ components:
                 maxLength: 16384
         cli_credential_set_id:
           type: string
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         snmp_credential_set_id:
           type: string
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         driver_id:
           type: string
           maxLength: 100
@@ -6745,7 +7629,7 @@ components:
           maxProperties: 50
         collector_id:
           type: string
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
     OltCreate:
       type: object
       additionalProperties: false
@@ -6766,7 +7650,7 @@ components:
           type:
             - string
             - 'null'
-          pattern: ^[a-z0-9_-]{ 2,32 }$
+          pattern: ^[a-z0-9_-]{2,32}$
         model:
           type:
             - string
@@ -6888,7 +7772,7 @@ components:
           type:
             - string
             - 'null'
-          pattern: ^[a-z0-9_-]{ 2,32 }$
+          pattern: ^[a-z0-9_-]{2,32}$
         model:
           type:
             - string
@@ -7559,10 +8443,10 @@ components:
       properties:
         olt_id:
           type: string
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         pon_port_id:
           type: string
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         onu_index:
           type: integer
           minimum: 0
@@ -7574,10 +8458,10 @@ components:
           maxLength: 17
         model_id:
           type: string
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         service_template_id:
           type: string
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         service_template_version:
           type: integer
           minimum: 1
@@ -7708,7 +8592,7 @@ components:
           maxLength: 17
         service_template_id:
           type: string
-          pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
         overrides: &id013
           type: object
           maxProperties: 50
@@ -7737,7 +8621,7 @@ components:
                 - pon_port
             id:
               type: string
-              pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+              pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
     ExpectedOnu:
       type: object
       required:
@@ -8363,13 +9247,13 @@ components:
               maxItems: 100
               items:
                 type: string
-                pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
             olt_ids:
               type: array
               maxItems: 500
               items:
                 type: string
-                pattern: ^[0-9a-fA-F]{ 8 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 4 }-[0-9a-fA-F]{ 12 }$
+                pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
             tags:
               type: array
               maxItems: 20

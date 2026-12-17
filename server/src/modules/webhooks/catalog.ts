@@ -21,6 +21,8 @@ export const EVENT_TYPES = [
   E('incident.created', 'A correlated incident opened (PON, splitter or OLT outage).'), E('incident.updated', 'An incident changed.'), E('incident.cleared', 'An incident resolved.'),
   E('job.succeeded', 'A job succeeded.'), E('job.failed', 'A job failed.'),
   E('site.created', 'A site was added.'), E('site.updated', 'A site changed.'), E('site.deleted', 'A site was removed.'),
+  E('odn.tree_changed', 'A splitter or ONU was attached to or detached from a PON tree.'),
+  E('stock.moved', 'Stock was received, transferred, issued, returned, installed, sent to RMA or scrapped (data.type).'),
   E('webhook.disabled', 'A webhook endpoint was disabled after failing for 24 hours.'),
   E('fibercore.ping', 'Test delivery.'),
 ] as const;

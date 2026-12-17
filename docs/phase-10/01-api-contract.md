@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-001 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Submitted for approval** (D138–D141) |
+| Status    | **Approved 2026-12-17** (D138–D141) |
 | Date      | 2026-12-17 |
 | Inputs    | Project brief ("Everything available through API. Provide OpenAPI documentation. Provide Swagger UI. Generate SDKs where possible."), SRS FR-API-001, API design FC-P4-001 §12–13, Phases 8 and 9 |
 | Artifacts | [`fibercore-v1.yaml`](../phase-4/openapi/fibercore-v1.yaml), [`test/openapi.test.ts`](../../server/test/openapi.test.ts), [`modules/apidocs`](../../server/src/modules/apidocs/index.ts), [`packages/sdk`](../../packages/sdk/README.md), [`test/sdk.test.ts`](../../server/test/sdk.test.ts), [`served-spec.mjs`](../../packages/sdk/scripts/served-spec.mjs) |
@@ -74,7 +74,7 @@ No other server behaviour changed: where the document and the server disagreed, 
 | Response bodies | Rebuilt from recorded responses and audited against them. The contract test checks requests but not responses | Add response checks to the server tests for the main entities |
 | Planned API items | `Idempotency-Key`, OAuth2 client credentials, service change (reprovision), ONU live diagnostics, server-side bulk actions | Build them in a later step; each removes its `x-release` marker and the test then requires it |
 | PHP and Python SDKs (FC-P4-001 §13, R2) | Any generator works from the served document | Publish generated packages once the licence (D12) is decided |
-| SRS inventory not yet built | ODF and patch-panel ports, SFP modules as assets, warehouses and stock movements (FR-INV-021/022/025), splice records (FR-ODN-004). The tables exist; the APIs and screens do not | **Next:** Phase 10 step 2, physical plant and stock: APIs, documentation through this contract, and UI screens |
+| SRS inventory not yet built | ODF and patch-panel ports, SFP modules as assets, warehouses and stock movements (FR-INV-021/022/025), splice records (FR-ODN-004). The tables exist; the APIs and screens do not | Done in Phase 10 step 2 ([FC-P10-002](02-physical-plant-and-stock.md)) |
 | Documentation set in the brief | Deployment guide and design documents exist; the user, administrator and operations manuals, and the developer, driver SDK and security guides, are not written yet | Phase 10 step 3 |
 | Translations | Pages outside increment 4 are still English (D135) | Continue page by page alongside the steps above |
 

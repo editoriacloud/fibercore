@@ -12,6 +12,7 @@
 import { sql } from 'kysely';
 import type { Tx } from '../../platform/db.ts';
 import { emit } from '../../platform/outbox.ts';
+import { linkStockBySerial } from './stock.ts';
 
 export interface SnapshotBoard { rack?: number; shelf?: number; slot: number; kind: 'control' | 'pon' | 'uplink' | 'power' | 'fan' | 'combo' | 'other'; board_type?: string | null; status?: 'normal' | 'fault' | 'offline' | 'absent' | 'unknown'; vendor_status?: string | null; serial_number?: string | null; hardware_version?: string | null; software_version?: string | null; attributes?: Record<string, unknown> }
 export interface SnapshotSfp { vendor?: string | null; part_number?: string | null; serial_number?: string | null; module_type?: string | null; wavelength_nm?: number | null; ddm?: Record<string, unknown> }
@@ -116,6 +117,7 @@ export async function applyInventorySnapshot(tx: Tx, tenantId: string, oltId: st
       const id = (await sql<{ id: string }>`INSERT INTO inv.sfp_module (tenant_id, olt_port_id, vendor, part_number, serial_number, module_type, wavelength_nm, ddm)
         VALUES (${tenantId}, ${portId}, ${want.vendor ?? null}, ${want.part_number ?? null}, ${want.serial_number ?? null}, ${want.module_type ?? null}, ${want.wavelength_nm ?? null}, ${JSON.stringify(want.ddm ?? {})}::jsonb) RETURNING id`.execute(tx)).rows[0]!.id;
       await history('sfp_module', id, first ? 'discovered' : 'installed', { port: pos, serial_number: want.serial_number ?? null, part_number: want.part_number ?? null });
+      await linkStockBySerial(tx, tenantId, 'sfp', want.serial_number, id, actor);
       sfps++;
     }
     if (!first && (s || want)) changes.push({ kind: 'sfp', change: s && want ? 'replaced' : s ? 'removed' : 'added', position: pos, before: s ? { serial_number: s.serial_number, part_number: s.part_number } : undefined, after: want ? { serial_number: want.serial_number ?? null, part_number: want.part_number ?? null } : undefined });

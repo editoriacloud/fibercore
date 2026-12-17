@@ -40,7 +40,7 @@ const CABLE_SQL = sql`SELECT n.id, n.code, n.cable_role, n.fiber_type, n.fiber_c
     (SELECT jsonb_build_object('free', count(*) FILTER (WHERE f.status = 'free'), 'used', count(*) FILTER (WHERE f.status = 'used'), 'reserved', count(*) FILTER (WHERE f.status = 'reserved'), 'damaged', count(*) FILTER (WHERE f.status = 'damaged')) FROM odn.fiber f WHERE f.cable_id = n.id) AS fibers,
     n.created_at, n.updated_at, n.version FROM odn.cable n`;
 
-const nodeSite = async (tx: Tx, id: unknown) => (typeof id === 'string' ? (await sql<{ site_id: string | null }>`SELECT site_id FROM odn.node WHERE id = ${id}`.execute(tx)).rows[0]?.site_id ?? null : null);
+export const nodeSite = async (tx: Tx, id: unknown) => (typeof id === 'string' ? (await sql<{ site_id: string | null }>`SELECT site_id FROM odn.node WHERE id = ${id}`.execute(tx)).rows[0]?.site_id ?? null : null);
 
 const DEFS: Def[] = [
   {
@@ -92,7 +92,8 @@ const DEFS: Def[] = [
 
 const val = (v: unknown) => (Array.isArray(v) ? sql`${v}::text[]` : v !== null && typeof v === 'object' ? sql`${JSON.stringify(v)}::jsonb` : sql`${v}`);
 
-function checkSites(p: Principal, sites: (string | null)[]) {
+/** odn:write on every site involved (tenant-wide when none is). */
+export function checkSites(p: Principal, sites: (string | null)[]) {
   const set = [...new Set(sites)];
   for (const s of set.length ? set : [null]) assertOnSite(p, 'odn:write', s);
 }

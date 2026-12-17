@@ -1166,6 +1166,295 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List warehouses with their stock counts
+         * @description Stock permissions are granted tenant-wide (D146); a site- or OLT-scoped grant answers 403.
+         */
+        get: operations["listWarehouses"];
+        put?: never;
+        /** Create a warehouse */
+        post: operations["createWarehouse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/warehouses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get a warehouse */
+        get: operations["getWarehouse"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a warehouse that never held stock
+         * @description A warehouse that appears in the movement ledger is kept (409); rename it instead.
+         */
+        delete: operations["deleteWarehouse"];
+        options?: never;
+        head?: never;
+        /** Rename a warehouse or move it to another site */
+        patch: operations["updateWarehouse"];
+        trace?: never;
+    };
+    "/technicians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List technicians with the number of stock items they hold */
+        get: operations["listTechnicians"];
+        put?: never;
+        /** Add a technician, optionally linked to a user */
+        post: operations["createTechnician"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/technicians/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get a technician */
+        get: operations["getTechnician"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a technician who appears in no stock or splice record
+         * @description Otherwise 409; set active to false instead.
+         */
+        delete: operations["deleteTechnician"];
+        options?: never;
+        head?: never;
+        /** Change a technician; deactivate one who holds no stock */
+        patch: operations["updateTechnician"];
+        trace?: never;
+    };
+    "/stock-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List stock items, newest first
+         * @description Quantity rows emptied by movements are left out unless include_empty is true.
+         */
+        get: operations["listStockItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stock-items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get a stock item with its movements (its asset history) */
+        get: operations["getStockItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct an item's SKU, model or notes
+         * @description Place, status and quantity change only through movements. The SKU of quantity stock is fixed.
+         */
+        patch: operations["updateStockItem"];
+        trace?: never;
+    };
+    "/stock-movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The stock ledger, newest first */
+        get: operations["listStockMovements"];
+        put?: never;
+        /**
+         * Receive, transfer, issue, return, install, send to RMA or scrap stock
+         * @description One request is one movement (a receive is one per line), applied in one transaction.
+         *
+         *     | type | needs | from | to |
+         *     |---|---|---|---|
+         *     | receive | warehouse_id, items | — | in_stock |
+         *     | transfer | stock_item_id, warehouse_id | in_stock | in_stock |
+         *     | issue | stock_item_id, technician_id | in_stock | issued |
+         *     | return | stock_item_id, warehouse_id | issued (installed, rma: serialised only) | in_stock |
+         *     | install | stock_item_id, optional onu_id | in_stock, issued | installed |
+         *     | rma | stock_item_id (serialised only) | in_stock, issued, installed | rma |
+         *     | scrap | stock_item_id | anything but scrapped | scrapped |
+         *
+         *     Serialised items move whole. Quantity stock moves `quantity` (default: all of the row); the destination row for the SKU and place
+         *     absorbs it, and installed or scrapped quantity leaves the ledger. A move from the wrong status answers 409.
+         *     ONUs provisioned or imported, and SFPs found by an OLT sync, are installed automatically by serial (`automatic: true`).
+         */
+        post: operations["createStockMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sfp-modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SFP modules seen in OLT ports, with the stock item each is linked to */
+        get: operations["listSfpModules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sfp-modules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an SFP module with its asset history */
+        get: operations["getSfpModule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/odn/odf-ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ports of the patch panels in a node */
+        get: operations["listOdfPorts"];
+        put?: never;
+        /**
+         * Add a run of ports to a panel
+         * @description Ports go on odf, cabinet, fdt, fat, building and other nodes. Numbers are unique per panel.
+         */
+        post: operations["createOdfPorts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/odn/odf-ports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a port */
+        delete: operations["deleteOdfPort"];
+        options?: never;
+        head?: never;
+        /**
+         * Label a port, terminate a fibre on it or patch an OLT port to it
+         * @description The fibre's cable must end at the port's node, and that fibre end must be neither spliced nor terminated there already.
+         *     An OLT port is patched to one panel port. Connecting a free port marks it used and disconnecting everything frees it,
+         *     unless status is given.
+         */
+        patch: operations["updateOdfPort"];
+        trace?: never;
+    };
+    "/odn/splices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Splices in a node, on a fibre or on a cable
+         * @description Give at least one of node_id, fiber_id and cable_id.
+         */
+        get: operations["listSplices"];
+        put?: never;
+        /**
+         * Record a fibre-to-fibre splice in a closure
+         * @description Both cables must end at the node; each fibre end is spliced or terminated once per node. Free fibres become used.
+         */
+        post: operations["createSplice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/odn/splices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a splice */
+        delete: operations["deleteSplice"];
+        options?: never;
+        head?: never;
+        /** Record loss, date, technician or notes of a splice */
+        patch: operations["updateSplice"];
+        trace?: never;
+    };
     "/odn/nodes": {
         parameters: {
             query?: never;
@@ -1292,6 +1581,28 @@ export interface paths {
         head?: never;
         /** Set a fibre's status or colour */
         patch: operations["updateOdnFiber"];
+        trace?: never;
+    };
+    "/odn/fibers/{id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow a fibre through splices to the ports it ends on
+         * @description The path runs from the far end of the fibre's a-side to the far end of its b-side: panel ports, fibres and splices in order.
+         *     An end is a panel port, an open fibre end (`open`), a cable with no node at that end (`unplaced`), or a loop.
+         *     The loss estimate counts cable attenuation, recorded splice loss (0.1 dB when not recorded) and 0.5 dB per panel port.
+         */
+        get: operations["traceFiber"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/odn/tree": {
@@ -2787,6 +3098,244 @@ export interface components {
                 response_excerpt?: string;
             };
             job_id?: components["schemas"]["Id"];
+        };
+        /** @enum {string} */
+        StockItemType: "onu" | "sfp" | "splitter" | "cable" | "connector" | "other";
+        /** @enum {string} */
+        StockStatus: "in_stock" | "issued" | "installed" | "rma" | "scrapped";
+        /** @enum {string} */
+        StockMovementType: "receive" | "transfer" | "issue" | "return" | "install" | "rma" | "scrap";
+        /** @enum {string} */
+        Connector: "sc_apc" | "sc_upc" | "lc_apc" | "lc_upc" | "fc_upc" | "other";
+        Warehouse: {
+            id: components["schemas"]["Id"];
+            name: string;
+            /** Format: uuid */
+            site_id: string | null;
+            site_name: string | null;
+            /** @description Rows in the warehouse, serialised items among them, and total quantity. */
+            stock: {
+                items?: number;
+                serialised?: number;
+                quantity?: number;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
+        TechnicianWrite: {
+            name?: string;
+            phone?: string | null;
+            /**
+             * Format: uuid
+             * @description The user account of the technician, if any.
+             */
+            user_id?: string | null;
+            active?: boolean;
+            notes?: string | null;
+        };
+        Technician: {
+            id: components["schemas"]["Id"];
+            name: string;
+            phone: string | null;
+            /** Format: uuid */
+            user_id: string | null;
+            user_name: string | null;
+            active: boolean;
+            notes: string | null;
+            /** @description Stock rows issued to the technician. */
+            items_held: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description Serialised (one item, quantity 1) or a quantity of one SKU in one place. Where it is follows from status. */
+        StockItem: {
+            id: components["schemas"]["Id"];
+            item_type: components["schemas"]["StockItemType"];
+            sku: string;
+            serial_number: string | null;
+            quantity: number;
+            status: components["schemas"]["StockStatus"];
+            /** Format: uuid */
+            onu_model_id?: string | null;
+            onu_model?: string | null;
+            /**
+             * Format: uuid
+             * @description Set when in_stock.
+             */
+            warehouse_id: string | null;
+            warehouse_name?: string | null;
+            /**
+             * Format: uuid
+             * @description Set when issued.
+             */
+            technician_id: string | null;
+            technician_name?: string | null;
+            /**
+             * Format: uuid
+             * @description The ONU or SFP module the item is installed on.
+             */
+            installed_ref: string | null;
+            installed_on?: {
+                /** @enum {string} */
+                type?: "onu" | "sfp_module";
+                id?: components["schemas"]["Id"];
+                serial_number?: string;
+                external_ref?: string | null;
+                /** Format: uuid */
+                olt_id?: string | null;
+                port?: string | null;
+            } | null;
+            notes?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            version: number;
+        };
+        StockMovement: {
+            id: components["schemas"]["Id"];
+            type: components["schemas"]["StockMovementType"];
+            stock_item_id: components["schemas"]["Id"];
+            /**
+             * Format: uuid
+             * @description The quantity row that absorbed the moved quantity.
+             */
+            to_stock_item_id?: string | null;
+            item_type?: components["schemas"]["StockItemType"];
+            sku?: string;
+            serial_number?: string | null;
+            quantity: number;
+            from_status?: components["schemas"]["StockStatus"] | null;
+            to_status: components["schemas"]["StockStatus"];
+            /** Format: uuid */
+            from_warehouse_id?: string | null;
+            from_warehouse_name?: string | null;
+            /** Format: uuid */
+            to_warehouse_id?: string | null;
+            to_warehouse_name?: string | null;
+            /** Format: uuid */
+            from_technician_id?: string | null;
+            from_technician_name?: string | null;
+            /** Format: uuid */
+            to_technician_id?: string | null;
+            to_technician_name?: string | null;
+            /** Format: uuid */
+            installed_ref?: string | null;
+            reference?: string | null;
+            note?: string | null;
+            /** @description Installed by serial when an ONU was provisioned or imported, or an OLT sync found an SFP. */
+            automatic?: boolean;
+            actor_type: string;
+            /** Format: uuid */
+            actor_id?: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+        };
+        SfpModule: {
+            id: components["schemas"]["Id"];
+            vendor?: string | null;
+            part_number?: string | null;
+            serial_number: string | null;
+            /**
+             * @example GPON C+
+             * @example XGS-PON N1
+             */
+            module_type?: string | null;
+            wavelength_nm?: number | null;
+            /** @description The last digital diagnostics snapshot. */
+            ddm?: Record<string, never>;
+            /** Format: date-time */
+            installed_at: string;
+            /** Format: date-time */
+            removed_at: string | null;
+            /** Format: uuid */
+            olt_port_id: string | null;
+            port_name?: string | null;
+            /** Format: uuid */
+            olt_id: string | null;
+            olt_name?: string | null;
+            /**
+             * Format: uuid
+             * @description The stock item linked by serial.
+             */
+            stock_item_id: string | null;
+        };
+        FiberRef: {
+            id?: components["schemas"]["Id"];
+            cable_id?: components["schemas"]["Id"];
+            cable_code?: string;
+            fiber_no?: number;
+            tube_no?: number | null;
+            color?: string | null;
+            /** @enum {string} */
+            status?: "free" | "used" | "reserved" | "damaged";
+        };
+        OdfPort: {
+            id: components["schemas"]["Id"];
+            node_id: components["schemas"]["Id"];
+            panel: string;
+            port_no: number;
+            connector: components["schemas"]["Connector"] | null;
+            /** @enum {string} */
+            status: "free" | "used" | "reserved" | "damaged";
+            label: string | null;
+            /** Format: uuid */
+            fiber_id: string | null;
+            fiber?: components["schemas"]["FiberRef"] | null;
+            /** Format: uuid */
+            olt_port_id: string | null;
+            olt_port?: {
+                id?: components["schemas"]["Id"];
+                name?: string;
+                olt_id?: components["schemas"]["Id"];
+                olt_name?: string;
+            } | null;
+        };
+        SpliceWrite: {
+            loss_db?: number | null;
+            /** Format: date-time */
+            spliced_at?: string | null;
+            /** Format: uuid */
+            technician_id?: string | null;
+            notes?: string | null;
+        };
+        Splice: {
+            id: components["schemas"]["Id"];
+            node_id: components["schemas"]["Id"];
+            node_code?: string;
+            fiber_a_id: components["schemas"]["Id"];
+            fiber_a?: components["schemas"]["FiberRef"];
+            fiber_b_id: components["schemas"]["Id"];
+            fiber_b?: components["schemas"]["FiberRef"];
+            loss_db: number | null;
+            /** Format: date-time */
+            spliced_at: string | null;
+            /** Format: uuid */
+            technician_id: string | null;
+            technician_name?: string | null;
+            notes: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        FiberTrace: {
+            fiber: components["schemas"]["FiberRef"];
+            path: {
+                /** @enum {string} */
+                kind: "odf_port" | "fiber" | "splice" | "end";
+                /** Format: uuid */
+                node_id?: string | null;
+                node_code?: string | null;
+                fiber?: components["schemas"]["FiberRef"];
+                splice_id?: components["schemas"]["Id"];
+                loss_db?: number | null;
+                port?: components["schemas"]["OdfPort"];
+                /** @enum {string} */
+                reason?: "open" | "unplaced" | "loop" | "limit";
+            }[];
+            ends: ("odf_port" | "open" | "unplaced" | "loop" | "limit")[];
+            splices: number;
+            length_m: number;
+            estimated_loss_db: number;
         };
         ListEnvelope: {
             data: unknown[];
@@ -6620,6 +7169,795 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    listWarehouses: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from `page.next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+                site_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Warehouses, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope"] & {
+                        data?: components["schemas"]["Warehouse"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uuid */
+                    site_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warehouse. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    /** Format: uuid */
+                    site_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The warehouse. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listTechnicians: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from `page.next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+                active?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Technicians, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope"] & {
+                        data?: components["schemas"]["Technician"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createTechnician: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TechnicianWrite"] & unknown;
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Technician"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getTechnician: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The technician. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Technician"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteTechnician: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateTechnician: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TechnicianWrite"] & unknown;
+            };
+        };
+        responses: {
+            /** @description The technician. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Technician"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listStockItems: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from `page.next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Serial number or SKU fragment. */
+                q?: string;
+                item_type?: components["schemas"]["StockItemType"];
+                status?: components["schemas"]["StockStatus"];
+                warehouse_id?: components["schemas"]["Id"];
+                technician_id?: components["schemas"]["Id"];
+                /** @description The ONU or SFP module an item is installed on. */
+                installed_ref?: components["schemas"]["Id"];
+                serialised?: boolean;
+                include_empty?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stock items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope"] & {
+                        data?: components["schemas"]["StockItem"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getStockItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item and up to 200 movements, newest first. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockItem"] & {
+                        movements: components["schemas"]["StockMovement"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateStockItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag from a previous read. On mismatch the server returns 412. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    sku?: string;
+                    /** Format: uuid */
+                    onu_model_id?: string | null;
+                    notes?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The item. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    listStockMovements: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from `page.next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                type?: components["schemas"]["StockMovementType"];
+                stock_item_id?: components["schemas"]["Id"];
+                /** @description Movements into or out of this warehouse. */
+                warehouse_id?: components["schemas"]["Id"];
+                /** @description Movements to or from this technician. */
+                technician_id?: components["schemas"]["Id"];
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Movements. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope"] & {
+                        data?: components["schemas"]["StockMovement"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createStockMovement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    type: components["schemas"]["StockMovementType"];
+                    stock_item_id?: components["schemas"]["Id"];
+                    quantity?: number;
+                    warehouse_id?: components["schemas"]["Id"];
+                    technician_id?: components["schemas"]["Id"];
+                    onu_id?: components["schemas"]["Id"];
+                    items?: {
+                        item_type: components["schemas"]["StockItemType"];
+                        sku: string;
+                        /** @description GPON serials in either form; stored as HWTC1A2B3C4D. */
+                        serial_number?: string;
+                        quantity?: number;
+                        /** Format: uuid */
+                        onu_model_id?: string | null;
+                        notes?: string;
+                    }[];
+                    /** @description Delivery note, purchase order, RMA or ticket number. */
+                    reference?: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The movements recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StockMovement"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listSfpModules: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from `page.next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Serial or part number fragment. */
+                q?: string;
+                olt_id?: components["schemas"]["Id"];
+                /** @description Only modules still in their port. */
+                current?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SFP modules, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListEnvelope"] & {
+                        data?: components["schemas"]["SfpModule"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getSfpModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The module and its history (discovered, installed, replaced, removed). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SfpModule"] & {
+                        history: {
+                            id?: components["schemas"]["Id"];
+                            event?: string;
+                            details?: Record<string, never>;
+                            actor_type?: string;
+                            /** Format: uuid */
+                            actor_id?: string | null;
+                            /** Format: date-time */
+                            occurred_at?: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listOdfPorts: {
+        parameters: {
+            query: {
+                node_id: components["schemas"]["Id"];
+                panel?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ports by panel and number. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OdfPort"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createOdfPorts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    node_id: components["schemas"]["Id"];
+                    /** @default 1 */
+                    panel?: string;
+                    count: number;
+                    /** @default 1 */
+                    first_port_no?: number;
+                    connector?: components["schemas"]["Connector"];
+                };
+            };
+        };
+        responses: {
+            /** @description The ports created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OdfPort"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteOdfPort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateOdfPort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label?: string | null;
+                    connector?: components["schemas"]["Connector"] | null;
+                    /** @enum {string} */
+                    status?: "free" | "used" | "reserved" | "damaged";
+                    /** Format: uuid */
+                    fiber_id?: string | null;
+                    /** Format: uuid */
+                    olt_port_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The port. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OdfPort"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listSplices: {
+        parameters: {
+            query?: {
+                node_id?: components["schemas"]["Id"];
+                fiber_id?: components["schemas"]["Id"];
+                cable_id?: components["schemas"]["Id"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Splices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Splice"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createSplice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The closure (or other node) where both cables end. */
+                    node_id: components["schemas"]["Id"];
+                    fiber_a_id: components["schemas"]["Id"];
+                    fiber_b_id: components["schemas"]["Id"];
+                    loss_db?: number | null;
+                    /** Format: date-time */
+                    spliced_at?: string | null;
+                    /** Format: uuid */
+                    technician_id?: string | null;
+                    notes?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The splice. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Splice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteSplice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateSplice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpliceWrite"] & unknown;
+            };
+        };
+        responses: {
+            /** @description The splice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Splice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listOdnNodes: {
         parameters: {
             query?: {
@@ -7096,6 +8434,30 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    traceFiber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The trace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiberTrace"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getPonTree: {
