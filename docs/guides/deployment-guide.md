@@ -1,0 +1,190 @@
+# FiberCore OSS — Deployment Guide
+
+| Field | Value |
+|---|---|
+| Document | FC-GUIDE-DEP |
+| Applies to | 0.9.0-dev |
+| Design background | [FC-P7-001 Deployment design](../phase-7/01-deployment-design.md) (why things are the way they are) |
+| Files | [`server/deploy/`](../../server/deploy/): `env.example`, `fibercore.service`, `Dockerfile`, `compose.yaml`, `initdb/`, `Caddyfile`, `nginx.conf` |
+
+This guide is the "how". It covers four targets: cPanel, a Linux server with systemd, Docker Compose, and Kubernetes. All four run the **same release**: one folder with `server.js`, `migrations/`, `public/` (the web UI) and `apidocs/`. Nothing is installed with npm on the target, and the release contains no native modules.
+
+---
+
+## 1. What you need
+
+| Item | Requirement |
+|---|---|
+| Node.js | **22.18 or newer** (`node -v`) |
+| PostgreSQL | **15 or newer** (16 or 17 recommended), UTF-8. MySQL/MariaDB are not supported |
+| Database role | A normal role that **owns** the database. A superuser is refused in production, because superusers bypass row-level security (tenant isolation) |
+| Memory | 512 MB for the app on the `small` tier; 1–2 GB on `standard` |
+| Network | Outbound SSH (22), Telnet (23, only if an OLT needs it) and SNMP (UDP 161) to the OLTs. Inbound UDP 162 for SNMP traps, if wanted (not possible on cPanel: use a collector) |
+| TLS | A reverse proxy in front (cPanel AutoSSL, Caddy, nginx or an ingress). FiberCore itself speaks plain HTTP |
+
+Choose a tier with `FC_TIER`:
+
+| `FC_TIER` | Target | Size |
+|---|---|---|
+| `small` | cPanel or a 1 vCPU VPS | up to about 20 OLTs / 5,000 ONUs |
+| `standard` | one VM (systemd or Compose) | up to about 100 OLTs / 25,000 ONUs |
+| `large` | several VMs or Kubernetes, roles split | 500+ OLTs |
+
+## 2. Get a release
+
+Either download the release zip (`fibercore-<version>-release.zip`), or build it from a clone:
+
+```sh
+git clone https://github.com/editoriacloud/fibercore.git && cd fibercore
+npm install          # installs server, web UI and SDK dependencies (build machine only)
+npm run build        # web UI → server/dist/public, server → server/dist/server.js
+ls server/dist       # server.js  migrations/  public/  apidocs/  BUNDLED_PACKAGES.txt …
+```
+
+`server/dist/` **is** the release. Copy that folder to the target.
+
+## 3. Configure
+
+Copy [`env.example`](../../server/deploy/env.example) to `.env` next to `server.js` (or set the variables in the platform). Variables set by the platform override the file. Every secret can be given as `NAME_FILE=/path` instead.
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `DATABASE_URL` | yes | `postgres://user:password@host:5432/db` |
+| `FC_MASTER_KEY` | yes | 32 random bytes, base64. Create with `node server.js keygen`. **Back it up separately from the database**: without it, stored OLT passwords and webhook secrets cannot be read |
+| `FC_PUBLIC_URL` | production | The https address users open. `http://` is refused in production except for localhost |
+| `PORT`, `HOST` | no | Default `3000`, `0.0.0.0`. `PORT` may be a socket path |
+| `FC_ROLE` | no | `all` (default), or a comma list of `api`, `worker`, `poller`, `scheduler`; or `collector` alone |
+| `FC_TIER` | no | `small` (default), `standard`, `large` |
+| `FC_MIGRATE_ON_START` | no | `true` by default. Safe with several processes (advisory lock) |
+| `FC_TRUST_PROXY` | no | `true` behind a reverse proxy |
+| `FC_METRICS_TOKEN` | no | Bearer token for `/metrics` |
+| `FC_DATA_DIR` | no | `data` (relative to `server.js`): database backups, collector buffer |
+| `FC_SNMP_TRAP_PORT`, `FC_SNMP_TRAP_HOST` | no | SNMP trap receiver; `0` = off |
+| `FC_CONFIG_BACKUP_HOURS` | no | OLT configuration backup interval, default 24; `0` = off |
+| `FC_DB_BACKUP_HOURS`, `FC_DB_BACKUP_KEEP` | no | Scheduled encrypted database dumps (needs `pg_dump`); default off / keep 14 |
+| `FC_PG_BIN` | no | Folder with `pg_dump`/`pg_restore` if not on `PATH` |
+| `FC_MAP_TILE_URL`, `FC_MAP_ATTRIBUTION` | no | Map tiles for the web UI map. Without them the map draws markers on a plain canvas |
+| `DATABASE_SESSION_URL`, `DATABASE_POOL_MAX`, `REDIS_URL`, `FC_SHUTDOWN_TIMEOUT_MS`, `LOG_LEVEL` | no | See `env.example` |
+
+Check the configuration without starting anything:
+
+```sh
+node server.js config     # validates and prints the configuration with secrets redacted
+node server.js selftest   # checks the bundled SSH/SNMP transports and the encryption
+```
+
+A configuration problem is listed in plain words and the process exits with code **78**. Fix the configuration; do not restart in a loop.
+
+## 4. First start (every target)
+
+1. Start the app. Migrations run automatically (`FC_MIGRATE_ON_START=true`).
+2. The log shows a line *"FiberCore has no users yet … setup token"*. You can also print it with `node server.js setup-token`.
+3. Open `FC_PUBLIC_URL`. The setup page asks for the setup token, the organisation (tenant) name and the first administrator. Passwords need at least 12 characters.
+4. Sign in. Then follow the [Administrator manual](administrator-manual.md) §2 (first steps).
+
+Health endpoints, for proxies and monitors: `GET /health/live` (the process answers) and `GET /health/ready` (database reachable, migrations done, not shutting down).
+
+---
+
+## 5. cPanel (Passenger)
+
+1. **PostgreSQL Databases:** create a database and a user and give the user all privileges on the database. The host must offer PostgreSQL 15+. If it does not, use an external PostgreSQL service in `DATABASE_URL`.
+2. **File Manager:** upload the release zip to e.g. `~/fibercore` and extract it there, so `~/fibercore/server.js` exists.
+3. **Setup Node.js App → Create application:**
+   - Node.js version 22 or newer
+   - Application mode: Production
+   - Application root: `fibercore`
+   - Application URL: your (sub)domain
+   - Application startup file: `server.js`
+4. Set the environment variables in the same page, or create `~/fibercore/.env`. Generate the key from the app's terminal (the page shows the command to enter the app's environment): `node server.js keygen`.
+5. **Do not press "Run NPM Install".** There is nothing to install.
+6. Start the app and open the URL (§4).
+7. **Cron Jobs:** add a keep-alive every 5 minutes, because Passenger stops idle apps and polling would stop with them:
+   ```
+   */5 * * * * curl -fsS https://noc.example.net/health/live > /dev/null
+   ```
+8. SNMP traps cannot reach a cPanel host (no inbound UDP). Use a remote collector (§9) if you need traps.
+
+**Upgrade:** extract the new release over the old folder and restart the app in Setup Node.js App (or `touch ~/fibercore/tmp/restart.txt`). Migrations run on start.
+
+## 6. Linux server with systemd
+
+```sh
+sudo useradd --system --home /opt/fibercore --shell /usr/sbin/nologin fibercore
+sudo install -d -o fibercore -g fibercore /opt/fibercore /var/lib/fibercore
+sudo install -d -m 0750 -o root -g fibercore /etc/fibercore
+sudo cp -r server/dist/. /opt/fibercore/            # or unzip the release there
+node /opt/fibercore/server.js keygen                # put the output in the env file
+sudo install -m 0640 -o root -g fibercore .env /etc/fibercore/fibercore.env
+sudo cp server/deploy/fibercore.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now fibercore
+journalctl -u fibercore -f                          # logs (JSON lines)
+```
+
+Create the database as the PostgreSQL superuser, with the app as a non-superuser owner:
+
+```sql
+CREATE ROLE fibercore LOGIN PASSWORD 'change-me';
+CREATE DATABASE fibercore OWNER fibercore ENCODING 'UTF8';
+```
+
+The unit is hardened (no new privileges, read-only system, only `/var/lib/fibercore` writable) and does not restart on exit code 78. To receive traps on UDP 162 directly, either redirect 162 to `FC_SNMP_TRAP_PORT` (e.g. 1162) with the firewall, or add the `CAP_NET_BIND_SERVICE` lines shown in the unit.
+
+Put Caddy ([`Caddyfile`](../../server/deploy/Caddyfile)) or nginx ([`nginx.conf`](../../server/deploy/nginx.conf)) in front for TLS. Both pass WebSocket upgrades, keep `X-Forwarded-*` and keep `/metrics` internal.
+
+**Upgrade:** replace `/opt/fibercore` with the new release and `systemctl restart fibercore`.
+
+**Split roles** (larger installs): copy the unit to `fibercore-api.service`, `fibercore-worker.service` and so on, and set `FC_ROLE` in each. Run `node server.js migrate` once before starting them, with `FC_MIGRATE_ON_START=false`.
+
+## 7. Docker Compose
+
+```sh
+cd server/deploy
+docker build -t fibercore:dev -f Dockerfile ../..      # from a clone
+cat > .env <<'EOF'
+FC_MASTER_KEY=<output of: docker run --rm fibercore:dev node server.js keygen>
+POSTGRES_PASSWORD=<database superuser password, used only by the init script>
+FC_DB_PASSWORD=<password of the app's own non-superuser role>
+FC_PUBLIC_URL=https://noc.example.net
+EOF
+docker compose -f compose.yaml up -d
+docker compose logs -f app
+```
+
+The Compose file runs PostgreSQL 16 (not published to the host) and the app (port 3000, UDP 162 → 1162 for traps). The init script [`initdb/10-fibercore-owner.sh`](../../server/deploy/initdb/10-fibercore-owner.sh) creates the non-superuser owner. The image runs as user `node`, has a `HEALTHCHECK` (`node server.js health`) and contains no npm.
+
+**Upgrade:** build or pull the new image, then `docker compose up -d`. **Backups:** `docker compose exec app node server.js backup` (the image includes `pg_dump` unless built with `PG_CLIENT=` empty).
+
+## 8. Kubernetes
+
+There is no Helm chart yet (planned). The building blocks are ready, and a manual set-up follows these rules:
+
+| Concern | How |
+|---|---|
+| Image | The Docker image above |
+| Workloads | One Deployment per role (`FC_ROLE=api`, `worker`, `poller`, `scheduler`); two replicas each is safe, because the scheduler uses leader election in PostgreSQL |
+| Migrations | A Job running `node server.js migrate` before the rollout; `FC_MIGRATE_ON_START=false` in the Deployments |
+| Probes | liveness `/health/live`, readiness `/health/ready` |
+| Shutdown | `terminationGracePeriodSeconds: 45` (longer than `FC_SHUTDOWN_TIMEOUT_MS`) |
+| Secrets | Mount Secrets and use `DATABASE_URL_FILE`, `FC_MASTER_KEY_FILE` |
+| Database | An external or operator-managed PostgreSQL 15+; the app role must not be a superuser |
+| Traps | A Service of type LoadBalancer/NodePort for UDP on the poller, or a collector |
+
+## 9. Remote collector (traps from a private network)
+
+When the core cannot receive traps (cPanel, cloud hosting), run a collector inside the ISP network. It is the same release with `FC_ROLE=collector`, needs no database and connects **outbound only**.
+
+1. Register a collector with `POST /api/v1/collectors` (permission `collector:manage`; there is no web page for it yet). The token in the answer is shown **once**.
+2. On a small Linux box in the network:
+   ```sh
+   FC_ROLE=collector FC_COLLECTOR_CORE_URL=https://noc.example.net \
+   FC_COLLECTOR_TOKEN_FILE=/etc/fibercore/collector.token node server.js
+   ```
+3. Point the OLTs' trap destination at the box (UDP 1162 by default; redirect 162 to it).
+
+In this release a collector forwards **SNMP traps** and heartbeats. Polling through a collector is planned (decision D106).
+
+## 10. After deployment
+
+- Run through the [Operations manual](operations-manual.md): backups, monitoring, upgrades.
+- Read the [Security guide](security-guide.md) checklist before exposing the service.

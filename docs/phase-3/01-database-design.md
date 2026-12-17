@@ -93,11 +93,39 @@ erDiagram
     TENANT ||--o{ API_KEY : issues
     TENANT ||--o{ OAUTH_CLIENT : registers
 
-    TENANT { uuid id PK; uuid parent_id FK; text kind; text slug UK; jsonb settings }
-    USER { uuid id PK; uuid tenant_id FK; text email UK; text password_hash; text status }
-    ROLE { uuid id PK; uuid tenant_id "NULL = built-in"; text key; text_array permissions }
-    ROLE_ASSIGNMENT { uuid user_id FK; uuid role_id FK; text scope_type; uuid scope_id }
-    API_KEY { uuid id PK; text prefix UK; text secret_hash; text_array scopes; cidr_array allowed_cidrs }
+    TENANT {
+        uuid id PK
+        uuid parent_id FK
+        text kind
+        text slug UK
+        jsonb settings
+    }
+    USER {
+        uuid id PK
+        uuid tenant_id FK
+        text email UK
+        text password_hash
+        text status
+    }
+    ROLE {
+        uuid id PK
+        uuid tenant_id "NULL = built-in"
+        text key
+        text_array permissions
+    }
+    ROLE_ASSIGNMENT {
+        uuid user_id FK
+        uuid role_id FK
+        text scope_type
+        uuid scope_id
+    }
+    API_KEY {
+        uuid id PK
+        text prefix UK
+        text secret_hash
+        text_array scopes
+        cidr_array allowed_cidrs
+    }
 ```
 
 ### 4.2 Inventory
@@ -115,10 +143,46 @@ erDiagram
     ONU_MODEL ||--o{ ONU : "is model of"
     ONU ||--o{ ONU_STATE_HISTORY : "state changes"
 
-    OLT { uuid id PK; text vendor; text model; text driver_id; text mgmt_host; text lifecycle; text reachability; jsonb capabilities }
-    OLT_PORT { uuid id PK; uuid olt_id FK; text kind; text technology; smallint slot; smallint port; text name; uuid delegate_tenant_id }
-    ONU { uuid id PK; uuid olt_id FK; uuid pon_port_id FK; smallint onu_index; text serial_number; macaddr mac_address; text loid; text external_ref; text admin_state; text oper_state }
-    ONU_MODEL { uuid id PK; text vendor; text model; text device_type; smallint eth_ports; jsonb vendor_type_profiles }
+    OLT {
+        uuid id PK
+        text vendor
+        text model
+        text driver_id
+        text mgmt_host
+        text lifecycle
+        text reachability
+        jsonb capabilities
+    }
+    OLT_PORT {
+        uuid id PK
+        uuid olt_id FK
+        text kind
+        text technology
+        smallint slot
+        smallint port
+        text name
+        uuid delegate_tenant_id
+    }
+    ONU {
+        uuid id PK
+        uuid olt_id FK
+        uuid pon_port_id FK
+        smallint onu_index
+        text serial_number
+        macaddr mac_address
+        text loid
+        text external_ref
+        text admin_state
+        text oper_state
+    }
+    ONU_MODEL {
+        uuid id PK
+        text vendor
+        text model
+        text device_type
+        smallint eth_ports
+        jsonb vendor_type_profiles
+    }
 ```
 
 ### 4.3 ODN and the logical PON tree
@@ -138,10 +202,33 @@ erDiagram
     FIBER_PATH ||--o{ FIBER_PATH_SEGMENT : "ordered fibres"
     FIBER_PATH |o--o{ TREE_NODE : "realizes edge"
 
-    TREE_NODE { uuid id PK; text kind; uuid parent_id FK; smallint parent_port_no; smallint depth; uuid root_pon_port_id }
-    TREE_CLOSURE { uuid ancestor_id PK; uuid descendant_id PK; smallint depth }
-    SPLITTER { uuid id PK; text code; smallint ratio_out; text splitter_type; numeric insertion_loss_db }
-    CABLE { uuid id PK; text cable_role; smallint fiber_count; numeric length_m; jsonb route_geojson }
+    TREE_NODE {
+        uuid id PK
+        text kind
+        uuid parent_id FK
+        smallint parent_port_no
+        smallint depth
+        uuid root_pon_port_id
+    }
+    TREE_CLOSURE {
+        uuid ancestor_id PK
+        uuid descendant_id PK
+        smallint depth
+    }
+    SPLITTER {
+        uuid id PK
+        text code
+        smallint ratio_out
+        text splitter_type
+        numeric insertion_loss_db
+    }
+    CABLE {
+        uuid id PK
+        text cable_role
+        smallint fiber_count
+        numeric length_m
+        jsonb route_geojson
+    }
 ```
 
 ### 4.4 Service catalogue and provisioning
@@ -159,10 +246,33 @@ erDiagram
     SERVICE_TEMPLATE ||--o{ EXPECTED_ONU : "zero-touch"
     ACS_SERVER ||--o{ ACS_PRESET : has
 
-    SERVICE_TEMPLATE_VERSION { uuid id PK; int version_no; jsonb spec; bytea spec_hash }
-    ONU_SERVICE_STATE { uuid onu_id PK; jsonb intent; bytea intent_hash; bytea applied_intent_hash; jsonb observed; text drift_status }
-    RESOURCE_ALLOCATION { uuid olt_id; text resource_type; text scope_key; int resource_value }
-    EXPECTED_ONU { uuid id PK; text serial_number; uuid template_id; text external_ref; text status }
+    SERVICE_TEMPLATE_VERSION {
+        uuid id PK
+        int version_no
+        jsonb spec
+        bytea spec_hash
+    }
+    ONU_SERVICE_STATE {
+        uuid onu_id PK
+        jsonb intent
+        bytea intent_hash
+        bytea applied_intent_hash
+        jsonb observed
+        text drift_status
+    }
+    RESOURCE_ALLOCATION {
+        uuid olt_id
+        text resource_type
+        text scope_key
+        int resource_value
+    }
+    EXPECTED_ONU {
+        uuid id PK
+        text serial_number
+        uuid template_id
+        text external_ref
+        text status
+    }
 ```
 
 ### 4.5 Faults, jobs, integration
@@ -180,10 +290,41 @@ erDiagram
     WEBHOOK_DELIVERY ||--o{ WEBHOOK_ATTEMPT : tries
     WEBHOOK_ENDPOINT ||--o{ WEBHOOK_SECRET : "rotating secrets"
 
-    ALARM { uuid id PK; text type; text severity; text status; text dedup_key; int occurrence_count; uuid incident_id }
-    INCIDENT { uuid id PK; bigint ref_no; text kind; text probable_cause; numeric confidence; text location_type; uuid location_id; int affected_onu_count }
-    JOB { uuid id PK; text kind; text status; uuid olt_id; bool dry_run; jsonb error }
-    OUTBOX_EVENT { bigint id PK; uuid event_id UK; text type; uuid subject_id; bigint subject_seq; timestamptz published_at }
+    ALARM {
+        uuid id PK
+        text type
+        text severity
+        text status
+        text dedup_key
+        int occurrence_count
+        uuid incident_id
+    }
+    INCIDENT {
+        uuid id PK
+        bigint ref_no
+        text kind
+        text probable_cause
+        numeric confidence
+        text location_type
+        uuid location_id
+        int affected_onu_count
+    }
+    JOB {
+        uuid id PK
+        text kind
+        text status
+        uuid olt_id
+        bool dry_run
+        jsonb error
+    }
+    OUTBOX_EVENT {
+        bigint id PK
+        uuid event_id UK
+        text type
+        uuid subject_id
+        bigint subject_seq
+        timestamptz published_at
+    }
 ```
 
 ---

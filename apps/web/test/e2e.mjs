@@ -85,6 +85,8 @@ async function signIn(page) {
   await page.locator('#main.content').waitFor({ timeout: 10_000 });
 }
 
+const diag = { page: null, layout: '', console: [], failed: [], pending: new Map() };
+
 async function settle(page) {
   await page.waitForLoadState('networkidle').catch(() => {});
   await page.waitForFunction(() => !document.querySelector('.empty[role="status"], .empty [role="status"]'), null, { timeout: 8000 }).catch(() => {});
@@ -98,6 +100,7 @@ for (const l of layouts) {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
+  watch(page, l.name);
   await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`)));
   await signIn(page);
   pass(`${l.name}: sign-in through the form`);
@@ -187,8 +190,30 @@ for (const l of layouts) {
   await ctx.close();
 }
 await browser.close();
+// Evidence for a failed step: what the page showed, console errors, and requests that failed or never finished.
+function watch(page, layout) {
+  Object.assign(diag, { page, layout, console: [], failed: [], pending: new Map() });
+  page.on('console', (m) => { if (m.type() === 'error') diag.console.push(m.text()); });
+  page.on('pageerror', (e) => diag.console.push(String(e)));
+  page.on('request', (r) => { if (r.url().includes('/api/')) diag.pending.set(r, `${r.method()} ${new URL(r.url()).pathname}`); });
+  page.on('requestfinished', (r) => diag.pending.delete(r));
+  page.on('requestfailed', (r) => { const d = diag.pending.get(r); diag.pending.delete(r); if (d) diag.failed.push(`${d} (${r.failure()?.errorText ?? 'failed'})`); });
+}
+async function evidence(name) {
+  const p = diag.page; if (!p) return '';
+  const parts = [];
+  const shown = await p.locator('[role=alert], .problem, .error').allInnerTexts().catch(() => []);
+  if (shown.length) parts.push(`on screen: ${shown.map((t) => t.trim()).filter(Boolean).join(' | ').slice(0, 300)}`);
+  if (diag.console.length) parts.push(`console: ${diag.console.slice(-3).join(' | ').slice(0, 300)}`);
+  if (diag.failed.length) parts.push(`failed requests: ${diag.failed.slice(-5).join(', ')}`);
+  if (diag.pending.size) parts.push(`unfinished requests: ${[...diag.pending.values()].slice(-5).join(', ')}`);
+  parts.push(`url: ${new URL(p.url()).pathname}`);
+  if (shots) await p.screenshot({ path: join(shots, `fail-${diag.layout}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}.png`) }).catch(() => {});
+  return parts.length ? ` [${parts.join('; ')}]` : '';
+}
 async function step(name, fn) {
-  try { await fn(); pass(name); } catch (e) { fail(name, e.message.split('\n')[0]); }
+  diag.console = []; diag.failed = []; diag.pending.clear();
+  try { await fn(); pass(name); } catch (e) { fail(name, e.message.split('\n')[0] + await evidence(name)); }
 }
 
 async function changes(page) {
@@ -326,7 +351,16 @@ async function admin(page) {
     const r2 = await fetch(`${BASE}/api/v1/olts?limit=1`, { headers: { authorization: `Bearer ${secret}` } });
     if (r2.status !== 401) throw new Error(`revoked key still answers ${r2.status}`);
   });
-  if (hookUrl) await step('webhooks: create, test delivery, attempt details', async () => {
+  await step('drawer: typing straight into a later field keeps focus there', async () => {
+    await page.goto(`${BASE}/admin/webhooks`); await settle(page);
+    await page.getByRole('button', { name: 'New webhook' }).click();
+    await page.locator('#h-url').focus(); await page.keyboard.press('End'); await page.keyboard.type('x', { delay: 0 });
+    await page.waitForTimeout(120); await page.keyboard.type('y');
+    const [n, u] = [await page.locator('#h-name').inputValue(), await page.locator('#h-url').inputValue()];
+    if (n !== '' || u !== 'https://xy') throw new Error(`focus moved: name=${JSON.stringify(n)} url=${JSON.stringify(u)}`);
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Cancel' }).click();
+  });
+  if (hookUrl) await step('webhooks: create, test delivery, attempt details', async () => { try {
     await page.goto(`${BASE}/admin/webhooks`); await settle(page);
     await page.getByRole('button', { name: 'New webhook' }).click();
     await page.locator('#h-name').fill(`E2E hook ${stamp}`);
@@ -343,6 +377,12 @@ async function admin(page) {
     await page.locator('.attempts').getByText(/HTTP 200/).first().waitFor({ timeout: 5000 });
     if (shots) await page.screenshot({ path: join(shots, 'webhook-deliveries.png') });
     await page.locator('.drawer-foot').getByRole('button', { name: 'Close' }).click();
+    } catch (e) {
+      // Say what the screen showed: a form error or a disabled reason is more useful than a timeout.
+      const shown = (await page.locator('.drawer [role=alert], .drawer .problem, .drawer .error').allTextContents().catch(() => [])).join(' / ');
+      if (shots) await page.screenshot({ path: join(shots, 'webhook-fail.png') });
+      throw new Error(`${e.message.split('\n')[0]}${shown ? ` (on screen: ${shown})` : ''}`);
+    }
   });
   await step('audit: verify the chain, filter, export CSV', async () => {
     await page.goto(`${BASE}/admin/audit`); await settle(page);
@@ -411,6 +451,13 @@ async function wizard(page) {
     await page.getByRole('button', { name: 'Open OLT' }).waitFor({ timeout: 60_000 });
     await page.locator('.st', { hasText: /^Succeeded/ }).first().waitFor({ timeout: 60_000 });
     if (shots) await page.screenshot({ path: join(shots, 'wizard-done.png'), fullPage: true });
+  });
+  // Leave nothing behind: a leftover OLT would become the default on later runs' pages.
+  await step('wizard: remove the test OLT and its imported ONUs through the API', async () => {
+    const created = (await api(`/olts?q=${encodeURIComponent(name)}`, login.access_token)).data?.find((o) => o.name === name);
+    if (!created) throw new Error(`OLT ${name} not found`);
+    for (const o of (await api(`/onus?olt_id=${created.id}&limit=200`, login.access_token)).data ?? []) await del(`/onus/${o.id}?wait=60`);
+    await del(`/olts/${created.id}`);
   });
 }
 
@@ -526,6 +573,11 @@ async function field(page) {
     const reg = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? r.scope : null; });
     if (!reg) throw new Error('no service worker registered');
   });
+}
+
+async function del(path) {
+  const r = await fetch(`${BASE}/api/v1${path}`, { method: 'DELETE', headers: { authorization: `Bearer ${login.access_token}` } });
+  if (!r.ok) throw new Error(`DELETE ${path}: ${r.status} ${await r.text()}`);
 }
 
 async function post(path, body) {

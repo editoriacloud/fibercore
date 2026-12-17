@@ -40,8 +40,10 @@ curl -s localhost:3000/api/v1/setup -H 'content-type: application/json' -d '{
 
 The web UI uses exactly these endpoints; everything it does can also be scripted over the API.
 
-Other ways to run it (cPanel/Passenger, systemd, Docker Compose, reverse proxies) are in the
-[deployment design](docs/phase-7/01-deployment-design.md) with ready-made files in [`server/deploy/`](server/deploy/).
+Other ways to run it (cPanel/Passenger, systemd, Docker Compose, Kubernetes, reverse proxies) are in the
+[deployment guide](docs/guides/deployment-guide.md), with ready-made files in [`server/deploy/`](server/deploy/).
+All manuals (user, administrator, operations, security, developer, driver SDK, integration, testing) start at the
+[documentation index](docs/guides/README.md).
 A prebuilt release (no build step, for cPanel uploads) is in [`deliverables/`](deliverables/).
 
 | Command | What it does |
@@ -58,12 +60,14 @@ A prebuilt release (no build step, for cPanel uploads) is in [`deliverables/`](d
 | `node server/dist/server.js backup` | Encrypted database dump to `data/backups` (needs `pg_dump`); `backup list`, `restore <file> --yes`, `backup-decrypt <file> <out>` |
 | `node server/dist/server.js simulate-olt` | Run a simulated Huawei MA5800 on SSH port 2222 (user/password `admin`) to try FiberCore without hardware (`--onus 300 --chaos` for a realistic, changing fleet); set `FC_DEVICE_HOST_ALLOW=127.0.0.1` on the server to manage it |
 | `npm test` | Unit and integration tests (set `FC_TEST_DATABASE_URL` to an empty database to include the database tests) |
+| `npm run typecheck` | TypeScript checks of every package (server, web, SDK, driver SDK, drivers) |
 | `npm run verify` | Full check: tests, end-to-end on the built artefact, container image (needs local PostgreSQL; Docker optional) |
 
 ## Repository layout
 
 ```text
 fibercore/
+├── PROGRESS.md             where the project stands, verification results, what is next
 ├── package.json            one set of commands for the whole project
 ├── server/                 the FiberCore server (one artefact for every role)
 │   ├── src/main.ts         composition root and CLI
@@ -77,13 +81,15 @@ fibercore/
 ├── packages/driver-sdk/    OLT driver SDK: contracts, safe command builder, plan executor, CLI engine, simulator
 ├── packages/drivers/       drivers bundled with the server: Huawei SmartAX, generic SNMP
 ├── packages/sdk/           TypeScript API client: types generated from the OpenAPI document
-├── docs/                   design documents, one folder per phase, and the decision log
+├── docs/                   guides/ (manuals: start at docs/guides/README.md), design documents per phase, decision log
 └── deliverables/           prebuilt release zip
 ```
 
 ## Status
 
-Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a time. With module 8 the backend is feature-complete for the MVP.
+**Where the project stands, what is verified and what comes next: [PROGRESS.md](PROGRESS.md).**
+
+Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–3 are approved; step 4 is proposed.
 
 - Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(approved)*
 - Phase 2 — [Software Requirements Specification](docs/phase-2/01-software-requirements-specification.md) *(approved)*
@@ -106,5 +112,7 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
 - Phase 9 — [Web UI, increment 3: administration](docs/phase-9/03-administration-ui.md) *(approved)*: users and roles, API keys, webhooks with delivery log, audit log with chain check and export, alarm thresholds and maintenance windows, my account with two-step sign-in
 - Phase 9 — [Web UI, increment 4: field and network](docs/phase-9/04-field-network-ui.md) *(approved)*: documented PON trees with editing, fibre path and loss budget, map, technician phone view (installable app) with fresh optical readings, saved views and column chooser, French, Swahili and Arabic (right-to-left)
 - Phase 10 — [API contract, reference and SDK](docs/phase-10/01-api-contract.md) *(approved)*: the OpenAPI document covers every route and is enforced by a test, Swagger UI at `/api/docs/`, the document at `/api/v1/openapi.json`, a TypeScript SDK ([`packages/sdk`](packages/sdk/README.md))
-- Phase 10 step 2 — [Physical plant and stock](docs/phase-10/02-physical-plant-and-stock.md) *(submitted for approval)*: warehouses, technicians and a stock ledger (receive, transfer, issue, return, install, RMA, scrap) with stock linked to ONUs and SFPs by serial; patch-panel ports, splices and fibre traces; SFP modules as assets
+- Phase 10 step 2 — [Physical plant and stock](docs/phase-10/02-physical-plant-and-stock.md) *(approved)*: warehouses, technicians and a stock ledger (receive, transfer, issue, return, install, RMA, scrap) with stock linked to ONUs and SFPs by serial; patch-panel ports, splices and fibre traces; SFP modules as assets
+- Phase 10 step 3 — [The documentation set](docs/phase-10/03-documentation-set.md) *(approved)*: [documentation index](docs/guides/README.md), BRD, deployment guide, operations, administrator and user manuals, security, developer, driver SDK, plugin/integration and testing guides, architecture diagrams
+- Phase 10 step 4 — [Whole-system verification and hardening](docs/phase-10/04-verification-and-hardening.md) *(proposed)*: every test suite, type checks of every package, the release verification and all browser flows in one run; fixes for ONU indexes used on the device by unmanaged ONUs, the simulator's host key and drawer focus
 - [Architecture decision log](docs/decisions.md)

@@ -15,7 +15,10 @@ import { openSsh } from '../src/modules/drivers/transports/ssh.ts';
 import { openTelnet } from '../src/modules/drivers/transports/telnet.ts';
 import { resolveDevice } from '../src/modules/drivers/transports/net.ts';
 import { scheduleSyncs } from '../src/modules/drivers/service.ts';
-import { startSimulator, type SimServer } from '../src/modules/drivers/simulator-server.ts';
+import { persistentHostKey, startSimulator, type SimServer } from '../src/modules/drivers/simulator-server.ts';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { genericSnmpDriver, huaweiDriver, type Driver } from '../src/modules/drivers/sdk.ts';
 import { needsDb, openDb, quietLog, resetDatabase, until } from './helpers/db.ts';
 import { buildTestApp, client, setupAdmin, PW } from './helpers/app.ts';
@@ -33,6 +36,23 @@ test('registry: SDK range check, highest confidence wins, ties go to the more ce
   assert.equal(registry.detect({ sys_object_id: '1.3.6.1.4.1.2011.2.248', sys_descr: 'MA5800-X7' })?.driver.manifest.id, '@fibercore/driver-huawei');
   assert.equal(registry.detect({ sys_object_id: '1.3.6.1.4.1.9.1.1' })?.driver.manifest.id, '@fibercore/driver-generic-snmp');
   assert.equal(registry.detect({}), null);
+});
+
+test('simulator host key: kept across restarts (same device), replaced on request, private file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fc-simkey-'));
+  try {
+    const file = join(dir, 'sim', 'ssh_host_rsa_2222.pem');
+    const a = persistentHostKey(file);
+    const b = persistentHostKey(file);
+    assert.equal(a.created, true);
+    assert.equal(b.created, false);
+    assert.equal(b.pem, a.pem, 'a restarted simulator presents the same key');
+    assert.match(a.pem, /BEGIN RSA PRIVATE KEY/);
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    const c = persistentHostKey(file, true);
+    assert.equal(c.created, true);
+    assert.notEqual(c.pem, a.pem, '--new-host-key gives a different key');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('host guard is repeated after DNS resolution', async () => {

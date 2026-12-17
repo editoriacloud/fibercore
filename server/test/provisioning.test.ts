@@ -130,6 +130,39 @@ describe('provisioning API', needsDb, () => {
     assert.equal(await db.system(async (tx) => (await sql<{ n: number }>`SELECT count(*)::int AS n FROM prov.resource_allocation WHERE scope_key = '0/2/0'`.execute(tx)).rows[0]!.n), 0);
   });
 
+  test('an ONU index taken on the device by an unmanaged ONU is skipped, or refused when chosen (D153)', async () => {
+    // Someone configured an ONU on the CLI at index 0 of PON 0/2/0; FiberCore has no record of it.
+    sim.state.onus.push({ slot: 2, port: 0, onu_id: 0, serial: '48575443F0F0F0F0', state: 'online', control: 'active', line: 'FTTH_LINE', srv: 'FTTH_SRV' });
+    try {
+      const pv = (await call('POST', '/onus?dry_run=true&wait=30', admin, { olt_id: olt, pon_port_id: port['0/2/0'], serial_number: 'HWTC22223333', service_template_id: tpl })).json();
+      assert.equal(pv.status, 'succeeded', JSON.stringify(pv.error));
+      assert.match(pv.result.plan.map((s: any) => s.commands.join('\n')).join('\n'), /ont add 0 1 sn-auth HWTC22223333/, 'the preview already avoids the device-used index');
+
+      const j = (await call('POST', '/onus?wait=30', admin, { olt_id: olt, pon_port_id: port['0/2/0'], serial_number: 'HWTC22223333', service_template_id: tpl })).json();
+      assert.equal(j.status, 'succeeded_with_warnings', JSON.stringify(j.error ?? j.result));
+      assert.ok(j.result.warnings.some((w: string) => /index 0 on PON 0\/2\/0 is used on the device by HWTCF0F0F0F0.*index 1 was used instead/.test(w)), JSON.stringify(j.result.warnings));
+      const onu = (await call('GET', `/onus/${j.result.onu_id}`, admin)).json();
+      assert.equal(onu.onu_index, 1);
+      assert.equal(onu.provisioning_status, 'provisioned');
+      assert.equal(simOnu('HWTC22223333')?.onu_id, 1);
+      assert.equal(sim.state.onus.find((o) => o.serial === '48575443F0F0F0F0')?.onu_id, 0, 'the unmanaged ONU is untouched');
+      const held = await db.system(async (tx) => (await sql<{ v: number }>`SELECT resource_value AS v FROM prov.resource_allocation WHERE onu_id = ${onu.id} AND resource_type = 'onu_id'`.execute(tx)).rows.map((x) => x.v));
+      assert.deepEqual(held, [1]);
+
+      // Asking for that index explicitly is refused, not silently changed; the ONU is forgotten.
+      const k = (await call('POST', '/onus?wait=30', admin, { olt_id: olt, pon_port_id: port['0/2/0'], serial_number: 'HWTC44445555', onu_index: 0, service_template_id: tpl })).json();
+      assert.equal(k.status, 'failed', JSON.stringify(k));
+      assert.equal(k.error.code, 'resource_exhausted', JSON.stringify(k.error));
+      assert.match(k.error.detail, /index 0 on PON 0\/2\/0 is used on the device by HWTCF0F0F0F0/);
+      assert.equal((await call('GET', '/onus?q=HWTC44445555', admin)).json().data.length, 0);
+      assert.equal(simOnu('HWTC44445555'), undefined);
+
+      assert.equal((await call('DELETE', `/onus/${onu.id}?wait=30`, admin)).json().status, 'succeeded');
+    } finally {
+      sim.state.onus = sim.state.onus.filter((o) => o.serial !== '48575443F0F0F0F0');
+    }
+  });
+
   test('validation: duplicates, unknown OLT profile, wrong port', async () => {
     assert.equal((await call('POST', '/onus', admin, { olt_id: olt, pon_port_id: port['0/2/0'], serial_number: '48575443DEADBEEF', service_template_id: tpl })).statusCode, 409);
     assert.equal((await call('POST', '/onus', admin, { olt_id: olt, pon_port_id: port['0/2/0'], serial_number: 'NOPE', service_template_id: tpl })).statusCode, 400);
