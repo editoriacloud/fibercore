@@ -22,6 +22,9 @@ admin_psql() {
 }
 
 echo "== 1. type-check, build, unit tests"
+# The web UI first (apps/web): type-check, unit tests, static build into apps/web/dist, copied into dist/public.
+npm run build --prefix "$REPO_ROOT/apps/web"
+npm test --prefix "$REPO_ROOT/apps/web"
 npx tsc -p .
 node build.mjs
 

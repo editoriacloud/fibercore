@@ -312,6 +312,14 @@ describe('module 8', needsDb, () => {
     assert.equal(pu[0].pon_port, '0/1/3');
     assert.ok((await call('GET', '/reports/alarms', admin)).json().data.some((r: any) => r.type === 'onu.los'));
     assert.equal((await call('GET', '/reports/signal?limit=2', admin)).json().data.length, 2);
+    // Dashboard aggregates (FC-P9-001): bands add up to the provisioned ONUs; histogram bins are clamped whole dBm.
+    const lv = (await call('GET', '/reports/signal-levels', admin)).json().data;
+    const total = st.data.reduce((a: number, r: any) => a + r.total, 0);
+    assert.equal(lv.reduce((a: number, r: any) => a + r.onus, 0), total);
+    const h = (await call('GET', '/reports/signal-histogram', admin)).json().data;
+    assert.ok(h.every((r: any) => Number.isInteger(r.rx_dbm_floor) && r.rx_dbm_floor >= -35 && r.rx_dbm_floor <= -5));
+    const withRx = (await call('GET', '/reports/signal?limit=1000', admin)).json().data.filter((r: any) => r.onu_rx_dbm !== null).length;
+    assert.equal(h.reduce((a: number, r: any) => a + r.onus, 0), withRx);
   });
 
   // ---------------------------------------------------------------- realtime scope

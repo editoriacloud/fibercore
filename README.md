@@ -14,8 +14,8 @@ no native add-ons, and Redis and Docker are optional.
 
 ```bash
 git clone <this repository> fibercore && cd fibercore
-npm install                 # installs the server's dependencies (server/)
-npm run build               # builds the single-file server: server/dist/server.js
+npm install                 # installs the server's and the web UI's dependencies
+npm run build               # builds the web UI, then the single-file server: server/dist/ (UI in server/dist/public)
 
 # A database owned by a normal (non-superuser) login:
 sudo -u postgres psql -c "CREATE ROLE fibercore LOGIN PASSWORD 'change-me'" \
@@ -29,7 +29,7 @@ npm start                   # applies migrations, then listens on PORT (3000)
 ```
 
 On first start the log prints a **setup token**; you can also get it with `npm run setup-token`.
-Create the first company and administrator with it:
+Open `http://localhost:3000` and the web UI walks you through setup with it. The same works over the API:
 
 ```bash
 curl -s localhost:3000/api/v1/setup -H 'content-type: application/json' -d '{
@@ -38,7 +38,7 @@ curl -s localhost:3000/api/v1/setup -H 'content-type: application/json' -d '{
   "admin":  { "email": "admin@example.net", "display_name": "Admin", "password": "a long passphrase here" } }'
 ```
 
-The answer contains an access token for the API. The web UI (Phase 6 design) will use the same endpoints.
+The web UI uses exactly these endpoints; everything it does can also be scripted over the API.
 
 Other ways to run it (cPanel/Passenger, systemd, Docker Compose, reverse proxies) are in the
 [deployment design](docs/phase-7/01-deployment-design.md) with ready-made files in [`server/deploy/`](server/deploy/).
@@ -47,7 +47,8 @@ A prebuilt release (no build step, for cPanel uploads) is in [`deliverables/`](d
 | Command | What it does |
 |---|---|
 | `npm install` | Install dependencies |
-| `npm run build` | Build `server/dist/` (the deployable artefact) |
+| `npm run build` | Build the web UI and `server/dist/` (the deployable artefact) |
+| `npm run dev:web` | Web UI dev server with live reload, proxying the API to `FC_DEV_API` (default `http://localhost:3000`) |
 | `npm start` | Run the server with `./.env` |
 | `npm run migrate` | Apply database migrations only |
 | `npm run keygen` | Print a new master key |
@@ -55,7 +56,7 @@ A prebuilt release (no build step, for cPanel uploads) is in [`deliverables/`](d
 | `node server/dist/server.js audit-verify` | Check every tenant's audit hash chain (exit 1 if broken) |
 | `node server/dist/server.js reset-password <email>` | Give a locked-out user a temporary password |
 | `node server/dist/server.js backup` | Encrypted database dump to `data/backups` (needs `pg_dump`); `backup list`, `restore <file> --yes`, `backup-decrypt <file> <out>` |
-| `node server/dist/server.js simulate-olt` | Run a simulated Huawei MA5800 on SSH port 2222 (user/password `admin`) to try FiberCore without hardware; set `FC_DEVICE_HOST_ALLOW=127.0.0.1` on the server to manage it |
+| `node server/dist/server.js simulate-olt` | Run a simulated Huawei MA5800 on SSH port 2222 (user/password `admin`) to try FiberCore without hardware (`--onus 300 --chaos` for a realistic, changing fleet); set `FC_DEVICE_HOST_ALLOW=127.0.0.1` on the server to manage it |
 | `npm test` | Unit and integration tests (set `FC_TEST_DATABASE_URL` to an empty database to include the database tests) |
 | `npm run verify` | Full check: tests, end-to-end on the built artefact, container image (needs local PostgreSQL; Docker optional) |
 
@@ -72,6 +73,7 @@ fibercore/
 │   ├── test/               unit and integration tests
 │   ├── deploy/             Dockerfile, Compose, systemd, Caddy, nginx, env.example
 │   └── verify.sh           full verification script
+├── apps/web/               the web UI (React SPA), built into server/dist/public and served same-origin
 ├── packages/driver-sdk/    OLT driver SDK: contracts, safe command builder, plan executor, CLI engine, simulator
 ├── packages/drivers/       drivers bundled with the server: Huawei SmartAX, generic SNMP
 ├── docs/                   design documents, one folder per phase, and the decision log
@@ -98,4 +100,5 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
   - Module 6 — [Provisioning and discovery](docs/phase-8/06-provisioning.md) *(approved)*
   - Module 7 — [Telemetry and faults](docs/phase-8/07-telemetry-faults.md) *(approved)*
   - Module 8 — [Backups, webhooks, search, ODN, reports, realtime scope, collector](docs/phase-8/08-integration-odn-reports.md) *(approved)*
+- Phase 9 — [Web UI, increment 1](docs/phase-9/01-web-ui.md) *(proposed)*: setup, sign-in, dashboard, ONUs, ONU detail, authorize, OLTs, alarms and incidents, jobs
 - [Architecture decision log](docs/decisions.md)

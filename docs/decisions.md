@@ -112,3 +112,12 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D106 | 2026-12-17 | Collector v1 forwards SNMP traps with heartbeats and revocable tokens; polling through collectors deferred. | P8-8 §8 | Approved |
 | D107 | 2026-12-17 | Database backups: encrypted `pg_dump` (AES-256-GCM, key sealed by master key); `backup`, `restore --yes`, `backup-decrypt`; optional leader schedule, off by default. | P8-8 §8 | Approved |
 | D108 | 2026-12-17 | Realtime filtered by permission family and OLT scope; constraint violations mapped to API problems; splitter incidents at ≥ 2 ONUs and 75 % of a subtree, highest splitter wins, PON incident first. | P8-8 §8 | Approved |
+| D109 | 2026-12-17 | Web UI in `apps/web` in the same repository; root `npm run build` puts it in `server/dist/public`; one artefact for all targets. | P9-1 §8 | Proposed |
+| D110 | 2026-12-17 | Plain CSS over the Phase 6 tokens from the verified prototype instead of Tailwind (amends D37). | P9-1 §8 | Proposed |
+| D111 | 2026-12-17 | Native `<dialog>` and an own drawer with an inert background; Radix only where needed (amends D37). | P9-1 §8 | Proposed |
+| D112 | 2026-12-17 | Thin hand-written API client and types checked by e2e; generated types arrive with a contract-conformance test (amends D29 for the UI). | P9-1 §8 | Proposed |
+| D113 | 2026-12-17 | Small accessible SVG charts with keyboard readout and table view; ECharts lazy-loaded later for large series. | P9-1 §8 | Proposed |
+| D114 | 2026-12-17 | Server serves the UI from memory: gzip once, immutable hashed assets, SPA fallback except API/health/metrics, strict CSP without inline. | P9-1 §8 | Proposed |
+| D115 | 2026-12-17 | Realtime in the UI only marks queries stale (batched per second); hidden tabs disconnect. | P9-1 §8 | Proposed |
+| D116 | 2026-12-17 | Authorize `dry_run` (contract fix), `signal-levels` and `signal-histogram` reports, `simulate-olt --onus/--chaos`. | P9-1 §8 | Proposed |
+| D117 | 2026-12-17 | UI quality gate `apps/web/test/e2e.mjs` (axe WCAG 2.2 AA, console/CSP, overflow, flows) before every release; verify builds and unit-tests the UI. | P9-1 §8 | Proposed |

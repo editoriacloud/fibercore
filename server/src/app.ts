@@ -3,12 +3,12 @@
  * modules. Separate from main.ts so tests can build it and use app.inject().
  */
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './platform/config.ts';
 import type { Database } from './platform/db.ts';
 import { installErrorHandling } from './platform/errors.ts';
+import { installWebUi } from './platform/webui.ts';
 
 export interface AppDeps {
   readonly cfg: Config;
@@ -51,6 +51,7 @@ export function buildApp(d: AppDeps): FastifyInstance {
     reply.header('x-frame-options', 'DENY');
     if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
     if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
+    else if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-cache');
     // While draining, close each connection after its response (FC-P7-001 §7.4).
     if (d.isDraining()) reply.header('connection', 'close');
   });
@@ -83,9 +84,7 @@ export function buildApp(d: AppDeps): FastifyInstance {
   });
   app.get('/api/v1/version', async () => ({ version: d.version, node: process.version, roles: [...cfg.roles] }));
 
-  const indexPath = resolve(d.appDir, 'public/index.html');
-  const indexHtml = existsSync(indexPath) ? readFileSync(indexPath, 'utf8') : '<!doctype html><title>FiberCore</title><p>FiberCore is running.</p>';
-  app.get('/', async (_req, reply) => reply.type('text/html; charset=utf-8').header('content-security-policy', "default-src 'self'; frame-ancestors 'none'").send(indexHtml));
+  installWebUi(app, resolve(d.appDir, 'public'));
 
   if (cfg.testRoutes) {
     app.get('/__test/slow', async (req) => {
