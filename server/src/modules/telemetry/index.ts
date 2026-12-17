@@ -15,7 +15,8 @@ export const telemetryModule: FcModule = {
     ctx.routes(telemetryRoutes(ctx.db));
     ctx.job('olt.poll_status', (j) => pollStatus(deps, j));
     ctx.job('olt.poll_optical', (j) => pollOptical(deps, j));
-    ctx.periodic('telemetry.schedule', 30_000, async () => { await schedulePolls(ctx.db); });
+    // Every 5 s, so the check adds at most 5 s to an OLT's poll interval (NFR-PERF-004: detection within one interval + 30 s).
+    ctx.periodic('telemetry.schedule', 5_000, async () => { await schedulePolls(ctx.db); });
     ctx.periodic('telemetry.rollup', 10 * 60_000, () => rollUp(ctx.db));
     // Finished scheduled jobs (polls, discovery) are kept a day: they are high-volume and carry no history the time series lack.
     ctx.periodic('telemetry.purge_jobs', 60 * 60_000, async () => {

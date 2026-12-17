@@ -28,6 +28,8 @@ export interface Config {
   /** Direct/session-mode connection for advisory locks (migrations, leadership). Defaults to databaseUrl. */
   readonly databaseSessionUrl: string | null;
   readonly databasePoolMax: number;
+  /** Jobs one worker process runs at once. Device jobs mostly wait on the network, so this can exceed the pool size. */
+  readonly workerConcurrency: number;
   readonly redisUrl: string | null;
   readonly masterKey: Buffer | null;
   readonly publicUrl: string | null;
@@ -213,6 +215,7 @@ export function loadConfig(opts: LoadOptions): Config {
     databaseUrl,
     databaseSessionUrl: databaseSessionUrl ?? databaseUrl,
     databasePoolMax: int('DATABASE_POOL_MAX', TIER_DEFAULTS[tier].poolMax, 1, 500),
+    workerConcurrency: int('FC_WORKER_CONCURRENCY', TIER_DEFAULTS[tier].poolMax > 5 ? 8 : 2, 1, 256),
     redisUrl: secret('REDIS_URL'),
     masterKey,
     publicUrl,
@@ -246,6 +249,7 @@ export function redacted(cfg: Config): Record<string, unknown> {
     databaseUrl: url(cfg.databaseUrl),
     databaseSessionUrl: cfg.databaseSessionUrl === cfg.databaseUrl ? '(same as databaseUrl)' : url(cfg.databaseSessionUrl),
     databasePoolMax: cfg.databasePoolMax,
+    workerConcurrency: cfg.workerConcurrency,
     redisUrl: url(cfg.redisUrl),
     masterKey: cfg.masterKey ? '***' : null,
     publicUrl: cfg.publicUrl,

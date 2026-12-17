@@ -220,4 +220,16 @@ describe('device API', needsDb, () => {
     assert.ok(!queued.includes(olt), 'synced recently');
     await until(async () => true);
   });
+
+  test('two OLTs importing the same ONUs at once: both syncs succeed and each serial is imported once', async () => {
+    const make = async (name: string) => (await call('POST', '/olts', admin, { name, mgmt_host: '127.0.0.1', ssh_port: sim.sshPort, transports: ['ssh'], cli_credential_id: cred, lifecycle: 'active' })).json().id as string;
+    const [a, b] = [await make('TWIN-A'), await make('TWIN-B')];
+    const jobs = await Promise.all([a, b].map(async (id) => (await call('POST', `/olts/${id}/sync?wait=30`, admin, { import_onus: true })).json()));
+    assert.deepEqual(jobs.map((j) => j.status), ['succeeded', 'succeeded'], JSON.stringify(jobs.map((j) => j.error)));
+    const rows = (await db.system((tx) => sql<{ serial_number: string; n: number }>`SELECT serial_number, count(*)::int AS n FROM inv.onu WHERE olt_id IN (${a}, ${b}) AND deleted_at IS NULL GROUP BY 1`.execute(tx))).rows;
+    assert.equal(rows.length, sim.state.onus.length, 'every ONU on the device imported');
+    assert.ok(rows.every((r) => r.n === 1), 'no serial twice');
+    const imported = jobs.reduce((n, j) => n + j.result.onus_imported, 0);
+    assert.equal(imported, sim.state.onus.length, 'the second OLT skipped what the first imported');
+  });
 });

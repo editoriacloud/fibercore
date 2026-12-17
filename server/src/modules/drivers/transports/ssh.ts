@@ -57,6 +57,8 @@ export function openSsh(o: SshOptions): Promise<SshConnection> {
       if (/handshake|algorithm/i.test(e.message)) return fail(new DriverError('device_unreachable', `SSH handshake with ${o.host} failed (${e.message}). Old OLTs may need legacy algorithms enabled in the driver settings.`, { retryable: false }));
       fail(new DriverError('device_unreachable', `SSH to ${o.host}:${o.port} failed: ${(e as NodeJS.ErrnoException).code ?? e.message}`));
     });
+    // A CLI session is many small request/answer exchanges: send each at once rather than waiting to batch (Nagle).
+    client.on('connect', () => client.setNoDelay(true));
     client.on('keyboard-interactive', (_n, _i, _l, prompts, finish) => finish(prompts.map(() => o.password ?? '')));
     try {
       client.connect({
