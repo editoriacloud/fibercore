@@ -104,11 +104,26 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D98 | 2026-12-16 | Scheduled read-only poll commands are not audited (changes and failures are); finished scheduled jobs deleted after 24 h. | P8-7 §7 | Approved |
 | D99 | 2026-12-16 | `telemetry:read` maps to `onu:read`/`olt:read`, `alarm:acknowledge` to `alarm:ack`; thresholds and maintenance windows need `alarm:clear` tenant-wide. | P8-7 §7 | Approved |
 | D100 | 2026-12-16 | Trap receiver authenticates by source address, off by default (cPanel), UDP 162 in Docker Compose. | P8-7 §7 | Approved |
-| D101 | 2026-12-17 | OLT config backups store normalised text once per content (gzip, SHA-256); snapshot per run with `changed` and diff summary; `configuration.changed`; 24 h schedule; retention 30/400 days, newest kept. | P8-8 §8 | Proposed |
-| D102 | 2026-12-17 | Viewing and taking OLT backups need `olt:backup` (API design's `config:read`/`config:backup` mapped to it). | P8-8 §8 | Proposed |
-| D103 | 2026-12-17 | Webhook retries 10 s…hourly for 24 h then dead; 4xx (not 408/429) dead after 3; disable after 24 h continuous failure; events kept 7 days; SSRF guard with admin-only private/HTTP flags. | P8-8 §8 | Proposed |
-| D104 | 2026-12-17 | `/search` needs authentication, results by per-type read permission and scope; reports need `report:read` plus the data's read permission; JSON or CSV. | P8-8 §8 | Proposed |
-| D105 | 2026-12-17 | ODN read with `odn:read` at any scope; writes by site scope; PON tree by OLT scope; loss model: typical PLC losses, 0.5 dB connectors, 0.1 dB splices, class B+ 28 dB. | P8-8 §8 | Proposed |
-| D106 | 2026-12-17 | Collector v1 forwards SNMP traps with heartbeats and revocable tokens; polling through collectors deferred. | P8-8 §8 | Proposed |
-| D107 | 2026-12-17 | Database backups: encrypted `pg_dump` (AES-256-GCM, key sealed by master key); `backup`, `restore --yes`, `backup-decrypt`; optional leader schedule, off by default. | P8-8 §8 | Proposed |
-| D108 | 2026-12-17 | Realtime filtered by permission family and OLT scope; constraint violations mapped to API problems; splitter incidents at ≥ 2 ONUs and 75 % of a subtree, highest splitter wins, PON incident first. | P8-8 §8 | Proposed |
+| D101 | 2026-12-17 | OLT config backups store normalised text once per content (gzip, SHA-256); snapshot per run with `changed` and diff summary; `configuration.changed`; 24 h schedule; retention 30/400 days, newest kept. | P8-8 §8 | Approved |
+| D102 | 2026-12-17 | Viewing and taking OLT backups need `olt:backup` (API design's `config:read`/`config:backup` mapped to it). | P8-8 §8 | Approved |
+| D103 | 2026-12-17 | Webhook retries 10 s…hourly for 24 h then dead; 4xx (not 408/429) dead after 3; disable after 24 h continuous failure; events kept 7 days; SSRF guard with admin-only private/HTTP flags. | P8-8 §8 | Approved |
+| D104 | 2026-12-17 | `/search` needs authentication, results by per-type read permission and scope; reports need `report:read` plus the data's read permission; JSON or CSV. | P8-8 §8 | Approved |
+| D105 | 2026-12-17 | ODN read with `odn:read` at any scope; writes by site scope; PON tree by OLT scope; loss model: typical PLC losses, 0.5 dB connectors, 0.1 dB splices, class B+ 28 dB. | P8-8 §8 | Approved |
+| D106 | 2026-12-17 | Collector v1 forwards SNMP traps with heartbeats and revocable tokens; polling through collectors deferred. | P8-8 §8 | Approved |
+| D107 | 2026-12-17 | Database backups: encrypted `pg_dump` (AES-256-GCM, key sealed by master key); `backup`, `restore --yes`, `backup-decrypt`; optional leader schedule, off by default. | P8-8 §8 | Approved |
+| D108 | 2026-12-17 | Realtime filtered by permission family and OLT scope; constraint violations mapped to API problems; splitter incidents at ≥ 2 ONUs and 75 % of a subtree, highest splitter wins, PON incident first. | P8-8 §8 | Approved |
+| D109 | 2026-12-17 | Web UI in `apps/web` in the same repository; root `npm run build` puts it in `server/dist/public`; one artefact for all targets. | P9-1 §8 | Approved |
+| D110 | 2026-12-17 | Plain CSS over the Phase 6 tokens from the verified prototype instead of Tailwind (amends D37). | P9-1 §8 | Approved |
+| D111 | 2026-12-17 | Native `<dialog>` and an own drawer with an inert background; Radix only where needed (amends D37). | P9-1 §8 | Approved |
+| D112 | 2026-12-17 | Thin hand-written API client and types checked by e2e; generated types arrive with a contract-conformance test (amends D29 for the UI). | P9-1 §8 | Approved |
+| D113 | 2026-12-17 | Small accessible SVG charts with keyboard readout and table view; ECharts lazy-loaded later for large series. | P9-1 §8 | Approved |
+| D114 | 2026-12-17 | Server serves the UI from memory: gzip once, immutable hashed assets, SPA fallback except API/health/metrics, strict CSP without inline. | P9-1 §8 | Approved |
+| D115 | 2026-12-17 | Realtime in the UI only marks queries stale (batched per second); hidden tabs disconnect. | P9-1 §8 | Approved |
+| D116 | 2026-12-17 | Authorize `dry_run` (contract fix), `signal-levels` and `signal-histogram` reports, `simulate-olt --onus/--chaos`. | P9-1 §8 | Approved |
+| D117 | 2026-12-17 | UI quality gate `apps/web/test/e2e.mjs` (axe WCAG 2.2 AA, console/CSP, overflow, flows) before every release; verify builds and unit-tests the UI. | P9-1 §8 | Approved |
+| D118 | 2026-12-17 | Add-OLT wizard composes existing endpoints (test → credential set → OLT → sync → discover); nothing stored before the last step. | P9-2 §8 | Proposed |
+| D119 | 2026-12-17 | Bulk ONU actions run in the browser: one job per ONU, 4 at a time, ineligible skipped, type the count above 50, Stop, failure list. | P9-2 §8 | Proposed |
+| D120 | 2026-12-17 | Rule editor live test runs client-side on the last 50 discovered ONUs with a unit-tested mirror of the server matcher. | P9-2 §8 | Proposed |
+| D121 | 2026-12-17 | Edit ONU changes FiberCore record fields only (If-Match); template change waits for a reprovision endpoint. | P9-2 §8 | Proposed |
+| D122 | 2026-12-17 | Backups tab: compare any two snapshots, diff with visible +/− markers, view and download; no device restore yet. | P9-2 §8 | Proposed |
+| D123 | 2026-12-17 | Template and rule saves last-write-wins until the server checks If-Match on them. | P9-2 §8 | Proposed |

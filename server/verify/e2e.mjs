@@ -91,6 +91,19 @@ try {
     return out.join(', ');
   });
 
+  await check('the web UI is served from the artefact: SPA fallback, hashed assets, CSP', async () => {
+    const home = await fetch(`http://127.0.0.1:${live}/onus/abc?tab=events`);
+    const html = await home.text();
+    assert.equal(home.status, 200);
+    assert.match(html, /<div id="root"><\/div>/, 'built UI missing from dist/public (run npm run build at the repository root)');
+    assert.match(home.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+    const js = /src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1];
+    const a = await fetch(`http://127.0.0.1:${live}${js}`, { headers: { 'accept-encoding': 'gzip' } });
+    assert.equal(a.status, 200);
+    assert.match(a.headers.get('cache-control') ?? '', /immutable/);
+    return `${js}, ${Math.round(Number(a.headers.get('content-length') ?? 0) / 1024)} KiB gzipped`;
+  });
+
   // 4. Graceful shutdown with a request in flight.
   await check('SIGTERM drains an in-flight request, then exits 0', async () => {
     const p = a ?? b;

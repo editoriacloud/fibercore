@@ -4,6 +4,16 @@
 # The runtime image holds only Node.js and the single-file build: no npm,
 # no compiler, no node_modules. Same artefact as the cPanel/systemd tarball.
 
+FROM node:22-alpine AS web
+# The web UI (apps/web): static files, built once, served by the server same-origin (FC-P9-001).
+WORKDIR /src/apps/web
+COPY apps/web/package.json apps/web/package-lock.json ./
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi \
+ && npm ci --no-audit --no-fund
+COPY apps/web/ ./
+RUN npm run build
+
 FROM node:22-alpine AS build
 WORKDIR /src/server
 COPY server/package.json server/package-lock.json ./
@@ -19,7 +29,8 @@ COPY packages/driver-sdk/src ../packages/driver-sdk/src
 COPY packages/drivers/src ../packages/drivers/src
 COPY server/deploy ./deploy
 COPY server/build.mjs ./
-ARG FC_VERSION=0.8.0-dev
+COPY --from=web /src/apps/web/dist ../apps/web/dist
+ARG FC_VERSION=0.9.0-dev
 RUN FC_VERSION=$FC_VERSION node build.mjs
 
 FROM node:22-alpine AS runtime

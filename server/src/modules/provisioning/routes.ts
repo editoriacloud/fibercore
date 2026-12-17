@@ -151,7 +151,7 @@ export function provisioningRoutes(db: Database, deps: EngineDeps, cursors: Curs
 
     api.post('/discovery/unauthorized-onus/:id/authorize', {
       config: { permission: 'discovery:authorize' },
-      schema: { params: idParams(), querystring: { type: 'object', additionalProperties: false, properties: { ...WAIT } },
+      schema: { params: idParams(), querystring: { type: 'object', additionalProperties: false, properties: { ...WAIT, dry_run: { type: 'boolean', default: false } } },
         body: { type: 'object', additionalProperties: false, required: ['service_template_id'], properties: {
           service_template_id: UUID, service_template_version: { type: 'integer', minimum: 1 }, model_id: UUID, onu_index: { type: 'integer', minimum: 0, maximum: 1023 },
           description: DESC, external_ref: EXT, address: DESC, overrides: OVERRIDES, location: LOCATION } } },
@@ -163,12 +163,12 @@ export function provisioningRoutes(db: Database, deps: EngineDeps, cursors: Curs
         if (d.status === 'authorizing') throw new Problem('conflict', 'This ONU is already being authorized.');
         if (!d.serial_number) throw new Problem('capability_not_supported', 'Only serial-number authorization is supported in this release.');
         const r = await createProvision(tx, deps, {
-          tenantId: p.tenantId, actor: actor(p), requestId: String(req.id), oltId: d.olt_id, ponPortId: d.pon_port_id, serial: d.serial_number, templateId: b.service_template_id, unauthorizedId: d.id,
+          tenantId: p.tenantId, actor: actor(p), requestId: String(req.id), oltId: d.olt_id, ponPortId: d.pon_port_id, serial: d.serial_number, templateId: b.service_template_id, unauthorizedId: d.id, dryRun: (req.query as { dry_run: boolean }).dry_run,
           ...(b.service_template_version ? { templateVersion: b.service_template_version } : {}), ...(b.model_id ? { modelId: b.model_id } : {}), ...(b.onu_index !== undefined ? { onuIndex: b.onu_index } : {}),
           ...(b.description ? { description: b.description } : {}), ...(b.external_ref ? { externalRef: b.external_ref } : {}), ...(b.address ? { address: b.address } : {}),
           ...(b.overrides ? { overrides: b.overrides } : {}), ...(b.location ? { location: b.location } : {}),
         });
-        await auditInTx(req, tx, { action: 'onu.authorize', targetType: 'onu', targetId: r.onuId, metadata: { job_id: r.job.id, unauthorized_onu_id: d.id, serial_number: d.serial_number, template_id: b.service_template_id } });
+        if (!(req.query as { dry_run: boolean }).dry_run) await auditInTx(req, tx, { action: 'onu.authorize', targetType: 'onu', targetId: r.onuId, metadata: { job_id: r.job.id, unauthorized_onu_id: d.id, serial_number: d.serial_number, template_id: b.service_template_id } });
         return r.job;
       });
       poke();

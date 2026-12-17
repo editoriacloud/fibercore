@@ -104,6 +104,18 @@ const REPORTS: Record<string, Report> = {
       ${ONU_FROM} WHERE ${onuScope(p, 'onu:read')} ${oltFilter(q)} ${q.level ? sql`AND coalesce(tl.signal_level, 'unknown') = ANY(${String(q.level).split(',')}::text[])` : sql``}
       ORDER BY tl.onu_rx_dbm ASC NULLS LAST, u.serial_number LIMIT ${Number(q.limit ?? 1000)}`,
   },
+  'signal-levels': {
+    title: 'ONUs per signal band', permission: 'onu:read', params: { olt_id: UUID },
+    columns: ['signal_level', 'onus'],
+    run: (p, q) => sql`SELECT coalesce(tl.signal_level, 'unknown') AS signal_level, count(*)::int AS onus
+      ${ONU_FROM} WHERE ${onuScope(p, 'onu:read')} AND u.provisioning_status IN ('provisioned', 'drift') ${oltFilter(q)} GROUP BY 1 ORDER BY 1`,
+  },
+  'signal-histogram': {
+    title: 'ONU receive power distribution (1 dB bins, clamped to -35..-5 dBm)', permission: 'onu:read', params: { olt_id: UUID },
+    columns: ['rx_dbm_floor', 'onus'],
+    run: (p, q) => sql`SELECT greatest(-35, least(-5, floor(tl.onu_rx_dbm)))::int AS rx_dbm_floor, count(*)::int AS onus
+      ${ONU_FROM} WHERE ${onuScope(p, 'onu:read')} AND tl.onu_rx_dbm IS NOT NULL ${oltFilter(q)} GROUP BY 1 ORDER BY 1`,
+  },
   'pon-utilisation': {
     title: 'PON port utilisation', permission: 'olt:read', params: { olt_id: UUID, min_pct: { type: 'number', minimum: 0, maximum: 100 } },
     columns: ['olt_name', 'pon_port_id', 'pon_port', 'technology', 'onus', 'max_onus', 'utilisation_pct', 'online', 'oper_state'],

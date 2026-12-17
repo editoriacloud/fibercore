@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P8-008 |
 | Phase     | 8 — Backend modules (module 8 of 8, FC-P7-001 §15) |
-| Status    | **Proposed** (D101–D108), awaiting approval |
+| Status    | **Approved 2026-12-17** (D101–D108) |
 | Date      | 2026-12-17 |
 | Inputs    | SRS FR-CFG-001…004, FR-WHK-001…009, FR-ODN-001…008, FR-RPT, FR-SYS-003; DB design (`cfg.*`, `intg.*`, `odn.*`, `inv.search_doc`, `ops.collector`); API design FC-P4-001 §10 (events, webhooks, realtime); deployment FC-P7-001 §8 (collector) and §11 (backups); D51–D100 |
 | Code      | [`server/src/modules/config/`](../../server/src/modules/config/) (OLT backups, diff, database backups), [`webhooks/`](../../server/src/modules/webhooks/), [`odn/`](../../server/src/modules/odn/), [`reports/`](../../server/src/modules/reports/) (search and reports), [`collector/`](../../server/src/modules/collector/), [`iam/realtime-scope.ts`](../../server/src/modules/iam/realtime-scope.ts), splitter correlation in [`faults/engine.ts`](../../server/src/modules/faults/engine.ts); migration [`270_module8.sql`](../../server/migrations/270_module8.sql); Huawei `display current-configuration` in [`packages/drivers/src/huawei/`](../../packages/drivers/src/huawei/); tests [`server/test/module8.test.ts`](../../server/test/module8.test.ts) |

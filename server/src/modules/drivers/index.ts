@@ -8,7 +8,7 @@ import { enqueue } from '../../platform/jobs.ts';
 import { DriverRegistry } from './registry.ts';
 import { driverRoutes } from './routes.ts';
 import { scheduleSyncs, syncOlt, testConnection } from './service.ts';
-import { BUNDLED_DRIVERS } from './sdk.ts';
+import { BUNDLED_DRIVERS, defaultHuaweiState, type HuaweiSimState } from './sdk.ts';
 import { startSimulator } from './simulator-server.ts';
 
 export { DriverRegistry } from './registry.ts';
@@ -35,18 +35,47 @@ export const driversModule: FcModule = {
   commands: {
     'simulate-olt': {
       noDatabase: true,
-      help: 'Run a simulated Huawei MA5800 on SSH (and Telnet) for trying FiberCore without hardware: simulate-olt [--ssh-port 2222] [--telnet-port 2323] [--host 127.0.0.1] [--user admin] [--password admin]',
+      help: 'Run a simulated Huawei MA5800 on SSH (and Telnet) for trying FiberCore without hardware: simulate-olt [--ssh-port 2222] [--telnet-port 2323] [--host 127.0.0.1] [--user admin] [--password admin] [--onus N] [--chaos]. --onus adds N ONUs (a few LOS, offline or weak) and 4 waiting for authorization; --chaos changes one ONU\'s state every 15 s.',
       async run(_ctx, args) {
         const arg = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
+        const state = defaultHuaweiState();
+        const extra = Math.max(0, Math.min(4000, Number(arg('onus') ?? 0) || 0));
+        if (extra) populate(state, extra);
         const sim = await startSimulator({
           host: arg('host') ?? '127.0.0.1', sshPort: Number(arg('ssh-port') ?? 2222), telnetPort: arg('telnet-port') ? Number(arg('telnet-port')) : null,
-          username: arg('user') ?? 'admin', password: arg('password') ?? 'admin',
+          username: arg('user') ?? 'admin', password: arg('password') ?? 'admin', state,
         });
+        const chaos = args.includes('--chaos') && state.onus.length ? setInterval(() => {
+          const o = state.onus[Math.floor(Math.random() * state.onus.length)]!;
+          o.state = o.state === 'online' ? (Math.random() < 0.5 ? 'LOS' : 'offline') : 'online';
+          if (o.state !== 'online') o.down_cause = o.state === 'LOS' ? 'LOS' : 'dying-gasp';
+        }, 15_000) : null;
         process.stdout.write(`simulated OLT ready: ssh port ${sim.sshPort}${sim.telnetPort ? `, telnet port ${sim.telnetPort}` : ''} (user ${arg('user') ?? 'admin'}). Ctrl-C to stop.\n`);
         await new Promise<void>((r) => { process.once('SIGINT', r); process.once('SIGTERM', r); });
+        if (chaos) clearInterval(chaos);
         await sim.close();
         return 0;
       },
     },
   },
 };
+
+/** Deterministic demo fleet: ONUs spread over slots 1–2, mostly online, some LOS, offline or weak; plus ONUs waiting for authorization. */
+function populate(state: HuaweiSimState, n: number) {
+  let seed = 42;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const used = new Set(state.onus.map((o) => `${o.slot}/${o.port}/${o.onu_id}`));
+  for (let i = 0; i < n; i++) {
+    const slot = 1 + (i % 2); const port = Math.floor(i / 2) % 16; let id = Math.floor(i / 32);
+    while (used.has(`${slot}/${port}/${id}`)) id++;
+    used.add(`${slot}/${port}/${id}`);
+    const r = rnd();
+    const st: 'online' | 'offline' | 'LOS' = r < 0.04 ? 'LOS' : r < 0.07 ? 'offline' : 'online';
+    const rx = -14 - rnd() * 11 - (rnd() < 0.06 ? 4 : 0);
+    const serial = `48575443${(0x10000000 + i).toString(16).toUpperCase().slice(-8)}`;
+    state.onus.push({ slot, port, onu_id: id, serial, state: st, rx: Math.round(rx * 100) / 100, description: `Cust ${2000 + i}`, ...(st === 'offline' ? { down_cause: 'dying-gasp' } : {}) });
+  }
+  for (const b of state.boards) if (b.ports) for (const p of b.ports) if (p.type === 'GPON') p.state = 'Online';
+  const models = ['EG8145V5', 'HG8245H', 'EG8141A5', 'HG8310M'];
+  for (let i = 0; i < 4; i++) state.autofind.push({ slot: 2, port: i, serial: `48575443F00D${(0xA0 + i).toString(16).toUpperCase()}00`.slice(0, 16), equipment: models[i]!, software: 'V5R020C00S100' });
+}

@@ -2263,10 +2263,10 @@ paths:
     get:
       tags: [Reports]
       operationId: runReport
-      summary: Run a report (onu-status, signal, pon-utilisation, olt-inventory, alarms); each also needs the read permission of its data
+      summary: Run a report (onu-status, signal, signal-levels, signal-histogram, pon-utilisation, olt-inventory, alarms); each also needs the read permission of its data
       x-permission: report:read
       parameters:
-        - { name: report, in: path, required: true, schema: { type: string, enum: [onu-status, signal, pon-utilisation, olt-inventory, alarms] } }
+        - { name: report, in: path, required: true, schema: { type: string, enum: [onu-status, signal, signal-levels, signal-histogram, pon-utilisation, olt-inventory, alarms] } }
         - { name: format, in: query, schema: { type: string, enum: [json, csv], default: json } }
       responses:
         '200': { description: 'JSON { report, title, generated_at, columns, data } or text/csv.' }

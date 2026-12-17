@@ -90,6 +90,13 @@ describe('provisioning API', needsDb, () => {
     assert.equal(list[0].serial_number, 'HWTCDEADBEEF');
     assert.equal(list[0].pon_port, (await call('GET', `/olts/${olt}/ports?kind=pon`, admin)).json().data.find((p: any) => p.id === port['0/1/1']).name);
 
+    // Preview (FC-P9-001): the plan with exact commands; nothing sent, the ONU stays pending, nothing audited.
+    const pv = (await call('POST', `/discovery/unauthorized-onus/${list[0].id}/authorize?dry_run=true&wait=30`, admin, { service_template_id: tpl, description: 'Cust 2001', overrides: { cvlan: 10 } })).json();
+    assert.equal(pv.status, 'succeeded', JSON.stringify(pv.error));
+    assert.equal(pv.dry_run, true);
+    assert.match(pv.plan.map((x: any) => x.commands.join('\n')).join('\n'), /ont add 1 \d+ sn-auth HWTCDEADBEEF/);
+    assert.equal((await call('GET', `/discovery/unauthorized-onus?olt_id=${olt}`, admin)).json().data[0].status, 'pending');
+    assert.equal((await call('GET', '/audit-entries?action=onu.authorize', admin)).json().data.length, 0);
     const r = await call('POST', `/discovery/unauthorized-onus/${list[0].id}/authorize?wait=30`, admin, { service_template_id: tpl, description: 'Cust 2001', overrides: { cvlan: 10 } });
     assert.equal(r.statusCode, 200, r.body);
     const j = r.json();
