@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-002 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Submitted for approval** (D142–D147) |
+| Status    | **Approved 2026-12-17** (D142–D147) |
 | Date      | 2026-12-17 |
 | Inputs    | Project brief (inventory: "ODFs, patch panels, SFPs, warehouses, technicians, splicing records, asset history"), SRS FR-INV-021…025 and FR-ODN-004, API design FC-P4-001 §12.2 (Stock), FC-P10-001 §4 |
 | Artifacts | [`290_stock_plant.sql`](../../server/migrations/290_stock_plant.sql), [`inventory/stock.ts`](../../server/src/modules/inventory/stock.ts), [`odn/plant.ts`](../../server/src/modules/odn/plant.ts), [`test/plant.test.ts`](../../server/test/plant.test.ts), [`fibercore-v1.yaml`](../phase-4/openapi/fibercore-v1.yaml), [`routes/stock.tsx`](../../apps/web/src/routes/stock.tsx), [`routes/plant.tsx`](../../apps/web/src/routes/plant.tsx), [`lib/stock.ts`](../../apps/web/src/lib/stock.ts) |

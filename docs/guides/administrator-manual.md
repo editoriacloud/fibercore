@@ -1,0 +1,115 @@
+# FiberCore OSS — Administrator Manual
+
+| Field | Value |
+|---|---|
+| Document | FC-GUIDE-ADM |
+| Applies to | 0.9.0-dev |
+| Audience | Tenant administrators: the people who set FiberCore up for their organisation |
+| See also | [User manual](user-manual.md), [Operations manual](operations-manual.md) (the server side), [Security guide](security-guide.md) |
+
+Administration happens in the web UI (Administration group in the sidebar) or through the API with the same permissions. Every change described here is written to the **audit log**.
+
+---
+
+## 1. Concepts
+
+| Term | Meaning |
+|---|---|
+| Tenant | Your organisation. All data is isolated per tenant in the database (row-level security). A FiberCore server can hold several tenants |
+| Site | A place: a central office, a POP, a cabinet. OLTs belong to sites |
+| Role | A named set of permissions. Built-in roles are kept up to date by FiberCore; you can add custom roles |
+| Scope | A role is given organisation-wide or limited to a site or an OLT |
+| Job | Any action on a device. Runs in the background with steps, rollback and an audit trail |
+| Driver | The vendor-specific part that speaks to an OLT. It declares what it can do (capabilities) |
+
+## 2. First steps after installation
+
+1. **Complete setup** (the first page after installation): setup token from the server log, organisation name, first administrator. See the [Deployment guide](deployment-guide.md) §4.
+2. **Turn on two-step sign-in** for yourself (My account).
+3. **Add an OLT:** OLTs → **Add OLT**. Four steps:
+   1. *Connection:* name, address, SSH or Telnet and port, credentials (new, or a saved credential set).
+   2. *Detect:* FiberCore connects and shows the driver, model, firmware, how sure it is, and the OLT's SSH host key. You cannot continue until a driver recognises the OLT.
+   3. *Capabilities:* what this driver can and cannot do on this OLT.
+   4. *Create:* saves the OLT, then syncs and **imports the ONUs already on it**. Then run discovery or go to Unconfigured ONUs.
+
+   Nothing is saved before step 4. An OLT that only answers SNMP can still be added with the generic driver (identity and uptime only).
+4. **Create service templates** (Service templates → New): OLT line and service profiles (suggested from the OLT's own profiles), VLANs and services.
+5. **Optional: auto-authorization rules** (Service templates → Rules): match serial prefixes (e.g. `HWTC`), model globs (e.g. `EG8145*`) and OLTs to a template. Lowest priority number first; first match wins. The live test shows which of the last 50 discovered ONUs a rule would match before you save it.
+6. **Add users** (§3) and, if you integrate other systems, **API keys** (§4) and **webhooks** (§5).
+7. **Check alarm thresholds** (§6).
+8. **Document the fibre network** as you go (Fibre network, Map) and set up **Stock** warehouses and technicians.
+
+## 3. Users and roles
+
+**Administration → Users and roles.**
+
+- **Add user:** name, email, temporary password, "must change password at first sign-in" (on by default), "must set up two-step sign-in", roles. Give the temporary password to the person by a separate channel.
+- **Manage** a user: roles, two-step requirement, **Reset password**, **Sign out everywhere**, **Remove two-step sign-in** (lost phone: they set it up again at next sign-in), **Disable/Enable**. Disabling signs the user out at once; their API keys keep working until revoked.
+- You cannot change your own roles or disable yourself.
+
+Built-in roles:
+
+| Role | For |
+|---|---|
+| Platform administrator | Everything, including platform operations (driver management) |
+| Tenant administrator | Everything within the tenant |
+| Network engineer | OLTs, templates, configuration, ODN, stock and the whole ONU lifecycle, raw CLI |
+| NOC operator | Read everything; acknowledge and clear alarms; diagnostics, ONU reboot, OLT sync |
+| Provisioning agent | Discover, authorize and manage ONUs |
+| Field technician | ONU read, diagnostics, reboot and authorize; ODN edit; stock read |
+| Storekeeper | Warehouses, technicians and stock movements |
+| Planner | ODN/GIS editing, reports, stock read |
+| Auditor | Read-only, plus the audit log |
+| Reseller | ONU lifecycle within delegated resources |
+| Integration | A template for API keys: ONU lifecycle, reads and webhooks |
+
+**Custom roles** (Roles tab): permissions are grouped by area with a description each. You can only grant permissions you hold. A role still assigned cannot be deleted. Scoped assignments (a role for one site or one OLT) are made through the API (`roles: [{ role_key, scope_type, scope_id }]`) and shown in the UI.
+
+Principle: give each person the smallest role that lets them work. Raw CLI (`olt:cli`) and configuration restore are powerful; keep them to network engineers.
+
+## 4. API keys
+
+**Administration → API keys → New API key.**
+
+- **Name** it after the system that uses it ("Billing", "Grafana").
+- **Scopes:** start from a preset ("Billing / CRM", "Monitoring (read-only)") or pick areas or single permissions. An area box grants `area:*`, including permissions added in later versions.
+- **Allowed addresses:** IP or CIDR blocks the key may be used from. Use them.
+- **Expiry date**, and **live** or **test**.
+- The secret (`fc_live_…`) is **shown once**. Store it in the other system's secret store.
+- **Revoke** (type the key's name) the moment a key leaks or a system is retired.
+
+## 5. Webhooks
+
+Webhooks push events (ONU online/offline, signal low, provisioning finished, alarms, incidents, stock moved …) to other systems.
+
+**Administration → Webhooks → New webhook:** name, https URL, events (by family; `onu.*` means all ONU events including future ones), optional OLT filter, timeout. "Allow http" and "allow private address" exist for internal receivers and need `tenant:update`.
+
+- The **signing secret** is shown once. Receivers must check the `fibercore-signature` header (see the [Plugin and integration guide](plugin-guide.md) §3).
+- **Deliveries:** every attempt with status, headers and a body excerpt; **Send test event**; **Redeliver**.
+- Failed deliveries are retried with back-off for 24 hours; then the endpoint is **disabled** and a `webhook.disabled` event is sent. Fix the receiver and **Resume**.
+- **Rotate signing secret** keeps the old one valid for 24 hours so receivers can switch without losing events.
+
+## 6. Alarm settings and maintenance
+
+**Administration → Alarm settings.**
+
+- **Optical thresholds:** built-in defaults, your network-wide values, and per-OLT overrides, each with warning, critical and hysteresis (so an ONU at the edge does not flap). The page explains the order of precedence.
+- **Maintenance windows:** choose OLTs and a time range, optionally silence notifications and webhooks. Cancel a planned window or end a running one early.
+
+## 7. Audit log
+
+**Administration → Audit log.** Every change and every device command, with who, when, from where and what changed. Filter by action (`onu.*`), outcome, actor type and dates. Each entry shows its place in a **hash chain**: **Verify chain** proves nothing was altered or removed. **Export CSV/JSON** exports exactly what the filters show. Auditors can read it but not change anything.
+
+## 8. Configuration backups of OLTs
+
+FiberCore backs up each OLT's running configuration every 24 hours by default (the server operator sets the interval) and whenever you press **Back up config**. OLT → **Config backups** compares snapshots and shows what changed and when. Restoring a configuration to the device is not offered in this release; use the downloaded `.cfg` with the vendor's tools if needed.
+
+## 9. When something goes wrong
+
+| Problem | Where to look |
+|---|---|
+| An action failed | Jobs → open the job: each step, the command and the device's answer, and the rollback |
+| An OLT is unreachable | Alarms; Jobs (the last sync). After a board or controller swap the SSH host key changes and FiberCore refuses to connect until the stored key is cleared (`DELETE /api/v1/olts/{id}/ssh-host-key`) |
+| A user cannot sign in | Users → Manage: reset password, remove two-step sign-in. Server side: `node server.js reset-password <email>` |
+| A webhook stopped | Webhooks → Deliveries |
+| Someone changed something | Audit log |
