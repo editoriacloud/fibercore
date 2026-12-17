@@ -85,7 +85,8 @@ export function onuRoutes(db: Database, cursors: Cursors) {
         oper_state: { type: 'string', pattern: '^[a-z_]+(,[a-z_]+)*$' }, admin_state: { type: 'string', enum: ['enabled', 'disabled', 'suspended'] },
         provisioning_status: { type: 'string', enum: ['pending', 'provisioning', 'provisioned', 'failed', 'deprovisioning', 'drift'] }, model_id: { type: 'string', format: 'uuid' },
         serial_number: { type: 'string', maxLength: 16 }, mac_address: { type: 'string', maxLength: 17 }, loid: { type: 'string', maxLength: 64 }, external_ref: { type: 'string', maxLength: 128 },
-        tag: { type: 'string', maxLength: 50 }, q: { type: 'string', minLength: 2, maxLength: 100 }, signal_level: { type: 'string', pattern: '^(ok|warning|critical|overload|unknown)(,(ok|warning|critical|overload|unknown))*$' } } } },
+        tag: { type: 'string', maxLength: 50 }, q: { type: 'string', minLength: 2, maxLength: 100 },
+        bbox: { type: 'string', pattern: '^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$', description: 'minLng,minLat,maxLng,maxLat: only ONUs with a location inside' }, signal_level: { type: 'string', pattern: '^(ok|warning|critical|overload|unknown)(,(ok|warning|critical|overload|unknown))*$' } } } },
     }, async (req) => {
       const p = principalOf(req);
       const q = req.query as Record<string, string | undefined> & { limit: number };
@@ -97,6 +98,7 @@ export function onuRoutes(db: Database, cursors: Cursors) {
       if (q.olt_id) f.push(sql`u.olt_id = ${q.olt_id}`);
       if (q.pon_port_id) f.push(sql`u.pon_port_id = ${q.pon_port_id}`);
       if (q.site_id) f.push(sql`o.site_id = ${q.site_id}`);
+      if (q.bbox) { const [w, so, e, n] = q.bbox.split(',').map(Number); f.push(sql`u.lng BETWEEN ${w} AND ${e} AND u.lat BETWEEN ${so} AND ${n}`); }
       if (states) f.push(sql`u.oper_state = ANY(${states}::text[])`);
       if (q.admin_state) f.push(sql`u.admin_state = ${q.admin_state}`);
       if (q.provisioning_status) f.push(sql`u.provisioning_status = ${q.provisioning_status}`);

@@ -1,5 +1,5 @@
 /** Routes mirror the API paths; all view state lives in the URL (D39). */
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, parseSearchWith, stringifySearchWith } from '@tanstack/react-router';
 import { Shell } from './components/shell.tsx';
 import { PageHead } from './components/ui.tsx';
 import { Dashboard } from './routes/dashboard.tsx';
@@ -13,9 +13,14 @@ import { OltWizard } from './routes/olt-wizard.tsx';
 import { Templates } from './routes/templates.tsx';
 import type { AuditSearch } from './lib/admin.ts';
 import { pick } from './lib/search.ts';
+import { t, tk } from './lib/i18n.ts';
+import type { NetworkSearch } from './routes/network.tsx';
+import type { MapSearch } from './routes/map.tsx';
+import type { FieldSearch } from './routes/field.tsx';
 
-const TITLES: Record<string, string> = { '/': 'Dashboard', '/onus': 'ONUs', '/olts': 'OLTs', '/unconfigured': 'Unconfigured ONUs', '/alarms': 'Alarms', '/jobs': 'Jobs', '/olts/new': 'Add OLT', '/templates': 'Service templates',
-  '/admin/users': 'Users and roles', '/admin/api-keys': 'API keys', '/admin/webhooks': 'Webhooks', '/admin/audit': 'Audit log', '/settings/alarms': 'Alarm settings', '/account': 'My account' };
+const TITLES: Record<string, string> = { '/': tk('Dashboard'), '/onus': tk('ONUs'), '/olts': tk('OLTs'), '/unconfigured': tk('Unconfigured ONUs'), '/alarms': tk('Alarms'), '/jobs': tk('Jobs'), '/olts/new': tk('Add OLT'), '/templates': tk('Service templates'),
+  '/admin/users': tk('Users and roles'), '/admin/api-keys': tk('API keys'), '/admin/webhooks': tk('Webhooks'), '/admin/audit': tk('Audit log'), '/settings/alarms': tk('Alarm settings'), '/account': tk('My account'),
+  '/network': tk('Network'), '/map': tk('Map'), '/field': tk('Field') };
 
 const root = createRootRoute({
   component: () => <Shell><Outlet /></Shell>,
@@ -25,7 +30,7 @@ const r = <P extends string>(path: P, component: () => React.ReactNode) => creat
 
 const dashboard = r('/', Dashboard);
 const onus = createRoute({ getParentRoute: () => root, path: '/onus', component: OnuList,
-  validateSearch: (s: Record<string, unknown>): OnuSearch => pick(s, ['q', 'oper_state', 'signal_level', 'olt_id', 'admin_state'] as const) });
+  validateSearch: (s: Record<string, unknown>): OnuSearch => pick(s, ['q', 'oper_state', 'signal_level', 'olt_id', 'admin_state', 'cols'] as const) });
 const onu = createRoute({ getParentRoute: () => root, path: '/onus/$onuId', component: OnuDetail,
   validateSearch: (s: Record<string, unknown>): { tab?: string } => pick(s, ['tab'] as const, 20) });
 const unconfigured = r('/unconfigured', Unconfigured);
@@ -44,20 +49,31 @@ const adminAudit = createRoute({ getParentRoute: () => root, path: '/admin/audit
   validateSearch: (s: Record<string, unknown>): AuditSearch => pick(s, ['action', 'outcome', 'actor_type', 'from', 'to'] as const, 100) });
 const settingsAlarms = createRoute({ getParentRoute: () => root, path: '/settings/alarms', component: lazyRouteComponent(() => import('./routes/settings-alarms.tsx'), 'SettingsAlarms') });
 const account = createRoute({ getParentRoute: () => root, path: '/account', component: lazyRouteComponent(() => import('./routes/account.tsx'), 'Account') });
+const network = createRoute({ getParentRoute: () => root, path: '/network', component: lazyRouteComponent(() => import('./routes/network.tsx'), 'Network'),
+  validateSearch: (s: Record<string, unknown>): NetworkSearch => pick(s, ['olt', 'port', 'tab'] as const, 40) });
+const map = createRoute({ getParentRoute: () => root, path: '/map', component: lazyRouteComponent(() => import('./routes/map.tsx'), 'MapPage'),
+  validateSearch: (s: Record<string, unknown>): MapSearch => pick(s, ['lat', 'lng', 'z', 'layers', 'sel', 'list'] as const, 60) });
+const field = createRoute({ getParentRoute: () => root, path: '/field', component: lazyRouteComponent(() => import('./routes/field.tsx'), 'Field'),
+  validateSearch: (s: Record<string, unknown>): FieldSearch => pick(s, ['q', 'onu'] as const, 100) });
 const alarms = createRoute({ getParentRoute: () => root, path: '/alarms', component: Alarms,
   validateSearch: (s: Record<string, unknown>): { tab?: string; severity?: string } => pick(s, ['tab', 'severity'] as const, 40) });
 const jobs = createRoute({ getParentRoute: () => root, path: '/jobs', component: Jobs,
   validateSearch: (s: Record<string, unknown>): { job?: string; status?: string } => pick(s, ['job', 'status'] as const, 40) });
 
 export const router = createRouter({
-  routeTree: root.addChildren([dashboard, onus, onu, unconfigured, olts, oltNew, olt, templates, alarms, jobs, adminUsers, adminKeys, adminWebhooks, adminAudit, settingsAlarms, account]),
+  routeTree: root.addChildren([dashboard, onus, onu, unconfigured, olts, oltNew, olt, templates, alarms, jobs, adminUsers, adminKeys, adminWebhooks, adminAudit, settingsAlarms, account, network, map, field]),
   defaultPreload: 'intent',
   scrollRestoration: true,
+  // Every search value is a plain string: keep `?z=16` and `?q=12345` as typed
+  // instead of the default JSON encoding (`?z=%2216%22`).
+  parseSearch: parseSearchWith(() => { throw new Error('plain'); }),
+  stringifySearch: stringifySearchWith(String),
 });
 
 router.subscribe('onResolved', ({ toLocation }) => {
   const base = '/' + (toLocation.pathname.split('/')[1] ?? '');
-  document.title = `${TITLES[toLocation.pathname] ?? TITLES[base] ?? 'FiberCore'} · FiberCore`;
+  const title = TITLES[toLocation.pathname] ?? TITLES[base];
+  document.title = `${title ? t(title) : 'FiberCore'} · FiberCore`;
 });
 
 declare module '@tanstack/react-router' {

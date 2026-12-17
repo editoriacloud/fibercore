@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P9-003 |
 | Phase     | 9 — Web UI |
-| Status    | Draft for approval (D124–D130) |
+| Status    | **Approved 2026-12-17** (D124–D130) |
 | Date      | 2026-12-17 |
 | Inputs    | FC-P9-001 and FC-P9-002 (approved), UI/UX design FC-P6-001, API FC-P4-001, backend modules FC-P8-001 (identity and access), FC-P8-005 (faults), FC-P8-006 (telemetry), FC-P8-007 (webhooks and audit) |
 | Artifacts | [`admin-users.tsx`](../../apps/web/src/routes/admin-users.tsx), [`admin-keys.tsx`](../../apps/web/src/routes/admin-keys.tsx), [`admin-webhooks.tsx`](../../apps/web/src/routes/admin-webhooks.tsx), [`admin-audit.tsx`](../../apps/web/src/routes/admin-audit.tsx), [`settings-alarms.tsx`](../../apps/web/src/routes/settings-alarms.tsx), [`account.tsx`](../../apps/web/src/routes/account.tsx), [`restricted.tsx`](../../apps/web/src/routes/restricted.tsx), [`components/admin.tsx`](../../apps/web/src/components/admin.tsx), [`components/account-forms.tsx`](../../apps/web/src/components/account-forms.tsx), [`lib/admin.ts`](../../apps/web/src/lib/admin.ts), [`test/admin.test.ts`](../../apps/web/test/admin.test.ts) |

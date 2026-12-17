@@ -296,6 +296,33 @@ describe('iam', needsDb, () => {
     assert.equal((await call('GET', '/auth/me', t2)).json().restriction, 'password_change');
   });
 
+  test('own preferences, saved views (own, shared, read-only to others) and UI config', async () => {
+    assert.equal((await call('PATCH', '/auth/me', adminToken, { locale: 'ar', timezone: 'Africa/Nairobi' })).statusCode, 204);
+    const me = (await call('GET', '/auth/me', adminToken)).json();
+    assert.equal(me.locale, 'ar'); assert.equal(me.timezone, 'Africa/Nairobi');
+    assert.equal(code(await call('PATCH', '/auth/me', adminToken, { timezone: 'Mars/Olympus' })), 'validation_failed');
+    assert.equal((await call('PATCH', '/auth/me', adminToken, { locale: null })).statusCode, 204);
+    assert.equal((await call('GET', '/auth/me', adminToken)).json().locale, undefined);
+    assert.deepEqual((await call('GET', '/ui/config', adminToken)).json(), { map: { tile_url: null, attribution: null } });
+
+    const v = await call('POST', '/auth/views', adminToken, { page: 'onus', name: 'Weak signal', query: { rx_below: -27, state: 'online' }, columns: ['serial', 'rx'] });
+    assert.equal(v.statusCode, 201, JSON.stringify(v.json()));
+    assert.equal(v.json().mine, true); assert.deepEqual(v.json().columns, ['serial', 'rx']);
+    assert.equal(code(await call('POST', '/auth/views', adminToken, { page: 'onus', name: 'weak SIGNAL' })), 'duplicate_identifier');
+    assert.equal((await call('POST', '/auth/views', adminToken, { page: 'onus', name: 'x', query: { a: { nested: 1 } } })).statusCode, 400);
+    await mkUser('viewer@acme.test', []);
+    const other = await tokenFor('viewer@acme.test');
+    assert.equal((await call('GET', '/auth/views?page=onus', other)).json().data.length, 0, 'private by default');
+    assert.equal((await call('PATCH', `/auth/views/${v.json().id}`, adminToken, { shared: true, name: 'Weak signal (NOC)' })).json().shared, true);
+    const seen = (await call('GET', '/auth/views?page=onus', other)).json().data;
+    assert.equal(seen.length, 1); assert.equal(seen[0].mine, false); assert.equal(seen[0].owner_name, 'Admin');
+    assert.equal((await call('PATCH', `/auth/views/${v.json().id}`, other, { name: 'mine now' })).statusCode, 404, 'shared views are read-only');
+    assert.equal((await call('DELETE', `/auth/views/${v.json().id}`, other)).statusCode, 404);
+    assert.equal((await call('GET', '/auth/views?page=olts', adminToken)).json().data.length, 0);
+    assert.equal((await call('DELETE', `/auth/views/${v.json().id}`, adminToken)).statusCode, 204);
+    assert.equal((await call('GET', '/auth/views?page=onus', adminToken)).json().data.length, 0);
+  });
+
   test('pagination uses opaque signed cursors', async () => {
     const p1 = (await call('GET', '/users?limit=2', adminToken)).json();
     assert.equal(p1.data.length, 2); assert.equal(p1.page.has_more, true);

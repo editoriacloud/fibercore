@@ -127,10 +127,17 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D121 | 2026-12-17 | Edit ONU changes FiberCore record fields only (If-Match); template change waits for a reprovision endpoint. | P9-2 §8 | Approved |
 | D122 | 2026-12-17 | Backups tab: compare any two snapshots, diff with visible +/− markers, view and download; no device restore yet. | P9-2 §8 | Approved |
 | D123 | 2026-12-17 | Template and rule saves last-write-wins until the server checks If-Match on them. | P9-2 §8 | Approved |
-| D124 | 2026-12-17 | UI assigns roles organisation-wide; scoped assignments shown and preserved, edited via the API until sites have a UI. | P9-3 §7 | Proposed |
-| D125 | 2026-12-17 | Restricted sessions (admin-set password, required two-step) get a full-page step; completing it refreshes the access token. | P9-3 §7 | Proposed |
-| D126 | 2026-12-17 | Two-step set-up shows the setup key and an otpauth:// link; no QR code for now. | P9-3 §7 | Proposed |
-| D127 | 2026-12-17 | Secrets shown once in a highlighted panel with Copy; revoking a key or deleting a webhook needs the name typed. | P9-3 §7 | Proposed |
-| D128 | 2026-12-17 | Administration pages are on-demand chunks; main bundle stays for the daily network screens. | P9-3 §7 | Proposed |
-| D129 | 2026-12-17 | Audit export via the signed-in session with the page's filters; chain verification on demand. | P9-3 §7 | Proposed |
-| D130 | 2026-12-17 | Alarm settings UI covers network-wide and per-OLT thresholds; maintenance windows chosen by OLT. | P9-3 §7 | Proposed |
+| D124 | 2026-12-17 | UI assigns roles organisation-wide; scoped assignments shown and preserved, edited via the API until sites have a UI. | P9-3 §7 | Approved |
+| D125 | 2026-12-17 | Restricted sessions (admin-set password, required two-step) get a full-page step; completing it refreshes the access token. | P9-3 §7 | Approved |
+| D126 | 2026-12-17 | Two-step set-up shows the setup key and an otpauth:// link; no QR code for now. | P9-3 §7 | Approved |
+| D127 | 2026-12-17 | Secrets shown once in a highlighted panel with Copy; revoking a key or deleting a webhook needs the name typed. | P9-3 §7 | Approved |
+| D128 | 2026-12-17 | Administration pages are on-demand chunks; main bundle stays for the daily network screens. | P9-3 §7 | Approved |
+| D129 | 2026-12-17 | Audit export via the signed-in session with the page's filters; chain verification on demand. | P9-3 §7 | Approved |
+| D130 | 2026-12-17 | Alarm settings UI covers network-wide and per-OLT thresholds; maintenance windows chosen by OLT. | P9-3 §7 | Approved |
+| D131 | 2026-12-17 | Saved views and each user's language are stored on the server (`iam.saved_view`, `PATCH /auth/me`); views are private unless shared, shared views are read-only to others. | P9-4 §7 | Proposed |
+| D132 | 2026-12-17 | The map is drawn by FiberCore itself; a tile background only when `FC_MAP_TILE_URL` (https) is set, and only that origin is added to the CSP. No third-party requests by default. | P9-4 §7 | Proposed |
+| D133 | 2026-12-17 | Visible columns live in the URL (`cols=`) and are part of a saved view. | P9-4 §7 | Proposed |
+| D134 | 2026-12-17 | The installable app (PWA) caches only FiberCore's own files, never API responses; it opens on the field view; camera and location allowed by Permissions-Policy. | P9-4 §7 | Proposed |
+| D135 | 2026-12-17 | Translations keyed by English text, loaded per language on demand, no i18n library; en, fr, sw, ar (RTL); extraction continues page by page; a test enforces complete catalogs. | P9-4 §7 | Proposed |
+| D136 | 2026-12-17 | `POST /onus/{id}/read-optical` polls the OLT's optics, reusing a poll queued, running or finished in the last 20 s; permission `onu:read`. | P9-4 §7 | Proposed |
+| D137 | 2026-12-17 | The PON tree is edited in the UI as documentation only (place, move, remove; measured or typical splitter loss); nothing is sent to the OLT. | P9-4 §7 | Proposed |

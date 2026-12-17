@@ -52,7 +52,7 @@ export function Dashboard() {
             <Badge level={SEVERITY[inc.severity]?.level ?? 'critical'} label={`${inc.ref} · ${SEVERITY[inc.severity]?.label ?? inc.severity}`} />
             <strong>{inc.title}</strong>
             <span className="muted">{inc.location?.name ? `at ${inc.location.name} · ` : ''}{num(inc.affected_onu_count)} ONUs affected{inc.confidence !== null ? ` · confidence ${pct(inc.confidence * 100, 0)}` : ''} · since {ago(inc.started_at)}</span>
-            <Link to="/alarms" search={{ tab: 'incidents' }} className="btn sm" style={{ marginLeft: 'auto' }}>Open incidents</Link>
+            <Link to="/alarms" search={{ tab: 'incidents' }} className="btn sm" style={{ marginInlineStart: 'auto' }}>Open incidents</Link>
           </div>
         </section>
       )}
