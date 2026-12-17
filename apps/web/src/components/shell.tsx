@@ -74,6 +74,13 @@ export function Shell({ children }: { children: ReactNode }) {
       { to: '/alarms', label: 'Alarms', icon: 'alarm', perm: 'alarm:read', count: counts.urgent, alert: true },
       { to: '/jobs', label: 'Jobs', icon: 'jobs', perm: 'job:read' },
     ] },
+    { label: 'Administration', items: [
+      { to: '/admin/users', label: 'Users and roles', icon: 'users', perm: 'user:read' },
+      { to: '/admin/api-keys', label: 'API keys', icon: 'key', perm: 'api_key:read' },
+      { to: '/admin/webhooks', label: 'Webhooks', icon: 'webhook', perm: 'webhook:read' },
+      { to: '/admin/audit', label: 'Audit log', icon: 'audit', perm: 'audit:read' },
+      { to: '/settings/alarms', label: 'Alarm settings', icon: 'settings', perm: 'alarm:read' },
+    ] },
   ];
   const isActive = (to: string) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`));
   const liveLabel = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', paused: 'Paused', offline: 'Offline' }[live.status];
@@ -117,8 +124,11 @@ export function Shell({ children }: { children: ReactNode }) {
               <span className="live-dot" aria-hidden="true" /><span className="lbl">{liveLabel}</span><span className="sr-only">{live.paused ? ', press to resume' : ', press to pause'}</span>
             </button>
             <button type="button" className="icon-btn" aria-label={dark ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme(dark ? 'light' : 'dark')}><Icon name={dark ? 'sun' : 'moon'} /></button>
-            <span className="tenant">{me?.display_name}</span>
-            <span className="avatar" aria-hidden="true">{initials(me?.display_name ?? '?')}</span>
+            <Link to="/account" className="me-link" title="My account">
+              <span className="tenant" aria-hidden="true">{me?.display_name}</span>
+              <span className="sr-only">{me?.display_name}, my account</span>
+              <span className="avatar" aria-hidden="true">{initials(me?.display_name ?? '?')}</span>
+            </Link>
             <button type="button" className="icon-btn" aria-label="Sign out" title="Sign out" onClick={() => void logout()}><Icon name="logout" /></button>
           </header>
           <main id="main" className="content" tabIndex={-1} ref={mainRef}>{children}</main>
@@ -135,6 +145,10 @@ const PAGES: { label: string; to: string; perm: string; search?: Record<string, 
   { label: 'Dashboard', to: '/', perm: 'onu:read' }, { label: 'OLTs', to: '/olts', perm: 'olt:read' }, { label: 'ONUs', to: '/onus', perm: 'onu:read' },
   { label: 'Unconfigured ONUs', to: '/unconfigured', perm: 'discovery:read' }, { label: 'Alarms and incidents', to: '/alarms', perm: 'alarm:read' }, { label: 'Jobs', to: '/jobs', perm: 'job:read' },
   { label: 'Service templates', to: '/templates', perm: 'template:read' }, { label: 'Auto-authorization rules', to: '/templates', search: { tab: 'rules' }, perm: 'onu:provision' }, { label: 'Add OLT', to: '/olts/new', perm: 'olt:write' },
+  { label: 'Users and roles', to: '/admin/users', perm: 'user:read' }, { label: 'Roles', to: '/admin/users', search: { tab: 'roles' }, perm: 'role:read' },
+  { label: 'API keys', to: '/admin/api-keys', perm: 'api_key:read' }, { label: 'Webhooks', to: '/admin/webhooks', perm: 'webhook:read' },
+  { label: 'Audit log', to: '/admin/audit', perm: 'audit:read' }, { label: 'Alarm settings and maintenance windows', to: '/settings/alarms', perm: 'alarm:read' },
+  { label: 'My account, password and two-step sign-in', to: '/account', perm: '' },
 ];
 
 /** Command palette (§4.2): combobox + listbox, grouped results, keyboard navigation. */
@@ -149,7 +163,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 150); return () => clearTimeout(t); }, [q]);
   const hits = useQuery({ queryKey: ['search', debounced], enabled: debounced.length >= 2, queryFn: ({ signal }) => api.get<{ data: SearchHit[] }>('/search', { q: debounced, limit: 12 }, signal), placeholderData: (p) => p });
-  const pages = PAGES.filter((p) => canAny(p.perm) && p.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const pages = PAGES.filter((p) => (!p.perm || canAny(p.perm)) && p.label.toLowerCase().includes(q.trim().toLowerCase()));
   const items: { key: string; group: string; label: string; sub?: string | null; status?: string | null; go: () => void }[] = [
     ...(debounced.length >= 2 ? hits.data?.data ?? [] : []).map((h) => ({
       key: `${h.type}:${h.id}`, group: h.type === 'onu' ? 'ONUs' : h.type === 'olt' ? 'OLTs' : 'Other', label: h.label, sub: h.sublabel, status: h.type === 'onu' ? h.status : null,

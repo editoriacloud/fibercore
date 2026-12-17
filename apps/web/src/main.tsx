@@ -6,6 +6,7 @@ import { ApiError } from './lib/api.ts';
 import { SessionProvider, useSession } from './lib/session.tsx';
 import { RealtimeProvider } from './lib/realtime.tsx';
 import { router } from './router.tsx';
+import { Restricted } from './routes/restricted.tsx';
 import { SignedOut } from './routes/auth.tsx';
 import './styles.css';
 
@@ -21,9 +22,10 @@ const queryClient = new QueryClient({
 });
 
 function App() {
-  const { state } = useSession();
+  const { state, me } = useSession();
   if (state === 'loading') return <div className="boot" role="status">Loading FiberCore…</div>;
   if (state === 'signed_out') return <SignedOut />;
+  if (me?.restriction) return <Restricted kind={me.restriction} />;
   return <RealtimeProvider enabled><RouterProvider router={router} /></RealtimeProvider>;
 }
 

@@ -121,9 +121,16 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D115 | 2026-12-17 | Realtime in the UI only marks queries stale (batched per second); hidden tabs disconnect. | P9-1 §8 | Approved |
 | D116 | 2026-12-17 | Authorize `dry_run` (contract fix), `signal-levels` and `signal-histogram` reports, `simulate-olt --onus/--chaos`. | P9-1 §8 | Approved |
 | D117 | 2026-12-17 | UI quality gate `apps/web/test/e2e.mjs` (axe WCAG 2.2 AA, console/CSP, overflow, flows) before every release; verify builds and unit-tests the UI. | P9-1 §8 | Approved |
-| D118 | 2026-12-17 | Add-OLT wizard composes existing endpoints (test → credential set → OLT → sync → discover); nothing stored before the last step. | P9-2 §8 | Proposed |
-| D119 | 2026-12-17 | Bulk ONU actions run in the browser: one job per ONU, 4 at a time, ineligible skipped, type the count above 50, Stop, failure list. | P9-2 §8 | Proposed |
-| D120 | 2026-12-17 | Rule editor live test runs client-side on the last 50 discovered ONUs with a unit-tested mirror of the server matcher. | P9-2 §8 | Proposed |
-| D121 | 2026-12-17 | Edit ONU changes FiberCore record fields only (If-Match); template change waits for a reprovision endpoint. | P9-2 §8 | Proposed |
-| D122 | 2026-12-17 | Backups tab: compare any two snapshots, diff with visible +/− markers, view and download; no device restore yet. | P9-2 §8 | Proposed |
-| D123 | 2026-12-17 | Template and rule saves last-write-wins until the server checks If-Match on them. | P9-2 §8 | Proposed |
+| D118 | 2026-12-17 | Add-OLT wizard composes existing endpoints (test → credential set → OLT → sync → discover); nothing stored before the last step. | P9-2 §8 | Approved |
+| D119 | 2026-12-17 | Bulk ONU actions run in the browser: one job per ONU, 4 at a time, ineligible skipped, type the count above 50, Stop, failure list. | P9-2 §8 | Approved |
+| D120 | 2026-12-17 | Rule editor live test runs client-side on the last 50 discovered ONUs with a unit-tested mirror of the server matcher. | P9-2 §8 | Approved |
+| D121 | 2026-12-17 | Edit ONU changes FiberCore record fields only (If-Match); template change waits for a reprovision endpoint. | P9-2 §8 | Approved |
+| D122 | 2026-12-17 | Backups tab: compare any two snapshots, diff with visible +/− markers, view and download; no device restore yet. | P9-2 §8 | Approved |
+| D123 | 2026-12-17 | Template and rule saves last-write-wins until the server checks If-Match on them. | P9-2 §8 | Approved |
+| D124 | 2026-12-17 | UI assigns roles organisation-wide; scoped assignments shown and preserved, edited via the API until sites have a UI. | P9-3 §7 | Proposed |
+| D125 | 2026-12-17 | Restricted sessions (admin-set password, required two-step) get a full-page step; completing it refreshes the access token. | P9-3 §7 | Proposed |
+| D126 | 2026-12-17 | Two-step set-up shows the setup key and an otpauth:// link; no QR code for now. | P9-3 §7 | Proposed |
+| D127 | 2026-12-17 | Secrets shown once in a highlighted panel with Copy; revoking a key or deleting a webhook needs the name typed. | P9-3 §7 | Proposed |
+| D128 | 2026-12-17 | Administration pages are on-demand chunks; main bundle stays for the daily network screens. | P9-3 §7 | Proposed |
+| D129 | 2026-12-17 | Audit export via the signed-in session with the page's filters; chain verification on demand. | P9-3 §7 | Proposed |
+| D130 | 2026-12-17 | Alarm settings UI covers network-wide and per-OLT thresholds; maintenance windows chosen by OLT. | P9-3 §7 | Proposed |

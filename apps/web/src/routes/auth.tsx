@@ -5,7 +5,7 @@ import { api } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
 import { Button, ErrorBox, Loading } from '../components/ui.tsx';
 
-function Frame({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
+export function Frame({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   return (
     <main className="auth" id="main">
       <div className="auth-card card">

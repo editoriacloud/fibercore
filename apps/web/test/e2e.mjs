@@ -13,6 +13,10 @@
 // ONU, bulk reboot two ONUs, create a template and a rule (with its live test),
 // back up an OLT and compare snapshots. --wizard host:port adds an OLT through
 // the wizard (use a simulator: node server.js simulate-olt --ssh-port 2223).
+// --admin runs the increment-3 flows (FC-P9-003): users (and a forced password
+// change as that user), roles, API keys, webhooks (--hook <url> of a receiver
+// for the test delivery), audit verify and export, thresholds, maintenance,
+// two-step sign-in set-up and removal on My account.
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,6 +38,8 @@ const doAuthorize = process.argv.includes('--authorize');
 const doChanges = process.argv.includes('--changes');
 const wizardAt = process.argv.indexOf('--wizard');
 const wizardTarget = wizardAt > 0 ? process.argv[wizardAt + 1] : null;
+const hookAt = process.argv.indexOf('--hook');
+const hookUrl = hookAt > 0 ? process.argv[hookAt + 1] : null;
 
 const failures = [];
 const passes = [];
@@ -49,7 +55,7 @@ if (!login.access_token) { console.error('API sign-in failed', login); process.e
 const onu = (await api('/onus?limit=1', login.access_token)).data?.[0];
 const olt = (await api('/olts?limit=1', login.access_token)).data?.[0];
 const routes = ['/', '/onus', '/onus?oper_state=los,offline,dying_gasp,power_off', ...(onu ? [`/onus/${onu.id}`, `/onus/${onu.id}?tab=details`] : []),
-  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/alarms', '/alarms?tab=incidents', '/jobs', '/no-such-page'];
+  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/admin/users', '/admin/users?tab=roles', '/admin/api-keys', '/admin/webhooks', '/admin/audit', '/settings/alarms', '/account', '/alarms', '/alarms?tab=incidents', '/jobs', '/no-such-page'];
 
 const browser = await chromium.launch();
 const layouts = [
@@ -161,6 +167,7 @@ for (const l of layouts) {
     }
     if (doChanges) await changes(page);
     if (wizardTarget) await wizard(page);
+    if (process.argv.includes('--admin')) await admin(page);
   }
   await ctx.close();
 }
@@ -225,6 +232,144 @@ async function changes(page) {
     await page.getByRole('button', { name: 'View' }).first().click();
     await page.getByRole('region', { name: 'Configuration text' }).or(page.getByLabel('Configuration text')).first().waitFor({ timeout: 5000 });
     if (shots) await page.screenshot({ path: join(shots, 'olt-backups.png'), fullPage: true });
+  });
+}
+
+function totp(secretB32) {
+  const { createHmac } = require('node:crypto');
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of secretB32.replace(/[\s=]/g, '').toUpperCase()) bits += alpha.indexOf(c).toString(2).padStart(5, '0');
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const h = createHmac('sha1', key).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+async function admin(page) {
+  const stamp = Date.now().toString(36);
+  const email = `e2e-${stamp}@example.net`;
+  const temp = `Temp-Pass-${stamp}-1`;
+  await step('users: add an auditor with a temporary password', async () => {
+    await page.goto(`${BASE}/admin/users`); await settle(page);
+    await page.getByRole('button', { name: 'Add user' }).click();
+    await page.locator('#u-name').fill(`E2E Auditor ${stamp}`);
+    await page.locator('#u-email').fill(email);
+    await page.locator('#u-pw').fill(temp);
+    await page.locator('.drawer').getByLabel(/^Auditor/).check();
+    if (shots) await page.screenshot({ path: join(shots, 'user-new.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Add user' }).click();
+    await page.getByRole('cell', { name: new RegExp(`E2E Auditor ${stamp}`) }).first().waitFor({ timeout: 5000 });
+  });
+  await step('first sign-in: forced password change, then a menu limited to the role', async () => {
+    const ctx2 = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+    const p2 = await ctx2.newPage();
+    await p2.goto(BASE + '/');
+    await p2.getByLabel('Email').fill(email); await p2.getByLabel('Password').fill(temp);
+    await p2.getByRole('button', { name: 'Sign in' }).click();
+    await p2.getByRole('heading', { name: 'Choose your own password' }).waitFor({ timeout: 10_000 });
+    if (shots) await p2.screenshot({ path: join(shots, 'restricted-password.png') });
+    await p2.getByLabel('Current password').fill(temp);
+    await p2.getByLabel('New password', { exact: true }).fill(`${temp}-own`);
+    await p2.getByLabel('New password again').fill(`${temp}-own`);
+    await p2.getByRole('button', { name: 'Save and continue' }).click();
+    await p2.locator('#main.content').waitFor({ timeout: 10_000 });
+    const nav = await p2.locator('.nav').first().textContent();
+    if (!/Audit log/.test(nav)) throw new Error(`unexpected menu: ${nav}`);
+    for (const [path, button] of [['/admin/users', 'Add user'], ['/admin/api-keys', 'New API key'], ['/olts', 'Add OLT']]) {
+      await p2.goto(BASE + path); await p2.locator('.page-head, h1').first().waitFor(); await p2.waitForTimeout(600);
+      if (await p2.getByRole('button', { name: button }).or(p2.getByRole('link', { name: button })).count()) throw new Error(`auditor sees ${button} on ${path}`);
+    }
+    await ctx2.close();
+  });
+  await step('roles: create a custom role from permission families', async () => {
+    await page.goto(`${BASE}/admin/users?tab=roles`); await settle(page);
+    await page.getByRole('button', { name: 'New role' }).click();
+    await page.locator('#r-n').fill(`E2E Role ${stamp}`);
+    await page.locator('.perm-picker legend').filter({ hasText: /^onu/ }).getByRole('checkbox').check();
+    if (shots) await page.screenshot({ path: join(shots, 'role-editor.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('cell', { name: new RegExp(`E2E Role ${stamp}`) }).first().waitFor({ timeout: 5000 });
+  });
+  await step('API keys: create with a preset, secret shown once, then revoke', async () => {
+    await page.goto(`${BASE}/admin/api-keys`); await settle(page);
+    await page.getByRole('button', { name: 'New API key' }).click();
+    await page.locator('#k-name').fill(`E2E key ${stamp}`);
+    await page.getByRole('button', { name: 'Monitoring (read-only)' }).click();
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Create key' }).click();
+    const secret = await page.locator('.secret-row code').textContent({ timeout: 5000 });
+    if (!/^fc_live_/.test(secret ?? '')) throw new Error(`secret ${secret}`);
+    const r = await fetch(`${BASE}/api/v1/olts?limit=1`, { headers: { authorization: `Bearer ${secret}` } });
+    if (r.status !== 200) throw new Error(`key does not work: ${r.status}`);
+    if (shots) await page.screenshot({ path: join(shots, 'api-key-secret.png') });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: `Revoke E2E key ${stamp}` }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill(`E2E key ${stamp}`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click();
+    await page.waitForTimeout(800);
+    const r2 = await fetch(`${BASE}/api/v1/olts?limit=1`, { headers: { authorization: `Bearer ${secret}` } });
+    if (r2.status !== 401) throw new Error(`revoked key still answers ${r2.status}`);
+  });
+  if (hookUrl) await step('webhooks: create, test delivery, attempt details', async () => {
+    await page.goto(`${BASE}/admin/webhooks`); await settle(page);
+    await page.getByRole('button', { name: 'New webhook' }).click();
+    await page.locator('#h-name').fill(`E2E hook ${stamp}`);
+    await page.locator('#h-url').fill(hookUrl);
+    await page.getByLabel(/Allow plain http/).check();
+    await page.getByLabel(/Allow a private/).check();
+    if (shots) await page.screenshot({ path: join(shots, 'webhook-editor.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.secret-row code').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: `Deliveries of E2E hook ${stamp}` }).click();
+    await page.getByRole('button', { name: 'Send test event' }).click();
+    await page.locator('.deliveries').getByText('fibercore.ping').first().click({ timeout: 10_000 });
+    await page.locator('.attempts').getByText(/HTTP 200/).first().waitFor({ timeout: 5000 });
+    if (shots) await page.screenshot({ path: join(shots, 'webhook-deliveries.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Close' }).click();
+  });
+  await step('audit: verify the chain, filter, export CSV', async () => {
+    await page.goto(`${BASE}/admin/audit`); await settle(page);
+    await page.getByRole('button', { name: 'Verify chain' }).click();
+    await page.getByText('Chain intact').waitFor({ timeout: 10_000 });
+    await page.locator('#a-out').selectOption('success'); await settle(page);
+    const dl = page.waitForEvent('download', { timeout: 10_000 });
+    await page.getByRole('button', { name: 'Export CSV' }).click();
+    if (!/\.csv$/.test((await dl).suggestedFilename())) throw new Error('no csv');
+    await page.locator('tbody .linkish').first().click();
+    if (shots) await page.screenshot({ path: join(shots, 'audit.png') });
+  });
+  if (olt) await step('alarm settings: OLT threshold override and a maintenance window', async () => {
+    await page.goto(`${BASE}/settings/alarms`); await settle(page);
+    const old = page.getByRole('button', { name: new RegExp(`^Remove .* for OLT ${olt.name}$`) });
+    if (await old.count()) { await old.first().click(); await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click(); await page.waitForTimeout(800); }
+    await page.getByRole('button', { name: 'Add OLT override' }).click();
+    await page.locator('#t-o').selectOption(olt.id);
+    await page.locator('#t-w').fill('-24'); await page.locator('#t-c').fill('-26.5');
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('cell', { name: `OLT ${olt.name}` }).first().waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Plan maintenance' }).click();
+    await page.locator('#mw-n').fill(`E2E splice ${stamp}`);
+    await page.locator('.drawer').getByLabel(olt.name).check();
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Plan' }).click();
+    await page.getByRole('cell', { name: `E2E splice ${stamp}` }).first().waitFor({ timeout: 5000 });
+    if (shots) await page.screenshot({ path: join(shots, 'alarm-settings.png'), fullPage: true });
+  });
+  await step('my account: turn two-step sign-in on with a real code, then off', async () => {
+    await page.goto(`${BASE}/account`); await settle(page);
+    await page.getByRole('button', { name: 'Set up', exact: true }).click();
+    await page.getByRole('button', { name: 'Set up two-step sign-in' }).click();
+    const key = await page.getByLabel('Setup key').textContent({ timeout: 5000 });
+    await page.locator('#totp-code').fill(totp(key));
+    await page.getByRole('button', { name: 'Turn on' }).click();
+    await page.getByRole('group', { name: 'Recovery codes' }).waitFor({ timeout: 5000 });
+    if (shots) await page.screenshot({ path: join(shots, 'totp-codes.png') });
+    await page.getByRole('button', { name: 'I have saved my codes' }).click();
+    await page.getByRole('button', { name: 'Turn off…' }).click();
+    await page.locator('#mfa-pw').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+    await page.getByRole('button', { name: 'Set up', exact: true }).waitFor({ timeout: 5000 });
   });
 }
 
