@@ -1,7 +1,7 @@
 # FiberCore OSS — progress
 
 Where the project stands, what works today, how it was verified, and what comes next.
-Updated at every step. Last update: **2026-12-17, Phase 10 step 5** (version `0.9.0-dev`).
+Updated at every step. Last update: **2026-12-17, Phase 10 step 6** (version `0.9.0-dev`).
 
 ## 1. Summary
 
@@ -33,9 +33,10 @@ They run side by side in one fleet through the same API, templates and screens. 
 | 10.2 | Physical plant and stock | Approved | [FC-P10-002](docs/phase-10/02-physical-plant-and-stock.md) |
 | 10.3 | The documentation set (manuals, BRD, diagrams) | Approved | [FC-P10-003](docs/phase-10/03-documentation-set.md) |
 | 10.4 | Whole-system verification and hardening | Approved | [FC-P10-004](docs/phase-10/04-verification-and-hardening.md) |
-| 10.5 | ZTE ZXA10 driver, driver settings validated against the driver's schema | **Proposed** (D155–D159) | [FC-P10-005](docs/phase-10/05-zte-driver.md) |
+| 10.5 | ZTE ZXA10 driver, driver settings validated against the driver's schema | Approved | [FC-P10-005](docs/phase-10/05-zte-driver.md) |
+| 10.6 | Load test at the G6 size (500 OLTs, 100,000 ONUs), with the fixes it found | **Proposed** (D160–D166) | [FC-P10-006](docs/phase-10/06-load-test.md) |
 
-The [decision log](docs/decisions.md) holds all 159 decisions: D1–D154 are approved and D155–D159 are proposed.
+The [decision log](docs/decisions.md) holds all 166 decisions: D1–D159 are approved and D160–D166 are proposed.
 
 ## 3. Verification
 
@@ -43,16 +44,17 @@ All of these ran on 2026-12-17 against the code in this commit.
 
 | Check | Command | Result |
 |---|---|---|
-| Unit and integration tests | `npm test` (with `FC_TEST_DATABASE_URL`) | Server **165/165** (real PostgreSQL, row-level security, as a non-superuser), driver SDK **37/37**, drivers **21/21** (Huawei 10, ZTE 11), SDK **6/6**, web **35/35** |
+| Unit and integration tests | `npm test` (with `FC_TEST_DATABASE_URL`) | Server **166/166** (real PostgreSQL, row-level security, as a non-superuser), driver SDK **37/37**, drivers **21/21** (Huawei 10, ZTE 11), SDK **6/6**, web **35/35** |
 | Type checks | `npm run typecheck` | Clean in all five packages |
 | API document | `npx @redocly/cli@1 lint` | Valid; a contract test checks that every served route is documented |
 | Browser checks: every page in light, dark and phone layouts, and every flow | `node apps/web/test/e2e.mjs --authorize --changes --wizard … --zte … --admin --hook … --field --plant` | **162/162** with two Huawei simulators and one ZTE simulator |
+| Load test at the G6 size: 500 simulated OLTs (400 Huawei, 100 ZTE), 100,005 ONUs | `node server/load/run.mjs …` ([FC-P10-006](docs/phase-10/06-load-test.md)) | Onboarded in 82 s; all OLTs polled, longest gap between status polls 129 s (target 150 s); reads p95 60 ms, p99 83 ms while polling; ingestion 77,000 rows/s. Mixed-read throughput 543 req/s on one shared 4 vCPU host (target 1,000 with PostgreSQL on its own node): **not met** |
 | Release verification against the built artefact | `FC_VERIFY_DOCKER=0 npm run verify` | **ALL CHECKS PASSED**, 14/14 end-to-end |
 | Container image | `npm run verify` with Docker | **Not run in this environment** (no Docker) |
 
 What `verify.sh` proves against the artefact, copied to an empty folder with no `node_modules`:
 
-- two instances race to migrate, and exactly one applies the 23 migrations;
+- two instances race to migrate, and exactly one applies the 24 migrations;
 - scheduler leader failover takes 233 ms;
 - Socket.IO works over long-polling and over WebSocket;
 - the UI and the API document are served with their CSP: 212 operations, 145 paths;
@@ -70,20 +72,20 @@ What `verify.sh` proves against the artefact, copied to an empty folder with no 
 
 | | |
 |---|---|
-| Database | 23 migrations, 107 tables in 13 schemas, 101 with forced row-level security per tenant |
+| Database | 24 migrations, 107 tables in 13 schemas, 101 with forced row-level security per tenant |
 | API | 212 operations on 145 paths served; 5 more designed and marked planned |
 | Permissions and roles | 50 permissions, 11 built-in roles, plus custom roles with scopes |
 | Webhook events | 52 event types, CloudEvents, HMAC-signed |
 | Web UI | 23 pages, light and dark themes, phone layout, keyboard navigation |
 | Code (TypeScript) | Server 11.7k lines, web UI 7.6k, driver SDK 1.9k, drivers 1.5k, typed SDK |
-| Tests | 36 test files, 264 tests, 162 browser checks |
+| Tests | 36 test files, 265 tests, 162 browser checks, a fleet load test |
 | Documentation | 39 documents, about 7,700 lines: design record per phase, 11 guides, decision log |
 
 ## 5. What is next
 
 These features are designed but not built yet. The guides name them where a reader would look for them (D149). In order of business value:
 
-1. **Load test at the goal G6 size** (500 OLTs, 100,000 ONUs) with simulators, then tune polling and the API from the measurements.
+1. **Read throughput (NFR-PERF-002)**: prepared statements, since planning costs about 11 times more than execution on simple reads, and a few seconds of caching for the dashboard figures. Then a load test with PostgreSQL on its own node.
 2. **Polling through remote collectors.** Today a collector forwards SNMP traps and heartbeats; polling through it is planned (D106).
 3. **ZTE on a real device**, to move it from `experimental` to certified with captured fixtures; then **VSOL and other drivers** through the same SDK.
 4. **Helm chart** (Kubernetes runs today from the documented rules).
@@ -96,7 +98,7 @@ These features are designed but not built yet. The guides name them where a read
 - Device changes are certified on Huawei. ZTE is complete but `experimental` until run against a real C320/C600. Other vendors are monitored read-only through SNMP.
 - ZTE: SN authentication only (no password/LOID), no ONU factory reset, GPON only.
 - The container image stage of `verify.sh` was not run in this environment. Run `npm run verify` where Docker is available before a production release.
-- Not yet load-tested at the goal G6 size: see §5, item 2.
+- Scale is measured on simulators (FC-P10-006), not yet on 500 real OLTs. Mixed-read throughput per API instance is below the SRS target on a shared 4 vCPU host: see §5, item 1.
 
 ## 7. Where to start
 

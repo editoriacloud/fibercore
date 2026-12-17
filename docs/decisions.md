@@ -163,3 +163,10 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D157 | 2026-12-17 | On ZTE a template's line profile names the T-CONT profile; the service profile is unused. | P10-5 §3 | Approved |
 | D158 | 2026-12-17 | A vendor-neutral simulator server; `simulate-olt --vendor huawei\|zte`. | P10-5 §3 | Approved |
 | D159 | 2026-12-17 | Driver settings are validated against the driver's `settings_schema` on OLT create/update; `GET /drivers` returns the schema; the UI builds the settings form from it. | P10-5 §3 | Approved |
+| D160 | 2026-12-17 | The load test is part of the product: `simulate-olt --olts N` (fleet with unique serials) and `server/load/run.mjs` / `ingest.mjs`, each run reporting against the SRS targets. | P10-6 §5 | Proposed |
+| D161 | 2026-12-17 | `FC_WORKER_CONCURRENCY` sets jobs at once per worker; tier defaults 2 / 8 / 32 (device jobs mostly wait on OLTs). | P10-6 §5 | Proposed |
+| D162 | 2026-12-17 | SSH and Telnet device connections send without write batching (`noDelay`); the network simulator sends whole segments. | P10-6 §5 | Proposed |
+| D163 | 2026-12-17 | Polls write telemetry set-based (one statement per table per poll); the poll scheduler runs every 5 s. | P10-6 §5 | Proposed |
+| D164 | 2026-12-17 | ONU import is race-safe: the unique index decides between concurrent imports; the loser counts the ONU as skipped. | P10-6 §5 | Proposed |
+| D165 | 2026-12-17 | Under the RLS policy (`is_system() OR tenant_id = …`), list indexes lead with filtered or sorted columns, not `tenant_id`; migration 300 adds the active-alarm list index. | P10-6 §5 | Proposed |
+| D166 | 2026-12-17 | At the G6 size: API and workers in separate processes, `FC_TIER=large`, PostgreSQL on its own node; tier table gives measured figures. | P10-6 §5 | Proposed |

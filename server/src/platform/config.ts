@@ -50,10 +50,15 @@ export interface Config {
 }
 
 /** Per-tier defaults (FC-P7-001 §4). Explicit variables always win. */
-export const TIER_DEFAULTS: Record<Tier, { poolMax: number }> = {
-  small: { poolMax: 5 },
-  standard: { poolMax: 20 },
-  large: { poolMax: 40 },
+/**
+ * Per-tier defaults. Jobs mostly wait on OLTs, so a worker runs more jobs at once than it has
+ * database connections; `large` assumes workers in their own processes (FC-P10-006: 500 OLTs
+ * and 100,000 ONUs polled with 32 at once).
+ */
+export const TIER_DEFAULTS: Record<Tier, { poolMax: number; workerConcurrency: number }> = {
+  small: { poolMax: 5, workerConcurrency: 2 },
+  standard: { poolMax: 20, workerConcurrency: 8 },
+  large: { poolMax: 40, workerConcurrency: 32 },
 };
 
 export class ConfigError extends Error {
@@ -215,7 +220,7 @@ export function loadConfig(opts: LoadOptions): Config {
     databaseUrl,
     databaseSessionUrl: databaseSessionUrl ?? databaseUrl,
     databasePoolMax: int('DATABASE_POOL_MAX', TIER_DEFAULTS[tier].poolMax, 1, 500),
-    workerConcurrency: int('FC_WORKER_CONCURRENCY', TIER_DEFAULTS[tier].poolMax > 5 ? 8 : 2, 1, 256),
+    workerConcurrency: int('FC_WORKER_CONCURRENCY', TIER_DEFAULTS[tier].workerConcurrency, 1, 256),
     redisUrl: secret('REDIS_URL'),
     masterKey,
     publicUrl,

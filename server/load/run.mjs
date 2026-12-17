@@ -18,7 +18,7 @@
  * own `pg`. Usage: node load/run.mjs --help
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,9 +36,11 @@ const HELP = `node load/run.mjs [options]
   --base-port P           first simulator SSH port (default 20000; keep the fleet below 32768, where Linux
                           starts giving out ports for outgoing connections)
   --server JS             server.js that runs the simulators (default ../dist/server.js)
+  --key-dir DIR           simulator SSH host keys; reuse the same folder for later runs against the same OLTs,
+                          or FiberCore refuses the changed keys (default OUT/simulator-keys)
   --chaos                 each simulated OLT changes one ONU's state every 15 s
   --soak-minutes M        polling and API reads (default 15)
-  --readers N             concurrent API readers during the soak (default 8)
+  --readers N             concurrent API readers during the soak (default 8; 0 measures polling alone)
   --burst-seconds S       high-concurrency read phase (default 30; 0 skips it)
   --burst-readers N       concurrent readers in the burst (default 64)
   --status-interval S     status poll interval set on every OLT (default 120, the product default)
@@ -66,6 +68,7 @@ const o = {
   serverPids: (arg('server-pids', '') ?? '').split(',').filter(Boolean).map(Number),
   metricsUrls: (arg('metrics-urls', '') ?? '').split(',').filter(Boolean),
   warmupMax: num('warmup-max-minutes', 20),
+  keyDir: arg('key-dir'),
 };
 if (!o.metricsUrls.length) o.metricsUrls.push(`${o.url}/metrics`);
 if (o.basePort + o.huawei + o.zte > 32768) { console.error('the simulator ports must stay below 32768 (outgoing connections use the ports above): lower --base-port'); process.exit(64); }
@@ -106,7 +109,7 @@ const children = [];
 function startFleet(vendor, count, port) {
   if (!count) return Promise.resolve();
   return new Promise((ok, fail) => {
-    const keyDir = join(o.out, 'simulator-keys');
+    const keyDir = o.keyDir ? resolve(o.keyDir) : join(o.out, 'simulator-keys');
     const c = spawn(process.execPath, [o.server, 'simulate-olt', '--vendor', vendor, '--olts', String(count), '--onus', String(o.onus), '--ssh-port', String(port), '--key-dir', keyDir, ...(o.chaos ? ['--chaos'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
     children.push(c);
     c.stdout.on('data', (d) => { if (/simulated OLT ready/.test(String(d))) { log(String(d).trim()); ok(); } });
@@ -145,22 +148,22 @@ async function sampleMetrics() {
 // ---------------------------------------------------------------------------
 const TICK = 100; // USER_HZ on Linux
 const procTicks = (pid) => { try { const f = readFileSync(`/proc/${pid}/stat`, 'utf8'); const r = f.slice(f.lastIndexOf(')') + 2).split(' '); return Number(r[11]) + Number(r[12]); } catch { return 0; } };
-const commOf = (pid) => { try { return readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); } catch { return ''; } };
 function cpuSnapshot() {
   const host = readFileSync('/proc/stat', 'utf8').split('\n')[0].trim().split(/\s+/).slice(1).map(Number);
-  const pids = readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number);
   return {
     at: Date.now(), hostBusy: host.reduce((a, b) => a + b, 0) - host[3] - host[4], // all but idle and iowait
     server: o.serverPids.reduce((n, p) => n + procTicks(p), 0),
     simulators: children.reduce((n, c) => n + procTicks(c.pid), 0),
-    postgres: pids.filter((p) => commOf(p) === 'postgres').reduce((n, p) => n + procTicks(p), 0),
     harness: procTicks(process.pid),
   };
 }
 function cpuUse(a, b) {
   const s = (b.at - a.at) / 1000;
   const cores = (k) => round((b[k] - a[k]) / TICK / s, 2);
-  return { seconds: round(s), host_cores_busy: cores('hostBusy'), server_cores: o.serverPids.length ? cores('server') : null, postgres_cores: cores('postgres'), simulator_cores: cores('simulators'), harness_cores: cores('harness') };
+  // PostgreSQL backends come and go with pooled connections, and an exited process's CPU time is gone from /proc,
+  // so PostgreSQL's share is what the host spent beyond the processes measured here (other host activity included).
+  const known = (b.server - a.server) + (b.simulators - a.simulators) + (b.harness - a.harness);
+  return { seconds: round(s), host_cores_busy: cores('hostBusy'), server_cores: o.serverPids.length ? cores('server') : null, postgres_and_other_cores: o.serverPids.length ? round((b.hostBusy - a.hostBusy - known) / TICK / s, 2) : null, simulator_cores: cores('simulators'), harness_cores: cores('harness') };
 }
 
 // ---------------------------------------------------------------------------
@@ -217,13 +220,14 @@ const allOlts = (await q('SELECT count(*)::int AS n FROM inv.olt WHERE deleted_a
 report.fleet = { load_olts: olts.length, load_onus: fleetOnus, installation_olts: allOlts, installation_onus: allOnus };
 log('fleet', report.fleet);
 // Warm-up: the first status poll of a newly imported OLT changes every ONU from unknown (a storm by design).
-// Wait for every OLT's first poll and an empty queue, so the soak measures the steady state.
+// Wait until every OLT has been polled successfully since this run began and the queue is empty, so the soak
+// measures the steady state (and a fleet that cannot be polled stops here instead of being measured).
 {
   const t0 = Date.now();
   const cpu0 = cpuSnapshot();
   for (;;) {
-    const r = (await q(`SELECT (SELECT count(DISTINCT j.olt_id) FROM ops.job j JOIN inv.olt o ON o.id = j.olt_id WHERE o.name LIKE 'LOAD-%' AND j.kind = 'olt.poll_status' AND j.status LIKE 'succeeded%')::int AS polled,
-        (SELECT count(*) FROM ops.job j JOIN inv.olt o ON o.id = j.olt_id WHERE o.name LIKE 'LOAD-%' AND j.status = 'queued' AND j.run_after <= now() - interval '15 seconds')::int AS backlog`))[0];
+    const r = (await q(`SELECT (SELECT count(DISTINCT j.olt_id) FROM ops.job j JOIN inv.olt o ON o.id = j.olt_id WHERE o.name LIKE 'LOAD-%' AND j.kind = 'olt.poll_status' AND j.status LIKE 'succeeded%' AND j.finished_at > $1)::int AS polled,
+        (SELECT count(*) FROM ops.job j JOIN inv.olt o ON o.id = j.olt_id WHERE o.name LIKE 'LOAD-%' AND j.status = 'queued' AND j.run_after <= now() - interval '15 seconds')::int AS backlog`, [new Date(t0)]))[0];
     if (r.polled >= olts.length && r.backlog === 0) { report.phases.warmup = { seconds: round((Date.now() - t0) / 1000), olts_polled: r.polled, cpu: cpuUse(cpu0, cpuSnapshot()) }; break; }
     if (Date.now() - t0 > o.warmupMax * 60_000) { report.phases.warmup = { seconds: round((Date.now() - t0) / 1000), olts_polled: r.polled, backlog: r.backlog, gave_up: true, cpu: cpuUse(cpu0, cpuSnapshot()) }; break; }
     log(`warm-up: ${r.polled}/${olts.length} OLTs polled once, ${r.backlog} jobs waiting over 15 s`);
@@ -256,6 +260,7 @@ async function readLoad(seconds, readers, endpoints) {
   const errors = new Map();
   let n = 0;
   const end = Date.now() + seconds * 1000;
+  if (!readers) await sleep(seconds * 1000); // polling only: the CPU then is the cost of polling the fleet
   await Promise.all(Array.from({ length: readers }, async () => {
     while (Date.now() < end) {
       const e = pick(endpoints);
@@ -331,7 +336,7 @@ const soak = report.phases.soak; const burst = report.phases.burst;
 const status = report.phases.polling.find((p) => p.kind === 'olt.poll_status');
 const verdicts = [
   ['NFR-SCAL-001 / G6', '≥ 500 OLTs and ≥ 100,000 ONUs in one installation', `${report.fleet.installation_olts} OLTs, ${report.fleet.installation_onus} ONUs; ${gaps.olts_polled ?? 0} of ${olts.length} fleet OLTs polled in the soak`, ok(report.fleet.installation_olts >= 500 && report.fleet.installation_onus >= 100000 && gaps.olts_polled === olts.length)],
-  ['NFR-PERF-001', 'p95 ≤ 200 ms, p99 ≤ 500 ms (reads, nominal load)', `p95 ${soak.perf001_p95_ms} ms, p99 ${soak.perf001_p99_ms} ms at ${soak.readers} readers during polling`, ok(soak.perf001_p95_ms <= 200 && soak.perf001_p99_ms <= 500)],
+  ['NFR-PERF-001', 'p95 ≤ 200 ms, p99 ≤ 500 ms (reads, nominal load)', soak.requests ? `p95 ${soak.perf001_p95_ms} ms, p99 ${soak.perf001_p99_ms} ms at ${soak.readers} readers during polling` : 'no readers in this run', soak.requests ? ok(soak.perf001_p95_ms <= 200 && soak.perf001_p99_ms <= 500) : 'not measured'],
   ['NFR-PERF-002', '≥ 1,000 req/s mixed reads per api instance (4 vCPU, separate PostgreSQL)', burst ? `${burst.requests_per_second} req/s at ${burst.readers} readers, PostgreSQL and the simulators on the same host` : 'skipped', burst ? ok(burst.requests_per_second >= 1000) : 'not measured'],
   ['NFR-PERF-004', 'poll-only change detected within 1 interval + 30 s', `longest gap between status polls of one OLT: ${gaps.gap_s_max ?? '–'} s (target ${o.statusS + 30} s); ${gaps.olts_over_target ?? '–'} OLTs over`, gaps.gap_s_max === null ? 'not measured' : ok(Number(gaps.gap_s_max) <= o.statusS + 30)],
   ['NFR-PERF-006', '≥ 20,000 samples/s sustained ingestion capacity', `${report.phases.ingestion.samples_per_second} samples/s were offered by this fleet's schedule; see the step write-up for capacity`, 'see write-up'],

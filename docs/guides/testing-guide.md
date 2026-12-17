@@ -78,6 +78,16 @@ FC_VERIFY_DOCKER=0 npm run verify         # or with Docker available, drop FC_VE
 
 `verify.sh` needs a PostgreSQL role allowed to create databases (`FC_VERIFY_ADMIN_URL`) or `sudo -u postgres`. It builds the web UI and the server, runs the unit tests, copies `dist/` to an empty folder (no `node_modules` anywhere), and runs the end-to-end checks against the artefact as a non-superuser: two instances racing to migrate, scheduler failover, Socket.IO over long-polling and WebSocket, the UI and the API document served from the artefact with their CSP, graceful shutdown, restart and idle memory, split roles, fail-closed realtime, exit 78 on bad configuration, `*_FILE` secrets, a Passenger-style load, first-run setup through to a signed-in API call and a verified audit chain, and `selftest`. The last line must be `== ALL CHECKS PASSED`.
 
-## 6. Results of the current release
+## 6. Load test
 
-The figures for each step are in its write-up, and the latest full run is in [PROGRESS.md](../../PROGRESS.md#3-verification). At Phase 10 step 5: 165 server tests, 37 driver SDK, 21 driver, 6 SDK and 35 web tests; `npm run typecheck` clean in all five packages; the API document lints clean; 162 browser checks with every flag (`--authorize --changes --wizard --zte --admin --hook --field --plant`); and `verify.sh` passing 14/14 end-to-end checks.
+[`server/load/run.mjs`](../../server/load/run.mjs) measures a running server against the SRS scale and performance targets with a simulated fleet (D160):
+
+1. `simulate-olt --olts N --onus M` runs N OLTs on consecutive ports, with serial numbers unique across the fleet.
+2. The harness onboards them through the API, waits for every OLT's first status poll, and soaks while the server's own scheduler polls and readers call the API.
+3. It writes `report.md` and `report.json`: job run and wait times, the longest gap between status polls of an OLT (NFR-PERF-004), API latency per endpoint (NFR-PERF-001), burst throughput (NFR-PERF-002), CPU per component and database size.
+
+`--readers 0` measures polling alone. [`server/load/ingest.mjs`](../../server/load/ingest.mjs) measures telemetry storage capacity (NFR-PERF-006). Run both against a database made for the test. Keep `--key-dir` the same across runs against the same OLTs, or FiberCore refuses the simulators' changed host keys, as it should. [FC-P10-006](../phase-10/06-load-test.md) has the procedure and the results at 500 OLTs and 100,000 ONUs.
+
+## 7. Results of the current release
+
+The figures for each step are in its write-up, and the latest full run is in [PROGRESS.md](../../PROGRESS.md#3-verification). At Phase 10 step 6: 166 server tests, 37 driver SDK, 21 driver, 6 SDK and 35 web tests; `npm run typecheck` clean in all five packages; the API document lints clean; 162 browser checks with every flag (`--authorize --changes --wizard --zte --admin --hook --field --plant`); and `verify.sh` passing 14/14 end-to-end checks. The load test at 500 OLTs and 100,000 ONUs is in [FC-P10-006](../phase-10/06-load-test.md).
