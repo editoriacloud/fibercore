@@ -47,6 +47,8 @@ const doAuthorize = process.argv.includes('--authorize');
 const doChanges = process.argv.includes('--changes');
 const wizardAt = process.argv.indexOf('--wizard');
 const wizardTarget = wizardAt > 0 ? process.argv[wizardAt + 1] : null;
+const zteAt = process.argv.indexOf('--zte');
+const zteTarget = zteAt > 0 ? process.argv[zteAt + 1] : null;
 const hookAt = process.argv.indexOf('--hook');
 const hookUrl = hookAt > 0 ? process.argv[hookAt + 1] : null;
 
@@ -183,6 +185,7 @@ for (const l of layouts) {
     }
     if (doChanges) await changes(page);
     if (wizardTarget) await wizard(page);
+    if (zteTarget) await zte(page);
     if (process.argv.includes('--admin')) await admin(page);
     if (process.argv.includes('--field')) await field(page);
     if (process.argv.includes('--plant')) await plant(page);
@@ -429,9 +432,15 @@ async function admin(page) {
 }
 
 async function wizard(page) {
-  const [host, port] = wizardTarget.split(':');
+  const name = await addOltByWizard(page, wizardTarget, 'wizard');
+  await removeOlt(name, 'wizard');
+}
+
+/** The add-OLT wizard against a simulator at host:port; returns the new OLT's name. */
+async function addOltByWizard(page, target, label, driver) {
+  const [host, port] = target.split(':');
   const name = `E2E-OLT-${Date.now().toString(36)}`;
-  await step('wizard: connection test detects the driver', async () => {
+  await step(`${label}: connection test detects the driver`, async () => {
     await page.goto(`${BASE}/olts/new`); await settle(page);
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByLabel('Management address').fill(host);
@@ -441,24 +450,65 @@ async function wizard(page) {
     await page.getByRole('button', { name: 'Test connection' }).click();
     const next = page.getByRole('button', { name: 'Next' });
     await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Next' && b.getAttribute('aria-disabled') !== 'true'), null, { timeout: 30_000 });
-    if (shots) await page.screenshot({ path: join(shots, 'wizard-detect.png'), fullPage: true });
+    if (driver && !(await page.getByText(driver).count())) throw new Error(`expected driver ${driver}`);
+    if (shots) await page.screenshot({ path: join(shots, `${label}-detect.png`), fullPage: true });
     await next.click();
-    if (shots) await page.screenshot({ path: join(shots, 'wizard-capabilities.png'), fullPage: true });
+    if (shots) await page.screenshot({ path: join(shots, `${label}-capabilities.png`), fullPage: true });
     await page.getByRole('button', { name: 'Next' }).click().catch(() => {});
   });
-  await step('wizard: create the OLT and import its ONUs', async () => {
+  await step(`${label}: create the OLT and import its ONUs`, async () => {
     await page.getByRole('button', { name: new RegExp(`^Add ${name}`) }).click();
     await page.getByRole('button', { name: 'Open OLT' }).waitFor({ timeout: 60_000 });
     await page.locator('.st', { hasText: /^Succeeded/ }).first().waitFor({ timeout: 60_000 });
-    if (shots) await page.screenshot({ path: join(shots, 'wizard-done.png'), fullPage: true });
+    if (shots) await page.screenshot({ path: join(shots, `${label}-done.png`), fullPage: true });
   });
-  // Leave nothing behind: a leftover OLT would become the default on later runs' pages.
-  await step('wizard: remove the test OLT and its imported ONUs through the API', async () => {
+  return name;
+}
+
+// Leave nothing behind: a leftover OLT would become the default on later runs' pages.
+async function removeOlt(name, label) {
+  await step(`${label}: remove the test OLT and its ONUs through the API`, async () => {
     const created = (await api(`/olts?q=${encodeURIComponent(name)}`, login.access_token)).data?.find((o) => o.name === name);
     if (!created) throw new Error(`OLT ${name} not found`);
     for (const o of (await api(`/onus?olt_id=${created.id}&limit=200`, login.access_token)).data ?? []) await del(`/onus/${o.id}?wait=60`);
     await del(`/olts/${created.id}`);
   });
+}
+
+/** A ZTE C320 simulator (simulate-olt --vendor zte): wizard, driver settings, authorize with a ZTE template. */
+async function zte(page) {
+  const name = await addOltByWizard(page, zteTarget, 'zte', '@fibercore/driver-zte');
+  const olt = () => api(`/olts?q=${encodeURIComponent(name)}`, login.access_token).then((r) => r.data.find((o) => o.name === name));
+  await step('zte: driver settings drawer refuses an invalid ONU type, then saves a valid one', async () => {
+    const o = await olt();
+    await page.goto(`${BASE}/olts/${o.id}`); await settle(page);
+    await page.getByRole('button', { name: 'Driver settings' }).click();
+    await page.locator('#ds-default_onu_type').fill('not a type!');
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.drawer', { hasText: 'driver_settings/default_onu_type: must match' }).waitFor({ timeout: 8000 });
+    await page.locator('#ds-default_onu_type').fill('ZTE-F660');
+    if (shots) await page.screenshot({ path: join(shots, 'zte-driver-settings.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.drawer').waitFor({ state: 'detached', timeout: 8000 });
+    const saved = (await api(`/olts/${o.id}`, login.access_token)).driver_settings;
+    if (saved?.default_onu_type !== 'ZTE-F660') throw new Error(`saved ${JSON.stringify(saved)}`);
+  });
+  await step('zte: authorize the unconfigured ZTE ONU with a T-CONT profile template', async () => {
+    const existing = (await api('/service-templates?limit=200', login.access_token)).data?.find((t) => t.key === 'e2e-zte');
+    if (!existing) await post('/service-templates', { key: 'e2e-zte', name: 'E2E ZTE 100M', spec: { technology: 'gpon', olt_profiles: { line: '100M' }, services: [{ name: 'internet', kind: 'internet', vlan: 100, user_vlan: 100 }] } });
+    await page.goto(`${BASE}/olts/${(await olt()).id}`); await settle(page);
+    await page.getByRole('button', { name: 'Discover ONUs' }).click();
+    await page.locator('.st', { hasText: /^Succeeded/ }).first().waitFor({ timeout: 30_000 });
+    await page.goto(`${BASE}/unconfigured`); await settle(page);
+    await page.getByRole('button', { name: 'Authorize ZTEGC0FFEE10' }).click();
+    await page.locator('#az-tpl').selectOption({ label: 'E2E ZTE 100M' });
+    await page.getByRole('button', { name: 'Preview commands' }).click();
+    await page.locator('.drawer .steps code', { hasText: /onu \d+ type ZTE-F660 sn ZTEGC0FFEE10/ }).waitFor({ timeout: 15_000 });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Authorize', exact: true }).click();
+    await page.locator('.drawer .st', { hasText: /^Succeeded/ }).waitFor({ timeout: 30_000 });
+    if (shots) await page.screenshot({ path: join(shots, 'zte-authorized.png') });
+  });
+  await removeOlt(name, 'zte');
 }
 
 console.log(`\n${passes.length} passed, ${failures.length} failed`);

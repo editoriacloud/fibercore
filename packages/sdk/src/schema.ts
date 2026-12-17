@@ -2826,6 +2826,8 @@ export interface components {
             version: string;
             sdk: string;
             transports: string[];
+            /** @description JSON Schema for the OLT's `driver_settings` with this driver (e.g. ZTE `default_onu_type`); PATCH /olts/{id} checks settings against it. */
+            settings_schema?: Record<string, never> | null;
             families: {
                 key: string;
                 display_name: string;

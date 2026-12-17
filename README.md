@@ -58,7 +58,7 @@ A prebuilt release (no build step, for cPanel uploads) is in [`deliverables/`](d
 | `node server/dist/server.js audit-verify` | Check every tenant's audit hash chain (exit 1 if broken) |
 | `node server/dist/server.js reset-password <email>` | Give a locked-out user a temporary password |
 | `node server/dist/server.js backup` | Encrypted database dump to `data/backups` (needs `pg_dump`); `backup list`, `restore <file> --yes`, `backup-decrypt <file> <out>` |
-| `node server/dist/server.js simulate-olt` | Run a simulated Huawei MA5800 on SSH port 2222 (user/password `admin`) to try FiberCore without hardware (`--onus 300 --chaos` for a realistic, changing fleet); set `FC_DEVICE_HOST_ALLOW=127.0.0.1` on the server to manage it |
+| `node server/dist/server.js simulate-olt` | Run a simulated Huawei MA5800 on SSH port 2222 (user/password `admin`) to try FiberCore without hardware (`--vendor zte` for a ZTE C320; `--onus 300 --chaos` for a realistic, changing fleet); set `FC_DEVICE_HOST_ALLOW=127.0.0.1` on the server to manage it |
 | `npm test` | Unit and integration tests (set `FC_TEST_DATABASE_URL` to an empty database to include the database tests) |
 | `npm run typecheck` | TypeScript checks of every package (server, web, SDK, driver SDK, drivers) |
 | `npm run verify` | Full check: tests, end-to-end on the built artefact, container image (needs local PostgreSQL; Docker optional) |
@@ -79,7 +79,7 @@ fibercore/
 │   └── verify.sh           full verification script
 ├── apps/web/               the web UI (React SPA), built into server/dist/public and served same-origin
 ├── packages/driver-sdk/    OLT driver SDK: contracts, safe command builder, plan executor, CLI engine, simulator
-├── packages/drivers/       drivers bundled with the server: Huawei SmartAX, generic SNMP
+├── packages/drivers/       drivers bundled with the server: Huawei SmartAX, ZTE ZXA10, generic SNMP
 ├── packages/sdk/           TypeScript API client: types generated from the OpenAPI document
 ├── docs/                   guides/ (manuals: start at docs/guides/README.md), design documents per phase, decision log
 └── deliverables/           prebuilt release zip
@@ -89,7 +89,7 @@ fibercore/
 
 **Where the project stands, what is verified and what comes next: [PROGRESS.md](PROGRESS.md).**
 
-Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–3 are approved; step 4 is proposed.
+Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–4 are approved; step 5 is proposed.
 
 - Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(approved)*
 - Phase 2 — [Software Requirements Specification](docs/phase-2/01-software-requirements-specification.md) *(approved)*
@@ -114,5 +114,6 @@ Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–3 are appr
 - Phase 10 — [API contract, reference and SDK](docs/phase-10/01-api-contract.md) *(approved)*: the OpenAPI document covers every route and is enforced by a test, Swagger UI at `/api/docs/`, the document at `/api/v1/openapi.json`, a TypeScript SDK ([`packages/sdk`](packages/sdk/README.md))
 - Phase 10 step 2 — [Physical plant and stock](docs/phase-10/02-physical-plant-and-stock.md) *(approved)*: warehouses, technicians and a stock ledger (receive, transfer, issue, return, install, RMA, scrap) with stock linked to ONUs and SFPs by serial; patch-panel ports, splices and fibre traces; SFP modules as assets
 - Phase 10 step 3 — [The documentation set](docs/phase-10/03-documentation-set.md) *(approved)*: [documentation index](docs/guides/README.md), BRD, deployment guide, operations, administrator and user manuals, security, developer, driver SDK, plugin/integration and testing guides, architecture diagrams
-- Phase 10 step 4 — [Whole-system verification and hardening](docs/phase-10/04-verification-and-hardening.md) *(proposed)*: every test suite, type checks of every package, the release verification and all browser flows in one run; fixes for ONU indexes used on the device by unmanaged ONUs, the simulator's host key and drawer focus
+- Phase 10 step 4 — [Whole-system verification and hardening](docs/phase-10/04-verification-and-hardening.md) *(approved)*: every test suite, type checks of every package, the release verification and all browser flows in one run; fixes for ONU indexes used on the device by unmanaged ONUs, the simulator's host key and drawer focus
+- Phase 10 step 5 — [ZTE ZXA10 driver](docs/phase-10/05-zte-driver.md) *(proposed)*: C300/C320 and C600 over SSH or Telnet, side by side with Huawei; ONU types from the model catalogue; driver settings validated against the driver's schema and edited from the OLT page; a ZTE simulator
 - [Architecture decision log](docs/decisions.md)

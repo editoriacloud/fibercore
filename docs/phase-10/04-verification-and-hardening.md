@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-004 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Proposed** (D153–D154) |
+| Status    | **Approved 2026-12-17** (D153–D154) |
 | Date      | 2026-12-17 |
 | Inputs    | The code at FC-P10-003, every test suite, the browser checks, `verify.sh` |
 | Artifacts | [PROGRESS.md](../../PROGRESS.md), fixes listed in §2, guide updates listed in §4 |

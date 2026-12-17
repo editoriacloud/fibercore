@@ -47,7 +47,7 @@ Create test users with `must_change_password: false`, or every call answers "cha
 
 ## 3. Simulator
 
-`node server/dist/server.js simulate-olt --ssh-port 2222 --onus 300 [--chaos]` runs a simulated Huawei MA5800 over SSH (and Telnet with `--telnet-port`). It has boards, PON ports, SFPs, profiles, 300 ONUs (some LOS, offline or weak), 4 ONUs waiting for authorization, and `--chaos` changes an ONU's state every 15 seconds. Add it in the UI as an OLT at `127.0.0.1:2222` with user `admin`, password `admin`. Tests use the same simulator in-process.
+`node server/dist/server.js simulate-olt --ssh-port 2222 --onus 300 [--chaos]` runs a simulated Huawei MA5800 over SSH (and Telnet with `--telnet-port`). It has boards, PON ports, SFPs, profiles, 300 ONUs (some LOS, offline or weak), 4 ONUs waiting for authorization, and `--chaos` changes an ONU's state every 15 seconds. Add it in the UI as an OLT at `127.0.0.1:2222` with user `admin`, password `admin`. `--vendor zte` runs a ZTE C320 instead: six cards (one offline), three ONUs (one in LOS), one waiting for authorization, T-CONT profiles and ONU types. Tests use the same simulators in-process.
 
 The simulator keeps its SSH host key per port in `<data dir>/simulator/ssh_host_rsa_<port>.pem` (mode 0600; `--key-dir` to choose the folder), so restarting it does not trip FiberCore's pinned host key (D80, D154). `--new-host-key` makes a new one, as a replaced OLT would; clear the OLT's pinned key afterwards (`DELETE /olts/{id}/ssh-host-key`).
 
@@ -58,10 +58,10 @@ Start a server with a database and an administrator, then:
 ```sh
 cd apps/web
 FC_E2E_URL=http://localhost:3000 FC_E2E_EMAIL=admin@example.net FC_E2E_PASSWORD='…' \
-  node test/e2e.mjs [--shots dir] [--authorize] [--changes] [--wizard 127.0.0.1:2223] [--admin --hook <url>] [--field] [--plant]
+  node test/e2e.mjs [--shots dir] [--authorize] [--changes] [--wizard 127.0.0.1:2223] [--zte 127.0.0.1:2224] [--admin --hook <url>] [--field] [--plant]
 ```
 
-Without flags it sweeps every page (light, dark, phone) for accessibility, console/CSP errors and overflow. The flags add flows: `--authorize` (preview and a real authorize), `--changes` (edit, bulk reboot, templates, rules, backups), `--wizard` (add an OLT through the wizard against a simulator), `--admin` (users, forced password change, roles, API keys, webhooks with a receiver, audit, two-step sign-in with a real TOTP code), `--field` (fibre tree, map, field view), `--plant` (stock ledger, panels, splices, trace). Flows clean up the data they create. `--shots` writes screenshots, which are the ones in `docs/phase-*/screens/`.
+Without flags it sweeps every page (light, dark, phone) for accessibility, console/CSP errors and overflow. The flags add flows: `--authorize` (preview and a real authorize), `--changes` (edit, bulk reboot, templates, rules, backups), `--wizard` (add an OLT through the wizard against a simulator), `--zte` (add a ZTE OLT against a `--vendor zte` simulator, the driver settings drawer, a T-CONT template, discovery and authorization), `--admin` (users, forced password change, roles, API keys, webhooks with a receiver, audit, two-step sign-in with a real TOTP code), `--field` (fibre tree, map, field view), `--plant` (stock ledger, panels, splices, trace). Flows clean up the data they create. `--shots` writes screenshots, which are the ones in `docs/phase-*/screens/`.
 
 Playwright with Chromium is needed (`require('playwright')`).
 
@@ -80,4 +80,4 @@ FC_VERIFY_DOCKER=0 npm run verify         # or with Docker available, drop FC_VE
 
 ## 6. Results of the current release
 
-The figures for each step are in its write-up, and the latest full run is in [PROGRESS.md](../../PROGRESS.md#3-verification). At Phase 10 step 4: 160 server tests, 37 driver SDK, 10 driver, 6 SDK and 35 web tests; `npm run typecheck` clean in all five packages; the API document lints clean; 157 browser checks with every flag (`--authorize --changes --wizard --admin --hook --field --plant`), twice in a row; and `verify.sh` passing 14/14 end-to-end checks.
+The figures for each step are in its write-up, and the latest full run is in [PROGRESS.md](../../PROGRESS.md#3-verification). At Phase 10 step 5: 165 server tests, 37 driver SDK, 21 driver, 6 SDK and 35 web tests; `npm run typecheck` clean in all five packages; the API document lints clean; 162 browser checks with every flag (`--authorize --changes --wizard --zte --admin --hook --field --plant`); and `verify.sh` passing 14/14 end-to-end checks.

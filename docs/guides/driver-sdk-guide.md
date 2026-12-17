@@ -128,9 +128,12 @@ The core runs the CLI engine (`CliEngine`) with your dialect: it logs in, runs `
 | Driver | Families | Transports | Notes |
 |---|---|---|---|
 | `@fibercore/driver-huawei` | Huawei SmartAX MA5600T/MA5608T/MA5683T, MA5800 series (GPON, XG-PON/XGS-PON) | SSH, Telnet, SNMP | Inventory (chassis, boards, ports, SFPs, profiles), discovery, ONU import, provisioning (SN authentication, tagged flows) with rollback, delete, enable/disable/reboot, ONU status and optical telemetry, config backup. Certification `experimental` until certified on more hardware. A simulator for tests and training. Not yet: factory reset, traffic counters, OLT CPU/memory |
+| `@fibercore/driver-zte` | ZTE ZXA10 C300/C320 (`gpon-olt_…` names) and C600/C650/C620 (`gpon_olt-…` names) | SSH, Telnet | Inventory (cards, PON ports), discovery, ONU import, provisioning (SN authentication with an ONU type; T-CONT, GEM port, service port with VLAN translation, ONU services and UNI VLANs) with rollback, delete, enable/disable/reboot, ONU status and optical readings, config backup. Setting `default_onu_type`. Certification `experimental` until checked on real devices. A simulator (`simulate-olt --vendor zte`). Not yet: password/LOID authentication, factory reset, EPON and XGS-PON provisioning |
 | `@fibercore/driver-generic-snmp` | Any SNMP device | SNMP | Identity and uptime only, so any OLT can be added and watched before its vendor driver exists. Never writes |
 
-The ZTE C300/C320/C600 CLI dialect is in the SDK and tested, but a ZTE driver is not yet written. It is the natural next driver.
+The ZTE driver ([`packages/drivers/src/zte/`](../../packages/drivers/src/zte/)) is the best example to copy for a new vendor. It keeps parsers pure in `parse.ts`, the lifecycle plans in `plan.ts` and wiring in `driver.ts`. It also shows how a vendor-specific need (the ONU type) is met without changing the core: the model catalogue's `vendor_type_profiles` and a driver setting (D156).
+
+**Driver settings.** Declare per-OLT options in `manifest.settings_schema` (JSON Schema). FiberCore validates `driver_settings` against it when an OLT is created or changed (errors at `/driver_settings/...`). `GET /drivers` publishes the schema, and the OLT page builds its **Driver settings** form from it, so a new setting needs no UI code (D159).
 
 ## 8. Compatibility promise
 

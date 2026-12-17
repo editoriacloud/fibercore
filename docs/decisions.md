@@ -156,5 +156,10 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D150 | 2026-12-17 | The plugin guide covers the real extension points (API, SDK, webhooks, realtime, drivers); no in-process loader for third-party code (D36). | P10-3 §4 | Approved |
 | D151 | 2026-12-17 | A BRD derived from the brief, FC-P1-001 and SRS goals G1–G7, with each goal's current status stated honestly. | P10-3 §4 | Approved |
 | D152 | 2026-12-17 | Mermaid diagrams are checked by rendering; the FC-P3-001 ER diagrams were reformatted to valid syntax, content unchanged. | P10-3 §4 | Approved |
-| D153 | 2026-12-17 | Before planning, provisioning checks the reserved ONU index on the device; an unmanaged ONU there moves a system-chosen index to a free one with a warning, and refuses an operator-chosen index with `resource_exhausted`; drivers report used ONU ids per PON. | P10-4 §3 | Proposed |
-| D154 | 2026-12-17 | The OLT simulator keeps a persistent SSH host key per port in the data directory (0600), replaced only with `--new-host-key`. | P10-4 §3 | Proposed |
+| D153 | 2026-12-17 | Before planning, provisioning checks the reserved ONU index on the device; an unmanaged ONU there moves a system-chosen index to a free one with a warning, and refuses an operator-chosen index with `resource_exhausted`; drivers report used ONU ids per PON. | P10-4 §3 | Approved |
+| D154 | 2026-12-17 | The OLT simulator keeps a persistent SSH host key per port in the data directory (0600), replaced only with `--new-host-key`. | P10-4 §3 | Approved |
+| D155 | 2026-12-17 | One ZTE driver for C300/C320 and C600 with family-chosen interface naming; device numbering (ONU ids from 1); both families `experimental` until checked against real-device captures. | P10-5 §3 | Proposed |
+| D156 | 2026-12-17 | The ZTE ONU type comes from the model's `vendor_type_profiles.zte.onu_type`, else the OLT's `default_onu_type` setting, else the job is refused; the engine matches the model from the discovered equipment id and passes `onu_type` in the intent. | P10-5 §3 | Proposed |
+| D157 | 2026-12-17 | On ZTE a template's line profile names the T-CONT profile; the service profile is unused. | P10-5 §3 | Proposed |
+| D158 | 2026-12-17 | A vendor-neutral simulator server; `simulate-olt --vendor huawei\|zte`. | P10-5 §3 | Proposed |
+| D159 | 2026-12-17 | Driver settings are validated against the driver's `settings_schema` on OLT create/update; `GET /drivers` returns the schema; the UI builds the settings form from it. | P10-5 §3 | Proposed |

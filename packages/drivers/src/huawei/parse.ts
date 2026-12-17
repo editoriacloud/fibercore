@@ -8,6 +8,7 @@
  * then the families are `experimental`.
  */
 import type { CardInfo, DiscoveredOnu, OnuOperState, OnuRecord, OpticalSample, PonRef, PonTechnology } from '../../../driver-sdk/src/index.ts';
+import { vendorSerial } from '../serial.ts';
 
 export interface HuaweiVersion { model: string | null; firmware: string | null; patch: string | null; uptime_s: number | null }
 
@@ -147,21 +148,7 @@ export function parseAutofind(text: string): DiscoveredOnu[] {
   return out;
 }
 
-/** 16-hex GPON serial → vendor form (48575443A1B2C3D4 → HWTCA1B2C3D4). Other forms pass through upper-cased. */
-export function vendorSerial(s: string): string {
-  const h = s.trim().toUpperCase();
-  if (/^[0-9A-F]{16}$/.test(h)) {
-    const v = Buffer.from(h.slice(0, 8), 'hex').toString('latin1');
-    if (/^[A-Z0-9]{4}$/.test(v)) return v + h.slice(8);
-  }
-  return h;
-}
-
-/** Vendor-form serial → 16-hex form (what Huawei tables print). */
-export function hexSerial(s: string): string {
-  const v = s.trim().toUpperCase();
-  return /^[A-Z0-9]{4}[0-9A-F]{8}$/.test(v) ? Buffer.from(v.slice(0, 4), 'latin1').toString('hex').toUpperCase() + v.slice(4) : v;
-}
+export { hexSerial, vendorSerial } from '../serial.ts';
 
 export interface OntDetail { serial: string; admin_up: boolean; online: boolean; line_profile?: string; service_profile?: string; description?: string; last_down_cause?: string }
 
