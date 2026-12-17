@@ -44,6 +44,14 @@ test('tier sets the pool size; explicit variable wins', () => {
   assert.deepEqual(['small', 'standard', 'large'].map((t) => load({ ...BASE, FC_TIER: t }).workerConcurrency), [2, 8, 32]);
   assert.equal(load({ ...BASE, FC_TIER: 'large', FC_WORKER_CONCURRENCY: '64' }).workerConcurrency, 64);
   assert.throws(() => load({ ...BASE, FC_WORKER_CONCURRENCY: '0' }), /FC_WORKER_CONCURRENCY/);
+  // Prepared statements (FC-P10-007): on with a direct connection, off behind a transaction pooler, or as set.
+  assert.equal(load(BASE).databasePrepare, true);
+  assert.equal(load({ ...BASE, DATABASE_SESSION_URL: 'postgres://u@db:5432/fc' }).databasePrepare, false);
+  assert.equal(load({ ...BASE, DATABASE_SESSION_URL: 'postgres://u@db:5432/fc', DATABASE_PREPARE: 'true' }).databasePrepare, true);
+  assert.equal(load({ ...BASE, DATABASE_PREPARE: 'false' }).databasePrepare, false);
+  assert.equal(load(BASE).reportCacheSeconds, 5);
+  assert.equal(load({ ...BASE, FC_REPORT_CACHE_SECONDS: '0' }).reportCacheSeconds, 0);
+  assert.throws(() => load({ ...BASE, FC_REPORT_CACHE_SECONDS: '301' }), /FC_REPORT_CACHE_SECONDS/);
 });
 
 test('master key must be exactly 32 bytes of base64', () => {

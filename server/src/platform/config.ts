@@ -30,6 +30,10 @@ export interface Config {
   readonly databasePoolMax: number;
   /** Jobs one worker process runs at once. Device jobs mostly wait on the network, so this can exceed the pool size. */
   readonly workerConcurrency: number;
+  /** Named prepared statements for repeated queries; off by default behind a pooler (DATABASE_SESSION_URL set). */
+  readonly databasePrepare: boolean;
+  /** Seconds a dashboard report is shared between callers with the same scope; 0 turns sharing off. */
+  readonly reportCacheSeconds: number;
   readonly redisUrl: string | null;
   readonly masterKey: Buffer | null;
   readonly publicUrl: string | null;
@@ -221,6 +225,9 @@ export function loadConfig(opts: LoadOptions): Config {
     databaseSessionUrl: databaseSessionUrl ?? databaseUrl,
     databasePoolMax: int('DATABASE_POOL_MAX', TIER_DEFAULTS[tier].poolMax, 1, 500),
     workerConcurrency: int('FC_WORKER_CONCURRENCY', TIER_DEFAULTS[tier].workerConcurrency, 1, 256),
+    // A separate session URL means a transaction pooler in front, which before PgBouncer 1.21 cannot carry prepared statements.
+    databasePrepare: bool('DATABASE_PREPARE', !databaseSessionUrl),
+    reportCacheSeconds: int('FC_REPORT_CACHE_SECONDS', 5, 0, 300),
     redisUrl: secret('REDIS_URL'),
     masterKey,
     publicUrl,
@@ -255,6 +262,8 @@ export function redacted(cfg: Config): Record<string, unknown> {
     databaseSessionUrl: cfg.databaseSessionUrl === cfg.databaseUrl ? '(same as databaseUrl)' : url(cfg.databaseSessionUrl),
     databasePoolMax: cfg.databasePoolMax,
     workerConcurrency: cfg.workerConcurrency,
+    databasePrepare: cfg.databasePrepare,
+    reportCacheSeconds: cfg.reportCacheSeconds,
     redisUrl: url(cfg.redisUrl),
     masterKey: cfg.masterKey ? '***' : null,
     publicUrl: cfg.publicUrl,

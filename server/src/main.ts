@@ -124,7 +124,7 @@ async function start(cfg: Config) {
   }
 
   const db = cfg.databaseUrl && !cfg.roles.has('collector')
-    ? new Database({ connectionString: cfg.databaseUrl, max: cfg.databasePoolMax, applicationName: `fibercore-${[...cfg.roles].join('+')}` })
+    ? new Database({ connectionString: cfg.databaseUrl, max: cfg.databasePoolMax, prepare: cfg.databasePrepare, applicationName: `fibercore-${[...cfg.roles].join('+')}` })
     : null;
   db?.pool.on('error', (e) => log('warn', { err: e.message }, 'idle database client error'));
   const nodeId = newNodeId(hostname());

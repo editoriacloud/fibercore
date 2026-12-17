@@ -89,7 +89,7 @@ fibercore/
 
 **Where the project stands, what is verified and what comes next: [PROGRESS.md](PROGRESS.md).**
 
-Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–5 are approved; step 6 is proposed.
+Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–6 are approved; step 7 is proposed.
 
 - Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(approved)*
 - Phase 2 — [Software Requirements Specification](docs/phase-2/01-software-requirements-specification.md) *(approved)*
@@ -116,5 +116,6 @@ Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–5 are appr
 - Phase 10 step 3 — [The documentation set](docs/phase-10/03-documentation-set.md) *(approved)*: [documentation index](docs/guides/README.md), BRD, deployment guide, operations, administrator and user manuals, security, developer, driver SDK, plugin/integration and testing guides, architecture diagrams
 - Phase 10 step 4 — [Whole-system verification and hardening](docs/phase-10/04-verification-and-hardening.md) *(approved)*: every test suite, type checks of every package, the release verification and all browser flows in one run; fixes for ONU indexes used on the device by unmanaged ONUs, the simulator's host key and drawer focus
 - Phase 10 step 5 — [ZTE ZXA10 driver](docs/phase-10/05-zte-driver.md) *(approved)*: C300/C320 and C600 over SSH or Telnet, side by side with Huawei; ONU types from the model catalogue; driver settings validated against the driver's schema and edited from the OLT page; a ZTE simulator
-- Phase 10 step 6 — [Load test at the G6 size](docs/phase-10/06-load-test.md) *(proposed)*: 500 simulated OLTs and 100,000 ONUs measured against the SRS targets with a reusable harness (`server/load/`); fixes for device connection latency, concurrent ONU import, poll scheduling, set-based telemetry writes and the alarm list; `FC_WORKER_CONCURRENCY`
+- Phase 10 step 6 — [Load test at the G6 size](docs/phase-10/06-load-test.md) *(approved)*: 500 simulated OLTs and 100,000 ONUs measured against the SRS targets with a reusable harness (`server/load/`); fixes for device connection latency, concurrent ONU import, poll scheduling, set-based telemetry writes and the alarm list; `FC_WORKER_CONCURRENCY`
+- Phase 10 step 7 — [Read throughput](docs/phase-10/07-read-throughput.md) *(proposed)*: prepared statements (`DATABASE_PREPARE`), per-OLT ONU and port counts kept by triggers, dashboard reports shared for a few seconds per scope (`FC_REPORT_CACHE_SECONDS`); mixed reads 543 → 710 req/s per API process, dashboard reports 34 → 3,114 req/s
 - [Architecture decision log](docs/decisions.md)

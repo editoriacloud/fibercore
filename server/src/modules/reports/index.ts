@@ -10,6 +10,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sql, type RawBuilder } from 'kysely';
 import type { Database } from '../../platform/db.ts';
 import { Problem } from '../../platform/errors.ts';
+import { SharedResults } from '../../platform/shared.ts';
 import type { FcModule } from '../../platform/modules.ts';
 import { principalOf } from '../iam/guard.ts';
 import type { Principal } from '../iam/grants.ts';
@@ -76,14 +77,19 @@ export function toCsv(columns: readonly string[], rows: readonly Record<string, 
   return [columns.join(','), ...rows.map((r) => columns.map((c) => esc(r[c] as Cell)).join(','))].join('\r\n') + '\r\n';
 }
 
-interface Report { title: string; permission: Permission; params: Record<string, object>; columns: readonly string[]; run(p: Principal, q: Record<string, unknown>): RawBuilder<Record<string, unknown>> }
+/**
+ * `shared`: the report is a small aggregate the dashboard refetches on every
+ * live event, so callers who would get the same answer share one result for
+ * FC_REPORT_CACHE_SECONDS (FC-P10-007).
+ */
+export interface Report { title: string; permission: Permission; shared?: boolean; params: Record<string, object>; columns: readonly string[]; run(p: Principal, q: Record<string, unknown>): RawBuilder<Record<string, unknown>> }
 const DOWN = sql`('los', 'dying_gasp', 'power_off', 'offline')`;
 const ONU_FROM = sql`FROM inv.onu u JOIN inv.olt o ON o.id = u.olt_id LEFT JOIN inv.olt_port pp ON pp.id = u.pon_port_id LEFT JOIN inv.site s ON s.id = o.site_id LEFT JOIN tel.onu_latest tl ON tl.onu_id = u.id`;
 const oltFilter = (q: Record<string, unknown>) => (q.olt_id ? sql`AND u.olt_id = ${q.olt_id}` : sql``);
 
 const REPORTS: Record<string, Report> = {
   'onu-status': {
-    title: 'ONU status by OLT, PON port or site', permission: 'onu:read', params: { group_by: { type: 'string', enum: ['olt', 'pon_port', 'site'], default: 'olt' }, olt_id: UUID },
+    title: 'ONU status by OLT, PON port or site', permission: 'onu:read', shared: true, params: { group_by: { type: 'string', enum: ['olt', 'pon_port', 'site'], default: 'olt' }, olt_id: UUID },
     columns: ['group_id', 'group_name', 'olt_name', 'total', 'online', 'down', 'los', 'dying_gasp', 'offline', 'disabled', 'unknown', 'online_pct'],
     run: (p, q) => {
       const g = q.group_by === 'pon_port' ? { id: sql`pp.id`, name: sql`pp.name`, olt: sql`o.name` } : q.group_by === 'site' ? { id: sql`s.id`, name: sql`coalesce(s.name, '(no site)')`, olt: sql`NULL::text` } : { id: sql`o.id`, name: sql`o.name`, olt: sql`o.name` };
@@ -105,13 +111,13 @@ const REPORTS: Record<string, Report> = {
       ORDER BY tl.onu_rx_dbm ASC NULLS LAST, u.serial_number LIMIT ${Number(q.limit ?? 1000)}`,
   },
   'signal-levels': {
-    title: 'ONUs per signal band', permission: 'onu:read', params: { olt_id: UUID },
+    title: 'ONUs per signal band', permission: 'onu:read', shared: true, params: { olt_id: UUID },
     columns: ['signal_level', 'onus'],
     run: (p, q) => sql`SELECT coalesce(tl.signal_level, 'unknown') AS signal_level, count(*)::int AS onus
       ${ONU_FROM} WHERE ${onuScope(p, 'onu:read')} AND u.provisioning_status IN ('provisioned', 'drift') ${oltFilter(q)} GROUP BY 1 ORDER BY 1`,
   },
   'signal-histogram': {
-    title: 'ONU receive power distribution (1 dB bins, clamped to -35..-5 dBm)', permission: 'onu:read', params: { olt_id: UUID },
+    title: 'ONU receive power distribution (1 dB bins, clamped to -35..-5 dBm)', permission: 'onu:read', shared: true, params: { olt_id: UUID },
     columns: ['rx_dbm_floor', 'onus'],
     run: (p, q) => sql`SELECT greatest(-35, least(-5, floor(tl.onu_rx_dbm)))::int AS rx_dbm_floor, count(*)::int AS onus
       ${ONU_FROM} WHERE ${onuScope(p, 'onu:read')} AND tl.onu_rx_dbm IS NOT NULL ${oltFilter(q)} GROUP BY 1 ORDER BY 1`,
@@ -131,10 +137,9 @@ const REPORTS: Record<string, Report> = {
     title: 'OLT inventory', permission: 'olt:read', params: {},
     columns: ['olt_id', 'name', 'site', 'vendor', 'model', 'firmware_version', 'serial_number', 'mgmt_host', 'lifecycle', 'reachability', 'pon_ports', 'onus', 'onus_online', 'last_inventory_sync_at', 'last_backup_at'],
     run: (p) => sql`SELECT o.id AS olt_id, o.name, s.name AS site, o.vendor, o.model, o.firmware_version, o.serial_number, o.mgmt_host, o.lifecycle, o.reachability,
-        (SELECT count(*) FROM inv.olt_port pp WHERE pp.olt_id = o.id AND pp.kind = 'pon' AND pp.removed_at IS NULL)::int AS pon_ports,
-        (SELECT count(*) FROM inv.onu u WHERE u.olt_id = o.id AND u.deleted_at IS NULL)::int AS onus,
+        coalesce(c.pon_port_count, 0) AS pon_ports, coalesce(c.onu_count, 0) AS onus,
         (SELECT count(*) FROM inv.onu u WHERE u.olt_id = o.id AND u.deleted_at IS NULL AND u.oper_state = 'online')::int AS onus_online, o.last_inventory_sync_at, o.last_backup_at
-      FROM inv.olt o LEFT JOIN inv.site s ON s.id = o.site_id WHERE o.deleted_at IS NULL AND ${oltScope(p, 'olt:read', 'o')} ORDER BY o.name`,
+      FROM inv.olt o LEFT JOIN inv.site s ON s.id = o.site_id LEFT JOIN inv.olt_count c ON c.olt_id = o.id WHERE o.deleted_at IS NULL AND ${oltScope(p, 'olt:read', 'o')} ORDER BY o.name`,
   },
   alarms: {
     title: 'Alarms by type and severity, with time to clear', permission: 'alarm:read',
@@ -150,6 +155,19 @@ const REPORTS: Record<string, Report> = {
   },
 };
 
+/**
+ * Everything that decides a shared report's rows: the tenant, the caller's
+ * scope for the report's permission (which the report's scope conditions
+ * read, and nothing else of the principal) and the parameters. Two users with
+ * the same scope share; anyone narrower or wider does not.
+ */
+export function sharedKey(key: string, r: Report, p: Principal, q: Record<string, unknown>): string {
+  const s = p.grants.scope(r.permission);
+  const scope = s === 'all' ? 'all' : s ? `s:${[...s.sites].sort().join(',')};o:${[...s.olts].sort().join(',')}` : 'none';
+  const params = Object.keys(r.params).sort().map((k) => `${k}=${q[k] === undefined ? '' : String(q[k])}`).join('&');
+  return `${key}|${p.tenantId}|${scope}|${params}`;
+}
+
 async function sendReport(reply: FastifyReply, key: string, r: Report, rows: Record<string, unknown>[], format: string) {
   if (format === 'csv') {
     return reply.type('text/csv; charset=utf-8').header('content-disposition', `attachment; filename="fibercore-${key}-${new Date().toISOString().slice(0, 10)}.csv"`).send(toCsv(r.columns, rows));
@@ -160,6 +178,7 @@ async function sendReport(reply: FastifyReply, key: string, r: Report, rows: Rec
 export const reportsModule: FcModule = {
   name: 'reports',
   register(ctx) {
+    const shared = new SharedResults<Record<string, unknown>[]>(ctx.cfg.reportCacheSeconds * 1000);
     ctx.routes((api: FastifyInstance) => {
       api.get('/reports', { config: { permission: 'report:read' } }, async () => ({
         data: Object.entries(REPORTS).map(([key, r]) => ({ key, title: r.title, needs: r.permission, parameters: Object.keys(r.params), formats: ['json', 'csv'] })),
@@ -172,7 +191,8 @@ export const reportsModule: FcModule = {
           const p = principalOf(req);
           if (!p.grants.can(r.permission)) throw new Problem('permission_denied', `This report also needs the ${r.permission} permission.`, { permission: r.permission });
           const q = req.query as Record<string, unknown> & { format: string };
-          const rows = await ctx.db.tenant(p.tenantId, async (tx) => (await r.run(p, q).execute(tx)).rows);
+          const load = () => ctx.db.tenant(p.tenantId, async (tx) => (await r.run(p, q).execute(tx)).rows);
+          const rows = r.shared ? await shared.get(sharedKey(key, r, p, q), load) : await load();
           return sendReport(reply, key, r, rows, q.format);
         });
       }

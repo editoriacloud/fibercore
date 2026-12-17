@@ -50,6 +50,7 @@ Metrics exported in this release:
 | `process_resident_memory_bytes` | Memory |
 | `fc_http_requests_total` | Requests served |
 | `fc_db_pool_connections{state}` | Pool total / idle / waiting. "waiting" above 0 for long means the pool is too small (`DATABASE_POOL_MAX`) or queries are slow |
+| `fc_db_prepared_statements`, `fc_db_parameterised_queries_total{prepared}` | Prepared statements in use (at most 500 per process) and parameterised queries run prepared or not. Most should run prepared; a high `prepared="false"` share means `DATABASE_PREPARE` is off or many one-off queries |
 | `fc_snmp_traps_total{outcome}` | Traps received, by outcome |
 | `fc_webhook_attempts_total` | Webhook deliveries |
 | `fc_audit_write_failures_total` | Must stay 0. Anything else needs investigation |

@@ -32,6 +32,8 @@ Choose a tier with `FC_TIER`:
 
 Measured at 500 OLTs and 100,005 ONUs ([FC-P10-006](../phase-10/06-load-test.md)): polling the whole fleet with the default intervals took about half a CPU core on a 4 vCPU host. API reads stayed at a p95 of 60 ms while polling. At that size, run the API and the workers as separate processes (`FC_ROLE=api` and `FC_ROLE=worker,scheduler`), so API requests never wait behind job transactions for a database connection, and give PostgreSQL its own node. `FC_WORKER_CONCURRENCY` (default 2 / 8 / 32 by tier) sets how many jobs a worker runs at once. Raise it when real OLTs answer slowly and jobs wait; it costs little CPU, because the jobs are waiting on the devices.
 
+Read throughput ([FC-P10-007](../phase-10/07-read-throughput.md)): repeated queries run as named prepared statements, so PostgreSQL plans them once per connection. That is on by default with a direct connection. With `DATABASE_SESSION_URL` set, FiberCore assumes a transaction pooler and turns it off, because PgBouncer before 1.21 cannot carry prepared statements. With PgBouncer 1.21 or later and `max_prepared_statements` set (100 or more), set `DATABASE_PREPARE=true`. One API process uses one CPU core for JavaScript, and at about 700 mixed list requests a second it is that core, not PostgreSQL, that limits it. For more read throughput, run more API processes behind the load balancer (Docker or Kubernetes replicas, or several `FC_ROLE=api` processes on their own ports). Use sticky sessions, so a Socket.IO client that falls back to long-polling stays on one process.
+
 ## 2. Get a release
 
 Either download the release zip (`fibercore-<version>-release.zip`), or build it from a clone:
@@ -66,7 +68,7 @@ Copy [`env.example`](../../server/deploy/env.example) to `.env` next to `server.
 | `FC_DB_BACKUP_HOURS`, `FC_DB_BACKUP_KEEP` | no | Scheduled encrypted database dumps (needs `pg_dump`); default off / keep 14 |
 | `FC_PG_BIN` | no | Folder with `pg_dump`/`pg_restore` if not on `PATH` |
 | `FC_MAP_TILE_URL`, `FC_MAP_ATTRIBUTION` | no | Map tiles for the web UI map. Without them the map draws markers on a plain canvas |
-| `DATABASE_SESSION_URL`, `DATABASE_POOL_MAX`, `FC_WORKER_CONCURRENCY`, `REDIS_URL`, `FC_SHUTDOWN_TIMEOUT_MS`, `LOG_LEVEL` | no | See `env.example` |
+| `DATABASE_SESSION_URL`, `DATABASE_POOL_MAX`, `DATABASE_PREPARE`, `FC_WORKER_CONCURRENCY`, `FC_REPORT_CACHE_SECONDS`, `REDIS_URL`, `FC_SHUTDOWN_TIMEOUT_MS`, `LOG_LEVEL` | no | See `env.example` |
 
 Check the configuration without starting anything:
 
