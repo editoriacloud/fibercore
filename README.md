@@ -97,5 +97,5 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
   - Module 5 — [Driver runtime and the first driver family](docs/phase-8/05-drivers.md) *(approved)*
   - Module 6 — [Provisioning and discovery](docs/phase-8/06-provisioning.md) *(approved)*
   - Module 7 — [Telemetry and faults](docs/phase-8/07-telemetry-faults.md) *(approved)*
-  - Module 8 — [Backups, webhooks, search, ODN, reports, realtime scope, collector](docs/phase-8/08-integration-odn-reports.md) *(proposed)*
+  - Module 8 — [Backups, webhooks, search, ODN, reports, realtime scope, collector](docs/phase-8/08-integration-odn-reports.md) *(approved)*
 - [Architecture decision log](docs/decisions.md)
