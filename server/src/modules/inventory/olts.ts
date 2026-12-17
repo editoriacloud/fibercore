@@ -64,9 +64,8 @@ export const OLT_SQL = sql`SELECT o.id, o.name, o.site_id, (SELECT jsonb_build_o
   o.mgmt_host, o.ssh_port, o.telnet_port, o.snmp_port, o.netconf_port, o.transports, o.cli_credential_id, o.snmp_credential_id, o.netconf_credential_id, o.collector_id,
   o.lifecycle, o.reachability, o.reachability_changed_at, o.ssh_host_key, o.last_seen_at, o.last_inventory_sync_at, o.last_backup_at, o.pon_technologies, o.driver_settings,
   o.lat::float8 AS lat, o.lng::float8 AS lng, o.tags, o.notes,
-  (SELECT count(*)::int FROM inv.onu u WHERE u.olt_id = o.id AND u.deleted_at IS NULL) AS onu_count,
-  (SELECT count(*)::int FROM inv.olt_port pp WHERE pp.olt_id = o.id AND pp.kind = 'pon' AND pp.removed_at IS NULL) AS pon_port_count,
-  o.created_at, o.updated_at, o.version FROM inv.olt o`;
+  coalesce(c.onu_count, 0) AS onu_count, coalesce(c.pon_port_count, 0) AS pon_port_count,
+  o.created_at, o.updated_at, o.version FROM inv.olt o LEFT JOIN inv.olt_count c ON c.olt_id = o.id`;
 
 /** Load one OLT the caller may see under `perm`; 404 otherwise. */
 export async function loadOlt(tx: Tx, p: Principal, id: string, perm: 'olt:read' | 'olt:write' | 'olt:delete' = 'olt:read', lock = false) {

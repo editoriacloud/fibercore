@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-006 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Proposed** (D160–D166) |
+| Status    | **Approved 2026-12-17** (D160–D166) |
 | Date      | 2026-12-17 |
 | Inputs    | SRS goal G6, NFR-SCAL-001/004, NFR-PERF-001/002/004/006; the code at FC-P10-005 |
 | Artifacts | [`server/load/run.mjs`](../../server/load/run.mjs), [`server/load/ingest.mjs`](../../server/load/ingest.mjs), `simulate-olt --olts`, migration `300_load_tuning.sql`, the run reports in [`load-test/`](load-test/) |

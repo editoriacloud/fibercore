@@ -15,6 +15,7 @@
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import pg from 'pg';
 import type { PlatformTables } from './schema.ts';
+import { PreparingPool, StatementNames } from './prepared.ts';
 
 // bigint (int8) as string, never a lossy JS number; timestamptz as Date.
 pg.types.setTypeParser(20, (v) => v);
@@ -30,11 +31,15 @@ export interface DatabaseOptions {
   readonly applicationName: string;
   /** Statement timeout for request work (ms). Long jobs set their own. */
   readonly statementTimeoutMs?: number;
+  /** Run repeated statements as named prepared statements (default true; off behind PgBouncer < 1.21). */
+  readonly prepare?: boolean;
 }
 
 export class Database {
   readonly pool: pg.Pool;
   private readonly k: Kysely<DB>;
+  /** Prepared-statement counters, when preparing is on. */
+  readonly prepared: StatementNames | null;
 
   constructor(o: DatabaseOptions) {
     this.pool = new pg.Pool({
@@ -44,7 +49,8 @@ export class Database {
       statement_timeout: o.statementTimeoutMs ?? 30_000,
       idle_in_transaction_session_timeout: 60_000,
     });
-    this.k = new Kysely<DB>({ dialect: new PostgresDialect({ pool: this.pool }) });
+    this.prepared = o.prepare === false ? null : new StatementNames();
+    this.k = new Kysely<DB>({ dialect: new PostgresDialect({ pool: this.prepared ? new PreparingPool(this.pool, this.prepared) : this.pool }) });
   }
 
   /** Run fn in a transaction scoped to one tenant (RLS enforced by PostgreSQL). */

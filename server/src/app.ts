@@ -72,12 +72,15 @@ export function buildApp(d: AppDeps): FastifyInstance {
     if (cfg.metricsToken && req.headers.authorization !== `Bearer ${cfg.metricsToken}`) return reply.code(401).type('text/plain').send('unauthorized\n');
     const m = process.memoryUsage();
     const pool = d.db?.stats();
+    const prep = d.db?.prepared?.stats;
     const lines = [
       '# TYPE fc_build_info gauge', `fc_build_info{version="${d.version}",node="${process.version}"} 1`,
       '# TYPE process_resident_memory_bytes gauge', `process_resident_memory_bytes ${m.rss}`,
       '# TYPE fc_http_requests_total counter', `fc_http_requests_total ${requests}`,
       '# TYPE fc_db_pool_connections gauge',
       `fc_db_pool_connections{state="total"} ${pool?.total ?? 0}`, `fc_db_pool_connections{state="idle"} ${pool?.idle ?? 0}`, `fc_db_pool_connections{state="waiting"} ${pool?.waiting ?? 0}`,
+      ...(prep ? ['# TYPE fc_db_prepared_statements gauge', `fc_db_prepared_statements ${prep.prepared}`,
+        '# TYPE fc_db_parameterised_queries_total counter', `fc_db_parameterised_queries_total{prepared="true"} ${prep.executions}`, `fc_db_parameterised_queries_total{prepared="false"} ${prep.unprepared}`] : []),
       ...(d.metrics ?? []).flatMap((f) => f()),
     ];
     return reply.type('text/plain; version=0.0.4').send(lines.join('\n') + '\n');
