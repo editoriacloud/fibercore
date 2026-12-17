@@ -30,7 +30,7 @@ export function jobView(j: JobRow, steps?: unknown[]) {
   return {
     id: j.id, kind: j.kind, status: j.status, dry_run: j.dry_run,
     target: j.target_type && j.target_id ? { type: j.target_type, id: j.target_id } : null,
-    olt_id: j.olt_id, parent_job_id: j.parent_job_id, progress: j.progress,
+    olt_id: j.olt_id, requested_by: { type: j.requested_by_type, id: j.requested_by_id ?? null }, parent_job_id: j.parent_job_id, progress: j.progress,
     children: j.children_total ? { total: j.children_total, done: j.children_done, failed: j.children_failed } : null,
     plan: j.plan ?? null, ...(steps ? { steps } : {}),
     result, error: j.error ?? null,

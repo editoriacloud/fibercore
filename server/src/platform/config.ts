@@ -39,6 +39,10 @@ export interface Config {
   readonly dataDir: string;
   readonly collector: { readonly coreUrl: string | null; readonly token: string | null };
   readonly testRoutes: boolean;
+  /** SNMP trap receiver (poller role): UDP port, 0 = off; bind address. */
+  readonly traps: { readonly port: number; readonly host: string };
+  /** OLT configuration backups every N hours (0 = off); database dumps every N hours (0 = off) and how many to keep. */
+  readonly backups: { readonly configHours: number; readonly dbHours: number; readonly dbKeep: number };
 }
 
 /** Per-tier defaults (FC-P7-001 §4). Explicit variables always win. */
@@ -215,6 +219,8 @@ export function loadConfig(opts: LoadOptions): Config {
     dataDir: isAbsolute(dataDirRaw) ? dataDirRaw : resolve(opts.appDir, dataDirRaw),
     collector,
     testRoutes: bool('FC_TEST_ROUTES', false),
+    traps: { port: int('FC_SNMP_TRAP_PORT', 0, 0, 65535), host: str('FC_SNMP_TRAP_HOST') ?? '0.0.0.0' },
+    backups: { configHours: int('FC_CONFIG_BACKUP_HOURS', 24, 0, 8760), dbHours: int('FC_DB_BACKUP_HOURS', 0, 0, 8760), dbKeep: int('FC_DB_BACKUP_KEEP', 14, 1, 1000) },
   };
   if (cfg.testRoutes && nodeEnv === 'production') problems.push('FC_TEST_ROUTES must not be enabled in production.');
 

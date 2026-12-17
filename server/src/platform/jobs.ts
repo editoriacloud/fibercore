@@ -90,6 +90,18 @@ export interface JobContext {
 }
 export type JobHandler = (ctx: JobContext) => Promise<unknown>;
 
+/**
+ * Return this from a handler to end a job with a status other than plain
+ * success: `succeeded_with_warnings`, or `rolled_back` / `failed` with a
+ * result (what was done and undone) and a problem.
+ */
+export class JobOutcome {
+  readonly status: 'succeeded_with_warnings' | 'rolled_back' | 'failed';
+  readonly result: unknown;
+  readonly error: Problem | null;
+  constructor(status: JobOutcome['status'], result: unknown, error: Problem | null = null) { this.status = status; this.result = result; this.error = error; }
+}
+
 /** Throw this (or a Problem with extra.retryable) for transient failures. */
 export class RetryableError extends Error {
   readonly delayMs: number | undefined;
@@ -216,7 +228,8 @@ export class JobRunner {
     const done = (async () => {
       try {
         const result = await handler(ctx);
-        if (abort.signal.aborted && abort.signal.reason === 'cancel') await this.finish(job, 'cancelled', null, null);
+        if (result instanceof JobOutcome) await this.finish(job, result.status, result.result ?? null, result.error ? result.error.toJSON() : null);
+        else if (abort.signal.aborted && abort.signal.reason === 'cancel') await this.finish(job, 'cancelled', null, null);
         else await this.finish(job, 'succeeded', result ?? null, null);
       } catch (err) {
         await this.fail(job, err, abort.signal);
@@ -249,17 +262,17 @@ export class JobRunner {
   private backoff(attempt: number) { return Math.min(300_000, this.o.backoffBaseMs * 2 ** Math.max(0, attempt - 1)); }
 
   /** Final write, fenced on ownership. Emits job.succeeded / job.failed. */
-  private async finish(job: JobRow, status: 'succeeded' | 'failed' | 'cancelled', result: unknown, error: unknown) {
+  private async finish(job: JobRow, status: 'succeeded' | 'succeeded_with_warnings' | 'rolled_back' | 'failed' | 'cancelled', result: unknown, error: unknown) {
     const row = await this.db.system(async (tx) => {
       const r = await tx.updateTable('ops.job')
-        .set({ status, result: result === null ? null : JSON.stringify(result), error: error === null ? null : JSON.stringify(error), progress: status === 'succeeded' ? 100 : sql`progress`, finished_at: sql`now()`, lease_expires_at: null })
+        .set({ status, result: result === null ? null : JSON.stringify(result), error: error === null ? null : JSON.stringify(error), progress: status.startsWith('succeeded') ? 100 : sql`progress`, finished_at: sql`now()`, lease_expires_at: null })
         .where('id', '=', job.id).where('worker_node', '=', this.o.nodeId).where('status', '=', 'running')
         .returningAll().executeTakeFirst();
-      if (r) await emit(tx, { tenantId: r.tenant_id, type: status === 'succeeded' ? 'job.succeeded' : 'job.failed', subjectType: 'job', subjectId: r.id, data: jobEventData(r) });
+      if (r) await emit(tx, { tenantId: r.tenant_id, type: status.startsWith('succeeded') ? 'job.succeeded' : 'job.failed', subjectType: 'job', subjectId: r.id, data: jobEventData(r) });
       return r;
     });
     if (!row) { this.log.warn({ job_id: job.id }, 'job outcome discarded: this worker no longer owns the job (lease expired)'); return; }
-    this.stats[status === 'succeeded' ? 'succeeded' : status === 'failed' ? 'failed' : 'cancelled']++;
+    this.stats[status.startsWith('succeeded') ? 'succeeded' : status === 'cancelled' ? 'cancelled' : 'failed']++;
   }
 
   /** Renew leases of running jobs and pass on cancellation requests. */

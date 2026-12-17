@@ -12,7 +12,6 @@
  *
  * This is the composition root: it builds the platform services for the
  * process roles and registers the installed modules (src/modules/index.ts).
- * The poller and collector loops are stubs until their Phase 8 modules land.
  */
 
 import { mkdirSync } from 'node:fs';
@@ -24,6 +23,7 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { buildApp } from './app.ts';
 import { MODULES } from './modules/index.ts';
+import { startCollectorAgent } from './modules/collector/index.ts';
 import { maintainPartitions } from './platform/partitions.ts';
 import { testingModule } from './modules/testing.ts';
 import { loadConfig, redacted, ConfigError, TIER_DEFAULTS, type Config } from './platform/config.ts';
@@ -111,8 +111,8 @@ async function start(cfg: Config) {
   const state = { ready: false, draining: false, migrations: 'pending', leader: false, fencing: null as string | null };
 
   if (cfg.roles.has('collector')) {
-    // STUB: the collector module (Phase 8) replaces this; config and lifecycle are final.
-    log('info', { roles: [...cfg.roles] }, 'collector role started (stub: Phase 8 module)');
+    // No database: the agent (trap forwarding) starts once the process listens (health endpoints only).
+    log('info', { roles: [...cfg.roles] }, 'collector role');
   } else if (cfg.migrateOnStart) {
     const res = await runMigrations(cfg);
     state.migrations = `ok (${res.alreadyApplied + res.applied.length} applied, ${res.applied.length} this start)`;
@@ -138,6 +138,8 @@ async function start(cfg: Config) {
   const handlers: [string, JobHandler][] = [];
   const realtimeAuths: RealtimeAuthorize[] = [];
   const periodics: { name: string; everyMs: number; fn: () => Promise<void> }[] = [];
+  const services: { name: string; start: () => Promise<{ stop(): Promise<void> }> }[] = [];
+  const running: { name: string; h: { stop(): Promise<void> } }[] = [];
   if (db) {
     const r = await maintainPartitions(db);
     if (r.created || r.dropped) log('info', r, 'partitions maintained');
@@ -167,6 +169,7 @@ async function start(cfg: Config) {
         realtimeAuth: (fn) => { realtimeAuths.push(fn); },
         metrics: (fn) => { metricSources.push(fn); },
         periodic: (name, everyMs, fn) => { periodics.push({ name, everyMs, fn }); },
+        service: (role, name, start) => { if (cfg.roles.has(role)) services.push({ name, start }); },
       });
       app.log.info({ module: mod.name }, 'module registered');
     }
@@ -191,7 +194,8 @@ async function start(cfg: Config) {
     runner = new JobRunner(db, mlog, { nodeId, concurrency: TIER_DEFAULTS[cfg.tier].poolMax > 5 ? 8 : 2 });
     for (const [k, h] of handlers) runner.register(k, h);
     runner.start();
-    dispatcher = new OutboxDispatcher(db, sinks, installationId, mlog);
+    // Events stay 7 days after publication: webhook retries run for 24 h and redelivery needs the event (FC-P8-008).
+    dispatcher = new OutboxDispatcher(db, sinks, installationId, mlog, { retainMs: 7 * 86_400_000 });
     dispatcher.start();
   }
 
@@ -225,7 +229,6 @@ async function start(cfg: Config) {
     });
     housekeeping = { close: () => timers.forEach(clearInterval) };
   }
-  if (cfg.roles.has('poller')) app.log.info({ role: 'poller' }, 'poller role started (stub: telemetry module, Phase 8)');
 
   metricSources.push(() => [
     '# TYPE fc_scheduler_leader gauge', `fc_scheduler_leader ${state.leader ? 1 : 0}`,
@@ -243,6 +246,11 @@ async function start(cfg: Config) {
   else await app.listen({ port: cfg.listen.port!, host: cfg.listen.host });
   state.ready = true;
   app.log.info({ version: VERSION, node_id: nodeId, modules: modules.map((m) => m.name), config: redacted(cfg) }, 'FiberCore started');
+  for (const s of services) {
+    try { running.push({ name: s.name, h: await s.start() }); app.log.info({ service: s.name }, 'service started'); }
+    catch (e) { app.log.error({ service: s.name, err: (e as Error).message }, 'service failed to start'); }
+  }
+  if (cfg.roles.has('collector')) running.push({ name: 'collector', h: await startCollectorAgent(cfg, mlog, VERSION) });
   if (db && cfg.roles.has('api')) for (const m of modules) await Promise.resolve(m.started?.()).catch((e) => app.log.warn({ module: m.name, err: (e as Error).message }, 'module start-up notice failed'));
 
   // ---- Graceful shutdown (NFR-AVL-002, FC-P7-001 §7.4) ----
@@ -253,6 +261,7 @@ async function start(cfg: Config) {
     const force = setTimeout(() => { app.log.error('shutdown timeout reached; exiting'); process.exit(1); }, cfg.shutdownTimeoutMs);
     force.unref();
     housekeeping?.close();
+    for (const r of running) await r.h.stop().catch(() => undefined);
     await elector?.stop();
     // Running jobs get most of the budget; unfinished ones are retried elsewhere after their lease expires.
     await runner?.stop(Math.max(1000, cfg.shutdownTimeoutMs - 5000));
@@ -287,7 +296,7 @@ async function main() {
   if (standalone) {
     // Needs neither configuration nor a database (e.g. simulate-olt).
     const noop = () => undefined;
-    process.exit(await standalone.run({ cfg: null as never, roles: new Set(), db: null as never, log: { info: noop, warn: noop, error: noop }, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop }, process.argv.slice(3)));
+    process.exit(await standalone.run({ cfg: null as never, roles: new Set(), db: null as never, log: { info: noop, warn: noop, error: noop }, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop, service: noop }, process.argv.slice(3)));
   }
   const cfg = config();
   if (cmd === 'config') { process.stdout.write(JSON.stringify(redacted(cfg), null, 2) + '\n'); return; }
@@ -310,7 +319,7 @@ async function runModuleCommand(cfg: Config, cmd: string, args: string[]): Promi
   const db = new Database({ connectionString: cfg.databaseUrl, max: 2, applicationName: `fibercore-cli-${cmd}` });
   const quiet = { info: () => undefined, warn: (o: object, m?: string) => log('warn', o, m ?? ''), error: (o: object, m?: string) => log('error', o, m ?? '') };
   try {
-    return await mod.commands![cmd]!.run({ cfg, roles: cfg.roles, db, log: quiet, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop }, args);
+    return await mod.commands![cmd]!.run({ cfg, roles: cfg.roles, db, log: quiet, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop, service: noop }, args);
   } finally { await db.close(); }
 }
 

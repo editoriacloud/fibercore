@@ -1,30 +1,38 @@
 /**
  * Huawei SmartAX GPON driver (MA5608T / MA5680T / MA5683T, MA5800-X2/X7/X15/X17).
- * Module 5 scope: detection, identity, chassis inventory, ONU list and
- * status, autofind discovery and OLT uptime. ONU lifecycle (provision,
- * delete, actions) is added with the provisioning module from the
- * SDK's reference planner.
+ * Detection, identity, chassis inventory, ONU list and status, autofind
+ * discovery, OLT uptime, GPON profiles, and the ONU lifecycle (provision,
+ * delete, enable, disable, reboot) planned by the SDK's Huawei planner.
  */
 import {
-  cmd, DriverError, huaweiDialect, int,
-  type BoardInfo, type CapabilitySet, type ChassisInventory, type CliChannel, type DetectInput, type DetectResult, type DeviceSession,
-  type Driver, type DriverManifest, type OnuStatusSample, type PonRef, type PortInfo, type SessionContext,
+  cmd, createHuaweiLifecycle, DriverError, huaweiDialect, huaweiMode, int,
+  type BoardInfo, type CapabilitySet, type DeviceProfile, type OnuConfigSnapshot, type OnuTarget, type ChassisInventory, type CliChannel, type DetectInput, type DetectResult, type DeviceSession,
+  type Driver, type DriverManifest, type OnuStatusSample, type OpticalSample, type PonRef, type PortInfo, type SessionContext,
 } from '../../../driver-sdk/src/index.ts';
-import { parseAutofind, parseBoards, parseOntInfo, parsePorts, parseVersion, toOnuRecord, type HuaweiBoard } from './parse.ts';
+import { downState, parseAutofind, parseBoards, parseOntDetail, parseOntInfo, parseOptical, parsePorts, parseProfiles, parseServicePorts, parseVersion, toOnuRecord, type HuaweiBoard } from './parse.ts';
 
 const CAPS: CapabilitySet = {
   'detect': { support: 'full' },
   'inventory.read': { support: 'full' },
   'onu.discover': { support: 'full' },
-  'onu.status.read': { support: 'full', note: 'From the CLI ONU table; SNMP polling comes with the telemetry module.' },
+  'onu.status.read': { support: 'full', note: 'From the CLI ONU table; the down cause (LOS, dying gasp) is read for ONUs that are down.' },
+  'onu.optical.read': { support: 'full', note: 'ONU Rx/Tx, OLT Rx, temperature, voltage, bias and distance per PON port.' },
   'olt.health.read': { support: 'partial', note: 'Uptime only.' },
+  'profiles.read': { support: 'full', note: 'GPON line and service profiles.' },
+  'onu.provision': { support: 'partial', note: 'SN authentication; tagged flows (service ports with user VLAN translation).' },
+  'onu.delete': { support: 'full' },
+  'onu.enable': { support: 'full' },
+  'onu.disable': { support: 'full' },
+  'onu.reboot': { support: 'full' },
+  'onu.import': { support: 'full' },
+  'config.backup': { support: 'full', note: 'Text of display current-configuration; the header line with the timestamp is ignored when comparing.' },
 };
 
 export const huaweiManifest: DriverManifest = {
   id: '@fibercore/driver-huawei',
   vendor: 'huawei',
   version: '0.5.0',
-  sdk: '^1.1.0',
+  sdk: '^1.2.0',
   transports: ['ssh', 'telnet', 'snmp'],
   detection: {
     sys_object_id_prefixes: ['1.3.6.1.4.1.2011.'],
@@ -105,6 +113,27 @@ export const huaweiDriver: Driver = {
       }
     };
     const chassis = () => readChassis(cli, ctx.signal);
+    const notThere = (e: unknown, re: RegExp) => e instanceof DriverError && e.code === 'command_rejected' && re.test(String(e.detail?.output ?? ''));
+    const readOnuConfig = async (t: OnuTarget): Promise<OnuConfigSnapshot> => {
+      const fr = int(t.pon.frame, 0, 7, 'frame'), sl = int(t.pon.slot, 0, 31, 'slot'), po = int(t.pon.port, 0, 15, 'port'), id = int(t.onu_id, 0, 255, 'onu_id');
+      let detail;
+      try { detail = parseOntDetail(await cli.run(cmd`display ont info ${fr} ${sl} ${po} ${id}`, P)); } catch (e) { if (notThere(e, /not exist/i)) return { exists: false, flows: [] }; throw e; }
+      if (!detail) return { exists: false, flows: [] };
+      let rows: ReturnType<typeof parseServicePorts> = [];
+      try { rows = parseServicePorts(await cli.run(cmd`display service-port port ${fr}/${sl}/${po} ont ${id}`, P)); } catch (e) { if (!notThere(e, /no service|not exist/i)) throw e; }
+      return {
+        exists: true, serial: detail.serial, admin_up: detail.admin_up, online: detail.online,
+        ...(detail.line_profile ? { line_profile: detail.line_profile } : {}), ...(detail.service_profile ? { service_profile: detail.service_profile } : {}),
+        flows: rows.map((r) => ({ svlan: r.svlan, cvlan: r.cvlan, gemport: r.gemport })),
+      };
+    };
+    const readProfiles = async (): Promise<DeviceProfile[]> => {
+      const out: DeviceProfile[] = [];
+      for (const [kind, c] of [['line', cmd`display ont-lineprofile gpon all`], ['service', cmd`display ont-srvprofile gpon all`]] as const) {
+        try { for (const p of parseProfiles(await cli.run(c, P))) out.push({ kind, device_ref: p.id, name: p.name }); } catch (e) { if (!notThere(e, /not exist|no profile/i)) throw e; }
+      }
+      return out;
+    };
     return {
       capabilities: CAPS,
       identity: { family_key: familyOf(model), model, firmware: version.firmware ?? 'unknown' },
@@ -118,7 +147,14 @@ export const huaweiDriver: Driver = {
           }));
         },
         async readOnus(pon?: PonRef) { return (await ontInfo(pon)).map(toOnuRecord); },
+        readProfiles,
+        async readUsedResources() {
+          let rows: ReturnType<typeof parseServicePorts> = [];
+          try { rows = parseServicePorts(await cli.run(cmd`display service-port all`, P)); } catch (e) { if (!notThere(e, /no service|not exist/i)) throw e; }
+          return rows.map((r) => ({ kind: 'service_port', scope_key: 'olt', value: r.index }));
+        },
       },
+      lifecycle: createHuaweiLifecycle(readOnuConfig),
       discovery: {
         async discover(pon?: PonRef) {
           try {
@@ -130,9 +166,40 @@ export const huaweiDriver: Driver = {
           }
         },
       },
+      config: {
+        async backup() {
+          const text = await cli.run(cmd`display current-configuration`, P);
+          return { format: 'text' as const, content: new TextEncoder().encode(text), volatile_patterns: ['^\\[[^\\]]*: ?\\d+\\]$'] };
+        },
+      },
       telemetry: {
         async *readOnuStatus(pon?: PonRef): AsyncIterable<OnuStatusSample> {
-          for (const o of await ontInfo(pon)) yield { target: { pon: o.pon, onu_id: o.onu_id }, state: o.run_state };
+          // The summary table says online/offline; the down cause needs the per-ONU detail, read for at most 64 down ONUs per round.
+          let details = 0;
+          for (const o of await ontInfo(pon)) {
+            if (o.run_state !== 'offline' || details >= 64) { yield { target: { pon: o.pon, onu_id: o.onu_id }, state: o.run_state }; continue; }
+            details++;
+            const d = parseOntDetail(await cli.run(cmd`display ont info ${int(o.pon.frame, 0, 7, "frame")} ${int(o.pon.slot, 0, 31, "slot")} ${int(o.pon.port, 0, 63, "port")} ${int(o.onu_id, 0, 255, "onu")}`, P).catch(() => ''));
+            yield { target: { pon: o.pon, onu_id: o.onu_id }, state: downState(d?.last_down_cause), ...(d?.last_down_cause ? { last_down_cause: d.last_down_cause } : {}) };
+          }
+        },
+        async *readOptical(pon?: PonRef): AsyncIterable<OpticalSample> {
+          const ports = new Map<string, { frame: number; slot: number; port: number; ids: number[] }>();
+          for (const o of await ontInfo(pon)) {
+            const k = `${o.pon.frame}/${o.pon.slot}/${o.pon.port}`;
+            const e = ports.get(k) ?? { ...o.pon, ids: [] };
+            if (o.run_state === 'online') e.ids.push(o.onu_id);
+            else yield { target: { pon: o.pon, onu_id: o.onu_id }, onu_rx_dbm: null };
+            ports.set(k, e);
+          }
+          for (const p of ports.values()) {
+            if (!p.ids.length) continue;
+            let rows: OpticalSample[] = [];
+            try { rows = parseOptical(await cli.run(cmd`display ont optical-info ${int(p.port, 0, 63, "port")} all`, { mode: huaweiMode.gpon(p.frame, p.slot) }), p.frame, p.slot, p.port); } catch (e) { if (!notThere(e, /not exist|offline|no ont/i)) throw e; }
+            const seen = new Set(rows.map((r) => r.target.onu_id));
+            yield* rows;
+            for (const id of p.ids) if (!seen.has(id)) yield { target: { pon: { frame: p.frame, slot: p.slot, port: p.port }, onu_id: id }, onu_rx_dbm: null };
+          }
         },
         async readOltHealth() {
           const v = parseVersion(await cli.run(cmd`display version`, P));

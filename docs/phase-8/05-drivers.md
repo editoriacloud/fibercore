@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P8-005 |
 | Phase     | 8 — Backend modules (module 5 of 8, FC-P7-001 §15) |
-| Status    | **Awaiting approval** (D77–D84) |
+| Status    | **Approved 2026-12-16** (D77–D84) |
 | Date      | 2026-12-16 |
 | Inputs    | Driver design FC-P5-001 (D30–D36); SRS FR-DRV-001…014, FR-INV-004/005, FR-AUD-002; API design FC-P4-001 (`/olts/test-connection`, `/olts/{id}/sync`, `/jobs`); D51–D76 |
 | Code      | [`server/src/modules/drivers/`](../../server/src/modules/drivers/), [`server/src/modules/jobs/`](../../server/src/modules/jobs/), [`packages/drivers/`](../../packages/drivers/), SDK 1.1 in [`packages/driver-sdk/`](../../packages/driver-sdk/); migration [`240_drivers.sql`](../../server/migrations/240_drivers.sql); tests [`server/test/drivers.test.ts`](../../server/test/drivers.test.ts), [`packages/drivers/test/`](../../packages/drivers/test/) |

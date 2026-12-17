@@ -84,14 +84,14 @@ export function driverRoutes(db: Database, master: Buffer, registry: DriverRegis
     }, async (req, reply) => {
       const p = principalOf(req);
       const b = (req.body ?? {}) as { scope?: string[]; import_onus?: boolean };
-      if (b.import_onus) throw new Problem('capability_not_supported', 'Importing existing ONUs arrives with the provisioning module.');
       const job = await db.tenant(p.tenantId, async (tx) => {
         const o = await loadOlt(tx, p, (req.params as { id: string }).id);
         if (!canOnOlt(p, 'olt:sync', o)) throw new Problem('permission_denied', 'This needs the olt:sync permission for this OLT.', { permission: 'olt:sync' });
+        if (b.import_onus && !canOnOlt(p, 'onu:provision', o)) throw new Problem('permission_denied', 'Importing ONUs needs the onu:provision permission for this OLT.', { permission: 'onu:provision' });
         if (o.lifecycle === 'planned' || o.lifecycle === 'decommissioned') throw new Problem('conflict', `The OLT is ${o.lifecycle}; only staging, active and maintenance OLTs are synchronised.`);
         const running = (await sql<JobRow>`SELECT * FROM ops.job WHERE olt_id = ${o.id} AND kind = 'olt.sync' AND status IN ('queued', 'running') ORDER BY queued_at LIMIT 1`.execute(tx)).rows[0];
         if (running) return running;
-        const j = await enqueue(tx, { tenantId: p.tenantId, kind: 'olt.sync', oltId: o.id, target: { type: 'olt', id: o.id }, priority: 3, maxAttempts: 1, requestedBy: { type: p.type, id: p.id }, requestId: String(req.id), input: { scope: b.scope ?? ['inventory'] } });
+        const j = await enqueue(tx, { tenantId: p.tenantId, kind: 'olt.sync', oltId: o.id, target: { type: 'olt', id: o.id }, priority: 3, maxAttempts: 1, requestedBy: { type: p.type, id: p.id }, requestId: String(req.id), input: { scope: b.import_onus ? [...new Set([...(b.scope ?? ['inventory']), 'onus'])] : b.scope ?? ['inventory'], import_onus: b.import_onus === true } });
         await auditInTx(req, tx, { targetType: 'olt', targetId: o.id, metadata: { job_id: j.id } });
         return j;
       });

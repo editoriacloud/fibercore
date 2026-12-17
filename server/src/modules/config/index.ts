@@ -1,0 +1,85 @@
+/**
+ * Module 8a: configuration (FC-P8-008). OLT configuration backups with change
+ * detection and diffs, the scheduled backup, retention, and encrypted
+ * database backups (`node server.js backup`, `restore`, `backup-decrypt`).
+ */
+import { join } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import type { FcModule, ModuleContext } from '../../platform/modules.ts';
+import { Cursors } from '../../platform/pagination.ts';
+import { registry } from '../drivers/index.ts';
+import { backupOlt, pruneSnapshots, scheduleBackups } from './backup.ts';
+import { backupDatabase, decryptToFile, listBackups, readHeader, restoreDatabase } from './dbbackup.ts';
+import { configRoutes } from './routes.ts';
+
+export { recordSnapshot, normalize } from './backup.ts';
+export { unifiedDiff } from './diff.ts';
+
+const backupDir = (ctx: ModuleContext) => join(ctx.cfg.dataDir, 'backups');
+const flag = (args: readonly string[], n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
+
+export const configModule: FcModule = {
+  name: 'config',
+  register(ctx) {
+    const deps = { db: ctx.db, registry, master: ctx.cfg.masterKey!, log: ctx.log };
+    ctx.routes(configRoutes(ctx.db, new Cursors(ctx.cfg.masterKey!), () => {}));
+    ctx.job('olt.backup', (j) => backupOlt(deps, j));
+    if (ctx.cfg.backups.configHours > 0) {
+      ctx.periodic('config.schedule_backups', 10 * 60_000, async () => {
+        const n = await scheduleBackups(ctx.db, ctx.cfg.backups.configHours);
+        if (n) ctx.log.info({ olts: n }, 'scheduled configuration backups queued');
+      });
+    }
+    ctx.periodic('config.prune', 6 * 60 * 60_000, async () => { const r = await pruneSnapshots(ctx.db); if (r.snapshots || r.blobs) ctx.log.info(r, 'configuration snapshots pruned'); });
+    if (ctx.cfg.backups.dbHours > 0) {
+      ctx.periodic('db.backup', 15 * 60_000, async () => {
+        const last = listBackups(backupDir(ctx))[0];
+        if (last && statSync(join(backupDir(ctx), last)).mtimeMs > Date.now() - ctx.cfg.backups.dbHours * 3600_000) return;
+        const r = await backupDatabase({ url: ctx.cfg.databaseSessionUrl!, master: ctx.cfg.masterKey!, dir: backupDir(ctx), keep: ctx.cfg.backups.dbKeep });
+        ctx.log.info({ file: r.file, bytes: r.bytes, removed: r.removed.length }, 'database backup written');
+      });
+    }
+  },
+  commands: {
+    backup: {
+      help: 'backup [--dir DIR] [--keep N] [--without-telemetry] | backup list: write an encrypted database dump (needs pg_dump) to FC_DATA_DIR/backups, keeping the newest N (FC_DB_BACKUP_KEEP).',
+      async run(ctx, args) {
+        const dir = flag(args, 'dir') ?? backupDir(ctx);
+        if (args[0] === 'list') {
+          for (const f of listBackups(dir)) { const h = readHeader(join(dir, f)); process.stdout.write(`${f}  ${(h.size / 1048576).toFixed(1)} MiB  key ${h.header.kid}${h.header.without_telemetry ? '  (no telemetry)' : ''}\n`); }
+          return 0;
+        }
+        const keep = Number(flag(args, 'keep') ?? ctx.cfg.backups.dbKeep);
+        const r = await backupDatabase({ url: ctx.cfg.databaseSessionUrl!, master: ctx.cfg.masterKey!, dir, keep: Number.isInteger(keep) && keep > 0 ? keep : ctx.cfg.backups.dbKeep, withoutTelemetry: args.includes('--without-telemetry') });
+        process.stdout.write(`${r.file} (${(r.bytes / 1048576).toFixed(1)} MiB)${r.removed.length ? `; removed ${r.removed.length} old backup(s)` : ''}\n`);
+        process.stderr.write('note: the backup is encrypted with FC_MASTER_KEY. Keep a copy of the key somewhere else: without it the backup cannot be read.\n');
+        return 0;
+      },
+    },
+    restore: {
+      help: 'restore <file> --yes: replace the contents of the configured database with an encrypted backup (needs pg_restore). Stop all other FiberCore processes first.',
+      async run(ctx, args) {
+        const file = args.find((a) => !a.startsWith('--'));
+        if (!file) { process.stderr.write('usage: restore <file> --yes\n'); return 64; }
+        if (!args.includes('--yes')) { process.stderr.write('This replaces every table in the configured database. Stop the other FiberCore processes, then run again with --yes.\n'); return 64; }
+        await restoreDatabase(file, ctx.cfg.masterKey!, ctx.cfg.databaseSessionUrl!);
+        process.stdout.write('restored. Start FiberCore: migrations bring an older backup up to this version.\n');
+        return 0;
+      },
+    },
+    'backup-decrypt': {
+      noDatabase: true,
+      help: 'backup-decrypt <file> <out.dump>: write the plain pg_dump archive (for pg_restore on another server).',
+      async run(_ctx, args) {
+        if (args.length < 2) { process.stderr.write('usage: backup-decrypt <file> <out.dump>\n'); return 64; }
+        // Runs without the full configuration (e.g. on another machine): only the master key is needed.
+        const raw = process.env.FC_MASTER_KEY_FILE ? readFileSync(process.env.FC_MASTER_KEY_FILE, 'utf8').trim() : process.env.FC_MASTER_KEY;
+        const key = raw ? Buffer.from(raw, 'base64') : null;
+        if (key?.length !== 32) { process.stderr.write('Set FC_MASTER_KEY (or FC_MASTER_KEY_FILE) to the key the backup was made with.\n'); return 78; }
+        await decryptToFile(args[0]!, key, args[1]!);
+        process.stdout.write(`${args[1]}\n`);
+        return 0;
+      },
+    },
+  },
+};

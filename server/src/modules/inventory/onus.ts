@@ -19,6 +19,7 @@ import { principalOf } from '../iam/guard.ts';
 import { etag, idParams, ifMatch } from '../iam/http.ts';
 import type { Permission } from '../iam/permissions.ts';
 import { canOnOlt, oltScope } from './scope.ts';
+import { matchModel } from './models.ts';
 
 export const OPER_STATES = ['online', 'offline', 'los', 'dying_gasp', 'power_off', 'disabled', 'unauthorized', 'unknown'] as const;
 export type OperState = (typeof OPER_STATES)[number];
@@ -51,15 +52,18 @@ const ONU_SQL = sql`SELECT u.id, u.olt_id, o.name AS olt_name, o.site_id, u.pon_
   CASE WHEN m.id IS NULL THEN NULL ELSE jsonb_build_object('id', m.id, 'vendor', m.vendor, 'model', m.model, 'device_type', m.device_type) END AS model,
   u.vendor_code, u.equipment_id, u.firmware_version, u.hardware_version, u.description, u.external_ref, u.address, u.lat::float8 AS lat, u.lng::float8 AS lng,
   u.admin_state, u.oper_state, u.oper_state_changed_at, u.last_down_cause, u.last_online_at, u.last_offline_at, u.management_mode, u.provisioning_status,
-  u.tags, (u.delegate_tenant_id IS NOT NULL) AS delegated, u.created_at, u.updated_at, u.version
-  FROM inv.onu u LEFT JOIN inv.olt o ON o.id = u.olt_id LEFT JOIN inv.olt_port pp ON pp.id = u.pon_port_id LEFT JOIN inv.onu_model m ON m.id = u.model_id`;
+  u.tags, (u.delegate_tenant_id IS NOT NULL) AS delegated, u.created_at, u.updated_at, u.version,
+  CASE WHEN tl.onu_id IS NULL THEN NULL ELSE jsonb_build_object('optical_ts', tl.optical_ts, 'onu_rx_dbm', tl.onu_rx_dbm, 'onu_tx_dbm', tl.onu_tx_dbm, 'olt_rx_dbm', tl.olt_rx_dbm,
+    'temperature_c', tl.temperature_c, 'signal_level', coalesce(tl.signal_level, 'unknown'), 'in_bps', tl.in_bps, 'out_bps', tl.out_bps, 'distance_m', tl.distance_m) END AS latest
+  FROM inv.onu u LEFT JOIN inv.olt o ON o.id = u.olt_id LEFT JOIN inv.olt_port pp ON pp.id = u.pon_port_id LEFT JOIN inv.onu_model m ON m.id = u.model_id
+  LEFT JOIN tel.onu_latest tl ON tl.onu_id = u.id`;
 
 /** Own ONUs by OLT/site scope; ONUs delegated to this tenant (wholesale) need the permission tenant-wide. */
-function onuScope(p: Principal, perm: Permission): RawBuilder<unknown> {
+export function onuScope(p: Principal, perm: Permission): RawBuilder<unknown> {
   return sql`u.deleted_at IS NULL AND ((u.tenant_id = ${p.tenantId} AND ${oltScope(p, perm, 'o')}) OR (u.delegate_tenant_id = ${p.tenantId} AND ${p.grants.canTenantWide(perm)}))`;
 }
 
-async function loadOnu(tx: Tx, p: Principal, id: string, lock = false) {
+export async function loadOnu(tx: Tx, p: Principal, id: string, lock = false) {
   const r = (await sql<Record<string, unknown> & { id: string; olt_id: string; site_id: string | null; version: number }>`${ONU_SQL} WHERE u.id = ${id} AND ${onuScope(p, 'onu:read')} ${lock ? sql`FOR UPDATE OF u` : sql``}`.execute(tx)).rows[0];
   if (!r) throw new Problem('not_found', 'No such ONU.');
   return r;
@@ -81,7 +85,7 @@ export function onuRoutes(db: Database, cursors: Cursors) {
         oper_state: { type: 'string', pattern: '^[a-z_]+(,[a-z_]+)*$' }, admin_state: { type: 'string', enum: ['enabled', 'disabled', 'suspended'] },
         provisioning_status: { type: 'string', enum: ['pending', 'provisioning', 'provisioned', 'failed', 'deprovisioning', 'drift'] }, model_id: { type: 'string', format: 'uuid' },
         serial_number: { type: 'string', maxLength: 16 }, mac_address: { type: 'string', maxLength: 17 }, loid: { type: 'string', maxLength: 64 }, external_ref: { type: 'string', maxLength: 128 },
-        tag: { type: 'string', maxLength: 50 }, q: { type: 'string', minLength: 2, maxLength: 100 } } } },
+        tag: { type: 'string', maxLength: 50 }, q: { type: 'string', minLength: 2, maxLength: 100 }, signal_level: { type: 'string', pattern: '^(ok|warning|critical|overload|unknown)(,(ok|warning|critical|overload|unknown))*$' } } } },
     }, async (req) => {
       const p = principalOf(req);
       const q = req.query as Record<string, string | undefined> & { limit: number };
@@ -102,6 +106,7 @@ export function onuRoutes(db: Database, cursors: Cursors) {
       if (q.loid) f.push(sql`u.loid = ${q.loid}`);
       if (q.external_ref) f.push(sql`u.external_ref = ${q.external_ref}`);
       if (q.tag) f.push(sql`${q.tag} = ANY(u.tags)`);
+      if (q.signal_level) f.push(sql`coalesce(tl.signal_level, 'unknown') = ANY(${q.signal_level.split(',')}::text[])`);
       if (like) f.push(sql`(u.serial_number ILIKE ${like} OR u.external_ref ILIKE ${like} OR u.description ILIKE ${like} OR u.loid ILIKE ${like} OR u.address ILIKE ${like})`);
       if (c) f.push(sql`u.id > ${c.id}::uuid`);
       const rows = await db.tenant(p.tenantId, async (tx) => (await sql<{ id: string }>`${ONU_SQL} WHERE ${sql.join(f, sql` AND `)} ORDER BY u.id LIMIT ${q.limit + 1}`.execute(tx)).rows)
@@ -158,3 +163,33 @@ export function onuRoutes(db: Database, cursors: Cursors) {
   };
 }
 
+
+/** What a driver reports for an ONU already configured on the device (brownfield import, FR-PRV-012). */
+export interface ExistingOnu { frame: number; slot: number; port: number; onu_index: number; serial: string; admin_up: boolean; description?: string }
+
+/**
+ * Adds ONUs configured on the device but unknown here, as `imported_custom`
+ * and `provisioned`, reserving their ONU index. Known serials and occupied
+ * positions are left alone; ports not yet synced are reported.
+ */
+export async function importOnus(tx: Tx, tenantId: string, oltId: string, onus: readonly ExistingOnu[]): Promise<{ imported: number; skipped: number; unknown_ports: string[] }> {
+  const ports = new Map((await sql<{ id: string; shelf: number; slot: number; port: number }>`SELECT id, shelf, slot, port FROM inv.olt_port WHERE olt_id = ${oltId} AND kind = 'pon' AND removed_at IS NULL`.execute(tx)).rows.map((r) => [`${r.shelf}/${r.slot}/${r.port}`, r.id]));
+  let imported = 0, skipped = 0;
+  const unknown = new Set<string>();
+  for (const o of onus) {
+    const key = `${o.frame}/${o.slot}/${o.port}`;
+    const portId = ports.get(key);
+    if (!portId) { unknown.add(key); continue; }
+    const sn = o.serial.toUpperCase();
+    if (!/^[A-Z0-9]{4}[0-9A-F]{8}$/.test(sn)) { skipped++; continue; }
+    const taken = (await sql`SELECT 1 FROM inv.onu WHERE deleted_at IS NULL AND (serial_number = ${sn} OR (pon_port_id = ${portId} AND onu_index = ${o.onu_index}))`.execute(tx)).rows.length;
+    if (taken) { skipped++; continue; }
+    const model = await matchModel(tx, sn, null);
+    const id = (await sql<{ id: string }>`INSERT INTO inv.onu (tenant_id, olt_id, pon_port_id, onu_index, serial_number, vendor_code, model_id, description, admin_state, management_mode, provisioning_status)
+      VALUES (${tenantId}, ${oltId}, ${portId}, ${o.onu_index}, ${sn}, ${sn.slice(0, 4)}, ${model?.id ?? null}, ${o.description ?? null}, ${o.admin_up ? 'enabled' : 'disabled'}, 'imported_custom', 'provisioned') RETURNING id`.execute(tx)).rows[0]!.id;
+    await sql`INSERT INTO prov.resource_allocation (tenant_id, olt_id, resource_type, scope_key, resource_value, onu_id) VALUES (${tenantId}, ${oltId}, 'onu_id', ${key}, ${o.onu_index}, ${id}) ON CONFLICT DO NOTHING`.execute(tx);
+    await emit(tx, { tenantId, type: 'onu.imported', subjectType: 'onu', subjectId: id, data: { olt_id: oltId, serial_number: sn, position: `${key}:${o.onu_index}` } });
+    imported++;
+  }
+  return { imported, skipped, unknown_ports: [...unknown] };
+}

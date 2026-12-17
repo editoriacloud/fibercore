@@ -28,7 +28,7 @@ async function mkApp(o: { loginPerMinute?: number } = {}): Promise<{ app: Fastif
   const mod = createIamModule({ reuseGraceS: 0, loginPerMinute: o.loginPerMinute ?? 1000 });
   const routes: { p: (api: FastifyInstance) => Promise<void> | void; root: boolean }[] = [];
   const hooks: ((app: FastifyInstance) => void)[] = [];
-  await mod.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job() {}, sink() {}, realtimeAuth: (f) => rtAuth.push(f as never), metrics() {}, periodic() {} });
+  await mod.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job() {}, sink() {}, realtimeAuth: (f) => rtAuth.push(f as never), metrics() {}, periodic() {}, service() {} });
   for (const h of hooks) h(a);
   // A module route nobody gave a permission must be refused at registration (deny by default).
   for (const r of routes) await a.register(async (api) => { await r.p(api); }, r.root ? {} : { prefix: '/api/v1' });

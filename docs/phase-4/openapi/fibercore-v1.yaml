@@ -57,6 +57,12 @@ tags:
     description: Global type-ahead search.
   - name: Meta
     description: Event catalogue and other metadata.
+  - name: ODN
+    description: Fibre network map, PON trees and optical paths.
+  - name: Reports
+    description: Read-only aggregates in JSON or CSV.
+  - name: Collectors
+    description: Remote collectors inside the ISP network (trap forwarding).
 
 paths:
   # ---------------------------------------------------------------- Auth
@@ -613,7 +619,7 @@ paths:
       tags: [Configuration]
       operationId: listOltBackups
       summary: List configuration snapshots of an OLT
-      x-permission: config:read
+      x-permission: olt:backup
       parameters:
         - $ref: '#/components/parameters/OltId'
         - $ref: '#/components/parameters/Cursor'
@@ -636,7 +642,7 @@ paths:
       tags: [Configuration]
       operationId: backupOlt
       summary: Take a configuration backup now
-      x-permission: config:backup
+      x-permission: olt:backup
       parameters:
         - $ref: '#/components/parameters/OltId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -652,7 +658,7 @@ paths:
       tags: [Configuration]
       operationId: getOltBackupContent
       summary: Download configuration text
-      x-permission: config:read
+      x-permission: olt:backup
       parameters:
         - $ref: '#/components/parameters/OltId'
         - { name: snapshot_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
@@ -669,7 +675,7 @@ paths:
       tags: [Configuration]
       operationId: diffOltBackups
       summary: Unified diff between two snapshots
-      x-permission: config:read
+      x-permission: olt:backup
       parameters:
         - $ref: '#/components/parameters/OltId'
         - { name: from, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
@@ -1875,7 +1881,8 @@ paths:
       tags: [Search]
       operationId: search
       summary: Global type-ahead search across ONUs, OLTs, sites, splitters and ODN nodes
-      x-permission: search:read
+      x-permission: authenticated
+      description: Each result type needs its own read permission (onu:read, olt:read, site:read, odn:read) and follows OLT or site scope.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 100 } }
         - { name: types, in: query, style: form, explode: false, schema: { type: array, items: { type: string, enum: [onu, olt, site, splitter, odn_node] } } }
@@ -1919,6 +1926,422 @@ paths:
                         description: { type: string }
                         data_schema: { type: string, description: JSON pointer into this OpenAPI document. }
                         release: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ---------------------------------------------------------------- Module 8 additions (FC-P8-008)
+  /olts/{olt_id}/backups/{snapshot_id}:
+    get:
+      tags: [Configuration]
+      operationId: getOltBackup
+      summary: One configuration snapshot
+      x-permission: olt:backup
+      parameters:
+        - $ref: '#/components/parameters/OltId'
+        - { name: snapshot_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: Snapshot., content: { application/json: { schema: { $ref: '#/components/schemas/ConfigSnapshot' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /webhooks/{webhook_id}/deliveries/{delivery_id}/attempts:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookAttempts
+      summary: Attempts of one delivery (request headers without secrets, response excerpt, latency, error)
+      x-permission: webhook:read
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+        - { name: delivery_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/nodes:
+    get:
+      tags: [ODN]
+      operationId: listOdnNodes
+      summary: List nodes (filters, code search, bbox for nodes)
+      x-permission: odn:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: 'List envelope: { data, page }.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [ODN]
+      operationId: createOdnNode
+      summary: Create a node
+      x-permission: odn:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Created. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/nodes/{id}:
+    get:
+      tags: [ODN]
+      operationId: getOdnNode
+      summary: Get a node
+      x-permission: odn:read
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: OK. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [ODN]
+      operationId: updateOdnNode
+      summary: Change a node
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [ODN]
+      operationId: deleteOdnNode
+      summary: Delete a node (409 while still in use)
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '204': { description: Deleted. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/splitters:
+    get:
+      tags: [ODN]
+      operationId: listOdnSplitters
+      summary: List splitters (filters, code search, bbox for nodes)
+      x-permission: odn:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: 'List envelope: { data, page }.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [ODN]
+      operationId: createOdnSplitter
+      summary: Create a splitter
+      x-permission: odn:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Created. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/splitters/{id}:
+    get:
+      tags: [ODN]
+      operationId: getOdnSplitter
+      summary: Get a splitter
+      x-permission: odn:read
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: OK. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [ODN]
+      operationId: updateOdnSplitter
+      summary: Change a splitter
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [ODN]
+      operationId: deleteOdnSplitter
+      summary: Delete a splitter (409 while still in use)
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '204': { description: Deleted. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/cables:
+    get:
+      tags: [ODN]
+      operationId: listOdnCables
+      summary: List cables (filters, code search, bbox for nodes)
+      x-permission: odn:read
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: 'List envelope: { data, page }.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [ODN]
+      operationId: createOdnCable
+      summary: Create a cable (its fibres are created and coloured TIA-598)
+      x-permission: odn:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: Created. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/cables/{id}:
+    get:
+      tags: [ODN]
+      operationId: getOdnCable
+      summary: Get a cable
+      x-permission: odn:read
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: OK. }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [ODN]
+      operationId: updateOdnCable
+      summary: Change a cable
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [ODN]
+      operationId: deleteOdnCable
+      summary: Delete a cable (409 while still in use)
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '204': { description: Deleted. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/fibers/{id}:
+    patch:
+      tags: [ODN]
+      operationId: updateOdnFiber
+      summary: Set a fibre's status or colour
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/tree:
+    get:
+      tags: [ODN]
+      operationId: getPonTree
+      summary: The documented PON tree of a PON port with ONU states, levels and per-splitter summaries
+      x-permission: odn:read
+      parameters:
+        - { name: pon_port_id, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/tree/splitters/{id}:
+    put:
+      tags: [ODN]
+      operationId: attachSplitter
+      summary: Attach or move under a PON port or splitter output port (ratio and free ports enforced)
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [parent], properties: { parent: { type: object, required: [type, id], properties: { type: { type: string, enum: [pon_port, splitter] }, id: { $ref: '#/components/schemas/Id' } } }, parent_port_no: { type: [integer, 'null'], minimum: 1 } } }
+      responses:
+        '200': { description: Attached. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [ODN]
+      operationId: detachSplitter
+      summary: Remove from the PON tree
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '204': { description: Detached. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/tree/onus/{id}:
+    put:
+      tags: [ODN]
+      operationId: attachOnu
+      summary: Attach or move under a PON port or splitter output port (ratio and free ports enforced)
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [parent], properties: { parent: { type: object, required: [type, id], properties: { type: { type: string, enum: [pon_port, splitter] }, id: { $ref: '#/components/schemas/Id' } } }, parent_port_no: { type: [integer, 'null'], minimum: 1 } } }
+      responses:
+        '200': { description: Attached. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      tags: [ODN]
+      operationId: detachOnu
+      summary: Remove from the PON tree
+      x-permission: odn:write
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '204': { description: Detached. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /odn/mismatches:
+    get:
+      tags: [ODN]
+      operationId: listOdnMismatches
+      summary: ONUs whose documented PON port differs from the one the OLT reports
+      x-permission: odn:read
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /onus/{onu_id}/optical-path:
+    get:
+      tags: [ODN]
+      operationId: getOpticalPath
+      summary: Documented path, estimated loss, class B+ margin, expected vs measured receive power
+      x-permission: odn:read
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /reports:
+    get:
+      tags: [Reports]
+      operationId: listReports
+      summary: Available reports
+      x-permission: report:read
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /reports/{report}:
+    get:
+      tags: [Reports]
+      operationId: runReport
+      summary: Run a report (onu-status, signal, pon-utilisation, olt-inventory, alarms); each also needs the read permission of its data
+      x-permission: report:read
+      parameters:
+        - { name: report, in: path, required: true, schema: { type: string, enum: [onu-status, signal, pon-utilisation, olt-inventory, alarms] } }
+        - { name: format, in: query, schema: { type: string, enum: [json, csv], default: json } }
+      responses:
+        '200': { description: 'JSON { report, title, generated_at, columns, data } or text/csv.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /collectors:
+    get:
+      tags: [Collectors]
+      operationId: listCollectors
+      summary: Remote collectors with status and statistics
+      x-permission: platform:status
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Collectors]
+      operationId: createCollector
+      summary: Register a collector; its token is returned once
+      x-permission: collector:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string }, site_id: { type: [string, 'null'] } } }
+      responses:
+        '201': { description: 'Created, with token (fcc_…).' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /collectors/{id}:
+    delete:
+      tags: [Collectors]
+      operationId: revokeCollector
+      summary: Revoke a collector
+      x-permission: collector:manage
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '204': { description: Revoked. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /collectors/{id}/rotate-token:
+    post:
+      tags: [Collectors]
+      operationId: rotateCollectorToken
+      summary: Issue a new collector token (the old one stops working)
+      x-permission: collector:manage
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /collector/heartbeat:
+    post:
+      tags: [Collectors]
+      operationId: collectorHeartbeat
+      summary: 'Called by collectors (Authorization: Bearer fcc_…)'
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /collector/traps:
+    post:
+      tags: [Collectors]
+      operationId: collectorTraps
+      summary: Traps forwarded by a collector (up to 500 per request)
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [traps], properties: { traps: { type: array, maxItems: 500, items: { type: object } } } }
+      responses:
+        '200': { description: '{ accepted }' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
 # ======================================================================== Webhooks (outbound)

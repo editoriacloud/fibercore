@@ -20,7 +20,7 @@ export async function buildTestApp(db: Database, modules: FcModule[], jobs?: Map
   const app = buildApp({ cfg, version: 't', appDir: '/nonexistent', db, isReady: () => true, isDraining: () => false, logger: false });
   const routes: { p: (api: FastifyInstance) => Promise<void> | void; root: boolean }[] = [];
   const hooks: ((app: FastifyInstance) => void)[] = [];
-  for (const m of modules) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job(k, h) { jobs?.set(k, h); }, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {} });
+  for (const m of modules) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job(k, h) { jobs?.set(k, h); }, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {}, service() {} });
   for (const h of hooks) h(app);
   for (const r of routes) await app.register(async (api) => { await r.p(api); }, r.root ? {} : { prefix: '/api/v1' });
   await app.ready();
