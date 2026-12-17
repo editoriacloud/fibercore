@@ -96,11 +96,19 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D90 | 2026-12-16 | Zero-touch order: pre-registration, then enabled auto-authorization rules by priority (at least one match condition required); same job and checks as manual provisioning. | P8-6 §7 | Approved |
 | D91 | 2026-12-16 | SDK 1.2 (additive): `InventoryFacet.readUsedResources()`; allocation skips values the device already uses. | P8-6 §7 | Approved |
 | D92 | 2026-12-16 | Factory reset refused (422) and non-bridge WAN warned about until the TR-069/ACS integration exists. | P8-6 §7 | Approved |
-| D93 | 2026-12-16 | Polls are the source of truth for ONU/OLT state; an SNMP trap is recorded and triggers an immediate status poll (≤ 1 per OLT per 15 s), so every vendor works without trap decoders. | P8-7 §7 | Proposed |
-| D94 | 2026-12-16 | Default poll intervals status 120 s (min 30) and optical 900 s (min 60) per OLT; scheduled polls are priority-8 jobs under the one-job-per-OLT rule. | P8-7 §7 | Proposed |
-| D95 | 2026-12-16 | Alarm dedup by family per object (`onu.down`, `onu.signal`, `olt.down`): one open alarm that changes type/severity; disabled ONUs raise no down alarms. | P8-7 §7 | Proposed |
-| D96 | 2026-12-16 | Signal thresholds −25/−27 dBm and −8 dBm overload with 0.5 dB hysteresis; most specific scope wins (ONU, PON, model, OLT, site, tenant). | P8-7 §7 | Proposed |
-| D97 | 2026-12-16 | PON mass outage: ≥ 4 and ≥ 50 % of enabled ONUs down → one incident typed by majority cause, alarms linked and suppressed; unreachable OLT → `olt_outage` incident. | P8-7 §7 | Proposed |
-| D98 | 2026-12-16 | Scheduled read-only poll commands are not audited (changes and failures are); finished scheduled jobs deleted after 24 h. | P8-7 §7 | Proposed |
-| D99 | 2026-12-16 | `telemetry:read` maps to `onu:read`/`olt:read`, `alarm:acknowledge` to `alarm:ack`; thresholds and maintenance windows need `alarm:clear` tenant-wide. | P8-7 §7 | Proposed |
-| D100 | 2026-12-16 | Trap receiver authenticates by source address, off by default (cPanel), UDP 162 in Docker Compose. | P8-7 §7 | Proposed |
+| D93 | 2026-12-16 | Polls are the source of truth for ONU/OLT state; an SNMP trap is recorded and triggers an immediate status poll (≤ 1 per OLT per 15 s), so every vendor works without trap decoders. | P8-7 §7 | Approved |
+| D94 | 2026-12-16 | Default poll intervals status 120 s (min 30) and optical 900 s (min 60) per OLT; scheduled polls are priority-8 jobs under the one-job-per-OLT rule. | P8-7 §7 | Approved |
+| D95 | 2026-12-16 | Alarm dedup by family per object (`onu.down`, `onu.signal`, `olt.down`): one open alarm that changes type/severity; disabled ONUs raise no down alarms. | P8-7 §7 | Approved |
+| D96 | 2026-12-16 | Signal thresholds −25/−27 dBm and −8 dBm overload with 0.5 dB hysteresis; most specific scope wins (ONU, PON, model, OLT, site, tenant). | P8-7 §7 | Approved |
+| D97 | 2026-12-16 | PON mass outage: ≥ 4 and ≥ 50 % of enabled ONUs down → one incident typed by majority cause, alarms linked and suppressed; unreachable OLT → `olt_outage` incident. | P8-7 §7 | Approved |
+| D98 | 2026-12-16 | Scheduled read-only poll commands are not audited (changes and failures are); finished scheduled jobs deleted after 24 h. | P8-7 §7 | Approved |
+| D99 | 2026-12-16 | `telemetry:read` maps to `onu:read`/`olt:read`, `alarm:acknowledge` to `alarm:ack`; thresholds and maintenance windows need `alarm:clear` tenant-wide. | P8-7 §7 | Approved |
+| D100 | 2026-12-16 | Trap receiver authenticates by source address, off by default (cPanel), UDP 162 in Docker Compose. | P8-7 §7 | Approved |
+| D101 | 2026-12-17 | OLT config backups store normalised text once per content (gzip, SHA-256); snapshot per run with `changed` and diff summary; `configuration.changed`; 24 h schedule; retention 30/400 days, newest kept. | P8-8 §8 | Proposed |
+| D102 | 2026-12-17 | Viewing and taking OLT backups need `olt:backup` (API design's `config:read`/`config:backup` mapped to it). | P8-8 §8 | Proposed |
+| D103 | 2026-12-17 | Webhook retries 10 s…hourly for 24 h then dead; 4xx (not 408/429) dead after 3; disable after 24 h continuous failure; events kept 7 days; SSRF guard with admin-only private/HTTP flags. | P8-8 §8 | Proposed |
+| D104 | 2026-12-17 | `/search` needs authentication, results by per-type read permission and scope; reports need `report:read` plus the data's read permission; JSON or CSV. | P8-8 §8 | Proposed |
+| D105 | 2026-12-17 | ODN read with `odn:read` at any scope; writes by site scope; PON tree by OLT scope; loss model: typical PLC losses, 0.5 dB connectors, 0.1 dB splices, class B+ 28 dB. | P8-8 §8 | Proposed |
+| D106 | 2026-12-17 | Collector v1 forwards SNMP traps with heartbeats and revocable tokens; polling through collectors deferred. | P8-8 §8 | Proposed |
+| D107 | 2026-12-17 | Database backups: encrypted `pg_dump` (AES-256-GCM, key sealed by master key); `backup`, `restore --yes`, `backup-decrypt`; optional leader schedule, off by default. | P8-8 §8 | Proposed |
+| D108 | 2026-12-17 | Realtime filtered by permission family and OLT scope; constraint violations mapped to API problems; splitter incidents at ≥ 2 ONUs and 75 % of a subtree, highest splitter wins, PON incident first. | P8-8 §8 | Proposed |

@@ -7,7 +7,8 @@
 #
 # Needs: Node 22+, and FC_VERIFY_ADMIN_URL (a role that may create databases
 # and roles, e.g. postgres://postgres@/postgres via a local socket) or a local
-# PostgreSQL reachable with `sudo -u postgres psql`. Set FC_VERIFY_DOCKER=0 to skip Docker.
+# PostgreSQL reachable with `sudo -u postgres psql`. Set FC_VERIFY_DOCKER=0 to skip Docker,
+# FC_VERIFY_PG_CLIENT= to build the image without the PostgreSQL client (no Alpine mirror).
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO_ROOT=$(cd .. && pwd)
@@ -43,9 +44,12 @@ if [[ "${FC_VERIFY_DOCKER:-1}" == 1 ]] && docker info >/dev/null 2>&1; then
     build_args+=(--network host --build-arg "HTTPS_PROXY=$HTTPS_PROXY" --build-arg "https_proxy=$HTTPS_PROXY")
     [[ -n "${FC_VERIFY_EXTRA_CA:-}" ]] && build_args+=(--secret "id=extra_ca,src=$FC_VERIFY_EXTRA_CA")
   fi
+  # FC_VERIFY_PG_CLIENT= (empty) builds without the PostgreSQL client, for networks without an Alpine mirror.
+  [[ -n "${FC_VERIFY_PG_CLIENT+x}" ]] && build_args+=(--build-arg "PG_CLIENT=$FC_VERIFY_PG_CLIENT")
   docker build -q "${build_args[@]}" -f deploy/Dockerfile -t fibercore:verify "$REPO_ROOT" >/dev/null
   echo "image: $(docker image inspect fibercore:verify --format '{{.Size}}' | awk '{printf "%.0f MB", $1/1e6}'), user $(docker image inspect fibercore:verify --format '{{.Config.User}}')"
   docker run --rm fibercore:verify node server.js selftest | sed 's/^/  /'
+  docker run --rm --entrypoint sh fibercore:verify -c 'pg_dump --version 2>/dev/null || echo "pg_dump not in image (built with PG_CLIENT empty)"' | sed 's/^/  /'
   if docker run --rm --entrypoint sh fibercore:verify -c 'command -v npm' >/dev/null; then echo "npm present in runtime image"; exit 1; fi
   export FC_IMAGE=fibercore:verify POSTGRES_PASSWORD=$PW FC_DB_PASSWORD=${PW}app FC_MASTER_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")
   P="docker compose -p fcverify -f deploy/compose.yaml"

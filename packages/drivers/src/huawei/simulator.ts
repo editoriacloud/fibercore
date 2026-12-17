@@ -113,6 +113,20 @@ function render(state: HuaweiSimState, line: string): string | null {
     return ['  ' + '-'.repeat(75), '  INDEX VLAN VLAN     PORT F/ S/ P VPI  VCI   FLOW  FLOW       RX   TX   STATE', '        ID   ATTR     TYPE                    TYPE  PARA', '  ' + '-'.repeat(75),
       ...rows.map((r) => `  ${String(r.index).padStart(5)} ${String(r.vlan).padStart(4)} common   gpon 0/${r.slot} /${r.port}  ${r.onu_id}    ${r.gemport}     vlan  ${String(r.user_vlan).padEnd(10)} 6    6    up`), '  ' + '-'.repeat(75)].join('\n');
   }
+  if (line === 'display current-configuration') {
+    // Abridged but structurally faithful: a volatile header line, global sections, GPON interfaces and service ports.
+    const slots = [...new Set(state.onus.map((o) => o.slot))].sort((a, b) => a - b);
+    return [`[${state.model.split('-')[0]}${state.version}: ${Math.floor(Date.now() / 1000)}]`, '#', '[global-config]', ' <global-config>', `  sysname ${state.hostname}`,
+      ...state.lineProfiles.filter((p) => p.id).flatMap((p) => [`  ont-lineprofile gpon profile-id ${p.id} profile-name "${p.name}"`, '   tcont 1 dba-profile-id 10', '   gem add 1 eth tcont 1', '   commit', '   quit']),
+      ...state.srvProfiles.filter((p) => p.id).flatMap((p) => [`  ont-srvprofile gpon profile-id ${p.id} profile-name "${p.name}"`, '   ont-port eth adaptive pots adaptive', '   commit', '   quit']),
+      '#', '[vlan-config]', ' <vlan-config>', ...state.vlans.filter((v) => v !== 1).map((v) => `  vlan ${v} smart`),
+      '#', '[gpon]', ...slots.flatMap((slot) => [` <gpon-0/${slot}>`, `  interface gpon 0/${slot}`,
+        ...state.onus.filter((o) => o.slot === slot).map((o) => `   ont add ${o.port} ${o.onu_id} sn-auth "${o.serial}" omci ont-lineprofile-name "${o.line ?? 'FTTH_LINE'}" ont-srvprofile-name "${o.srv ?? 'FTTH_SRV'}" desc "${o.description ?? ''}"`),
+        ...state.onus.filter((o) => o.slot === slot && o.control === 'deactive').map((o) => `   ont deactivate ${o.port} ${o.onu_id}`), '  quit']),
+      '#', '[bbs-config]', ' <bbs-config>',
+      ...state.servicePorts.map((r) => `  service-port ${r.index} vlan ${r.vlan} gpon 0/${r.slot}/${r.port} ont ${r.onu_id} gemport ${r.gemport} multi-service user-vlan ${r.user_vlan} tag-transform translate`),
+      '#', 'return'].join('\n');
+  }
   if (line === 'display ont-lineprofile gpon all' || line === 'display ont-srvprofile gpon all') {
     const list = line.includes('line') ? state.lineProfiles : state.srvProfiles;
     return [RULE, '  Profile-ID  Profile-name', RULE, ...list.map((p) => `  ${String(p.id).padEnd(10)}  ${p.name}`), RULE, `  Total: ${list.length}`].join('\n');

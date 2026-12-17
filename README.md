@@ -54,6 +54,7 @@ A prebuilt release (no build step, for cPanel uploads) is in [`deliverables/`](d
 | `npm run setup-token` | Print the first-run setup token |
 | `node server/dist/server.js audit-verify` | Check every tenant's audit hash chain (exit 1 if broken) |
 | `node server/dist/server.js reset-password <email>` | Give a locked-out user a temporary password |
+| `node server/dist/server.js backup` | Encrypted database dump to `data/backups` (needs `pg_dump`); `backup list`, `restore <file> --yes`, `backup-decrypt <file> <out>` |
 | `node server/dist/server.js simulate-olt` | Run a simulated Huawei MA5800 on SSH port 2222 (user/password `admin`) to try FiberCore without hardware; set `FC_DEVICE_HOST_ALLOW=127.0.0.1` on the server to manage it |
 | `npm test` | Unit and integration tests (set `FC_TEST_DATABASE_URL` to an empty database to include the database tests) |
 | `npm run verify` | Full check: tests, end-to-end on the built artefact, container image (needs local PostgreSQL; Docker optional) |
@@ -79,7 +80,7 @@ fibercore/
 
 ## Status
 
-Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a time.
+Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a time. With module 8 the backend is feature-complete for the MVP.
 
 - Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(approved)*
 - Phase 2 — [Software Requirements Specification](docs/phase-2/01-software-requirements-specification.md) *(approved)*
@@ -95,5 +96,6 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
   - Module 4 — [Inventory](docs/phase-8/04-inventory.md) *(approved)*
   - Module 5 — [Driver runtime and the first driver family](docs/phase-8/05-drivers.md) *(approved)*
   - Module 6 — [Provisioning and discovery](docs/phase-8/06-provisioning.md) *(approved)*
-  - Module 7 — [Telemetry and faults](docs/phase-8/07-telemetry-faults.md) *(proposed)*
+  - Module 7 — [Telemetry and faults](docs/phase-8/07-telemetry-faults.md) *(approved)*
+  - Module 8 — [Backups, webhooks, search, ODN, reports, realtime scope, collector](docs/phase-8/08-integration-odn-reports.md) *(proposed)*
 - [Architecture decision log](docs/decisions.md)

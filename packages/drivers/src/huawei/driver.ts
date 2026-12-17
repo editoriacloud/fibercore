@@ -25,6 +25,7 @@ const CAPS: CapabilitySet = {
   'onu.disable': { support: 'full' },
   'onu.reboot': { support: 'full' },
   'onu.import': { support: 'full' },
+  'config.backup': { support: 'full', note: 'Text of display current-configuration; the header line with the timestamp is ignored when comparing.' },
 };
 
 export const huaweiManifest: DriverManifest = {
@@ -163,6 +164,12 @@ export const huaweiDriver: Driver = {
             if (e instanceof DriverError && e.code === 'command_rejected' && /do not exist|no ont/i.test(String(e.detail?.output ?? ''))) return [];
             throw e;
           }
+        },
+      },
+      config: {
+        async backup() {
+          const text = await cli.run(cmd`display current-configuration`, P);
+          return { format: 'text' as const, content: new TextEncoder().encode(text), volatile_patterns: ['^\\[[^\\]]*: ?\\d+\\]$'] };
         },
       },
       telemetry: {

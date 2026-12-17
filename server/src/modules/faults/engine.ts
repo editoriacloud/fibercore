@@ -121,6 +121,85 @@ const DOWN = ['los', 'dying_gasp', 'power_off', 'offline'];
  * when every affected ONU is back. ONU alarms inside are linked and suppressed.
  */
 export async function correlatePon(tx: Tx, tenantId: string, ponPortId: string): Promise<IncidentRow | null> {
+  const inc = await correlatePonLevel(tx, tenantId, ponPortId);
+  await correlateSplitters(tx, tenantId, ponPortId, !inc || inc.status === 'resolved');
+  return inc;
+}
+
+/**
+ * Splitter-level localisation (FR-FLT-006, FC-P8-008): where the PON tree is
+ * documented, ONUs that go down together behind one splitter, while the rest
+ * of the PON stays up, open an incident located at that splitter. The
+ * highest splitter whose subtree qualifies wins; a PON-wide incident takes
+ * precedence and no new splitter incident opens while it is open.
+ */
+export async function correlateSplitters(tx: Tx, tenantId: string, ponPortId: string, allowNew: boolean): Promise<void> {
+  const rows = (await sql<{ node_id: string; depth: number; code: string; ratio_out: number; ancestors: string[]; onu_id: string; oper_state: string; changed: Date | null }>`
+    SELECT t.id AS node_id, t.depth, s.code, s.ratio_out, (SELECT array_agg(a.ancestor_id) FROM odn.tree_closure a WHERE a.descendant_id = t.id AND a.depth > 0) AS ancestors,
+           u.id AS onu_id, u.oper_state, u.oper_state_changed_at AS changed
+      FROM odn.tree_node t JOIN odn.splitter s ON s.id = t.splitter_id
+      JOIN odn.tree_closure c ON c.ancestor_id = t.id JOIN odn.tree_node d ON d.id = c.descendant_id AND d.kind = 'onu'
+      JOIN inv.onu u ON u.id = d.onu_id AND u.deleted_at IS NULL AND u.provisioning_status = 'provisioned' AND u.admin_state = 'enabled'
+     WHERE t.root_pon_port_id = ${ponPortId} AND t.kind = 'splitter'`.execute(tx)).rows;
+  const open = (await sql<IncidentRow & { location_id: string }>`SELECT * FROM flt.incident WHERE pon_port_id = ${ponPortId} AND location_type = 'tree_node' AND status IN ('open', 'acknowledged') FOR UPDATE`.execute(tx)).rows;
+  if (!rows.length && !open.length) return;
+  const rule = await massRule(tx);
+  const minOnus = Math.max(2, Math.ceil(rule.min_onus / 2)), minRatio = Math.max(0.75, rule.min_ratio);
+  type Sub = { node_id: string; depth: number; code: string; ancestors: string[]; watched: typeof rows; down: typeof rows };
+  const subs = new Map<string, Sub>();
+  for (const r of rows) {
+    const s = subs.get(r.node_id) ?? { node_id: r.node_id, depth: r.depth, code: r.code, ancestors: r.ancestors ?? [], watched: [], down: [] };
+    s.watched.push(r);
+    if (DOWN.includes(r.oper_state)) s.down.push(r);
+    subs.set(r.node_id, s);
+  }
+  const qualifying = new Set<string>();
+  for (const s of [...subs.values()].sort((a, b) => a.depth - b.depth)) {
+    if (s.ancestors.some((a) => qualifying.has(a))) continue;
+    if (s.down.length >= minOnus && s.down.length / s.watched.length >= minRatio) qualifying.add(s.node_id);
+  }
+  const port = (await sql<{ name: string; olt_id: string; olt_name: string }>`SELECT p.name, p.olt_id, o.name AS olt_name FROM inv.olt_port p JOIN inv.olt o ON o.id = p.olt_id WHERE p.id = ${ponPortId}`.execute(tx)).rows[0];
+  if (!port) return;
+  const handled = new Set<string>();
+  for (const inc0 of open) {
+    handled.add(inc0.location_id);
+    const s = subs.get(inc0.location_id);
+    await syncMembers(tx, tenantId, inc0, s?.down ?? [], (s?.watched ?? []).filter((w) => !DOWN.includes(w.oper_state)).map((w) => w.onu_id));
+  }
+  if (!allowNew) return;
+  for (const id of qualifying) {
+    if (handled.has(id)) continue;
+    const s = subs.get(id)!;
+    const los = s.down.filter((d) => d.oper_state === 'los').length >= s.down.length / 2;
+    const ratio = s.down.length / s.watched.length;
+    const mw = await maintenanceOf(tx, { tenantId, objectType: 'pon_port', objectId: ponPortId, oltId: port.olt_id, ponPortId });
+    const inc = (await sql<IncidentRow>`INSERT INTO flt.incident (tenant_id, kind, severity, title, probable_cause, confidence, location_type, location_id, olt_id, pon_port_id, affected_onu_count, descendant_onu_count, rule_key, rule_version, details, in_maintenance, started_at)
+        VALUES (${tenantId}, ${los ? 'fiber_fault' : 'power_outage'}, 'major', ${`Probable ${los ? 'fibre fault' : 'power outage'} at splitter ${s.code} (${port.olt_name} PON ${port.name}): ${s.down.length} of ${s.watched.length} ONUs down`},
+                ${los ? 'los' : 'dying_gasp'}, ${Math.min(0.99, Math.round(ratio * 100) / 100)}, 'tree_node', ${id}, ${port.olt_id}, ${ponPortId}, 0, ${s.watched.length}, 'splitter.mass_outage', 1,
+                ${JSON.stringify({ min_onus: minOnus, min_ratio: minRatio })}::jsonb, ${mw !== null}, ${new Date(Math.min(...s.down.map((d) => (d.changed ?? new Date()).getTime())))}) RETURNING *`.execute(tx)).rows[0]!;
+    await emit(tx, { tenantId, type: 'incident.created', subjectType: 'incident', subjectId: inc.id, data: { ...incidentData(inc), location: { type: 'splitter', tree_node_id: id, code: s.code } } });
+    await syncMembers(tx, tenantId, inc, s.down, s.watched.filter((w) => !DOWN.includes(w.oper_state)).map((w) => w.onu_id));
+  }
+}
+
+/** Incident membership: adds down ONUs, marks recovered ones, links their alarms, resolves when all are back. */
+async function syncMembers(tx: Tx, tenantId: string, inc: IncidentRow, down: { onu_id: string; oper_state: string; changed: Date | null }[], up: string[]) {
+  for (const d of down) await sql`INSERT INTO flt.incident_onu (tenant_id, incident_id, onu_id, cause, failed_at) VALUES (${tenantId}, ${inc.id}, ${d.onu_id}, ${d.oper_state}, ${d.changed ?? new Date()})
+    ON CONFLICT (incident_id, onu_id) DO UPDATE SET recovered_at = NULL, cause = excluded.cause WHERE flt.incident_onu.recovered_at IS NOT NULL`.execute(tx);
+  if (up.length) await sql`UPDATE flt.incident_onu SET recovered_at = now() WHERE incident_id = ${inc.id} AND recovered_at IS NULL AND onu_id = ANY(${up}::uuid[])`.execute(tx);
+  if (down.length) await sql`UPDATE flt.alarm SET incident_id = ${inc.id}, suppressed = true, suppressed_reason = 'incident', updated_at = now()
+     WHERE onu_id = ANY(${down.map((d) => d.onu_id)}::uuid[]) AND object_type = 'onu' AND dedup_key LIKE 'onu.down:%' AND status IN ('active', 'acknowledged') AND incident_id IS NULL`.execute(tx);
+  const counts = (await sql<{ affected: number; recovered: number }>`SELECT count(*)::int AS affected, count(recovered_at)::int AS recovered FROM flt.incident_onu WHERE incident_id = ${inc.id}`.execute(tx)).rows[0]!;
+  const resolved = counts.affected > 0 && counts.recovered === counts.affected;
+  if (counts.affected === inc.affected_onu_count && counts.recovered === inc.recovered_onu_count && !resolved) return;
+  const fresh = inc.affected_onu_count === 0;
+  const upd = (await sql<IncidentRow>`UPDATE flt.incident SET affected_onu_count = ${counts.affected}, recovered_onu_count = ${counts.recovered},
+      status = CASE WHEN ${resolved} THEN 'resolved' ELSE status END, resolved_at = CASE WHEN ${resolved} THEN now() ELSE resolved_at END, updated_at = now(), version = version + 1
+      WHERE id = ${inc.id} RETURNING *`.execute(tx)).rows[0]!;
+  if (!fresh) await emit(tx, { tenantId, type: resolved ? 'incident.cleared' : 'incident.updated', subjectType: 'incident', subjectId: upd.id, data: incidentData(upd) });
+}
+
+async function correlatePonLevel(tx: Tx, tenantId: string, ponPortId: string): Promise<IncidentRow | null> {
   const onus = (await sql<{ id: string; oper_state: string; admin_state: string; changed: Date | null }>`SELECT id, oper_state, admin_state, oper_state_changed_at AS changed FROM inv.onu
      WHERE pon_port_id = ${ponPortId} AND deleted_at IS NULL AND provisioning_status = 'provisioned'`.execute(tx)).rows;
   const watched = onus.filter((o) => o.admin_state === 'enabled');

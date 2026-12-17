@@ -138,3 +138,17 @@ test('telemetry: status with down causes, optical levels per PON port', async ()
   assert.equal(opt.size, 5);
   assert.equal(huaweiParse.downState('LOFi'), 'los');
 });
+
+test('config backup: the running configuration as text, with the volatile header marked', async () => {
+  const { s } = await session();
+  const b = await s.config!.backup();
+  const text = new TextDecoder().decode(b.content);
+  assert.equal(b.format, 'text');
+  assert.match(text, /sysname /);
+  assert.match(text, /ont add 0 0 sn-auth "48575443A1B2C3D4"/);
+  assert.match(text, /service-port 0 vlan 100 gpon 0\/1\/0 ont 0/);
+  assert.match(text, /\nreturn$/);
+  const re = new RegExp(b.volatile_patterns![0]!);
+  assert.ok(text.split('\n').some((l) => re.test(l)), 'the header line is volatile');
+  assert.equal(text.split('\n').filter((l) => re.test(l)).length, 1);
+});

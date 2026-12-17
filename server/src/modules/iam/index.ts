@@ -3,6 +3,7 @@
  * administration and setup routes, the JWKS document, realtime
  * authentication, signing-key rotation and the built-in role catalogue.
  */
+import { realtimeFilter } from './realtime-scope.ts';
 import { randomBytes } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Database } from '../../platform/db.ts';
@@ -79,7 +80,7 @@ export function createIamModule(o: IamOptions = {}): FcModule {
         try {
           const p = await d.authn.authenticate(cred, null);
           if (p.restrict) return null;
-          return { tenantId: p.tenantId };
+          return { tenantId: p.tenantId, canSee: await realtimeFilter(d.db, p) };
         } catch { return null; }
       });
     },

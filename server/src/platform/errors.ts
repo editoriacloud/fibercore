@@ -86,6 +86,11 @@ export function toProblem(err: unknown): Problem {
     return new Problem('validation_failed', `${errors.length} field${errors.length === 1 ? '' : 's'} failed validation (${(e as { validationContext?: string }).validationContext ?? 'body'}).`, { errors });
   }
   if (isUnavailableError(err)) return new Problem('unavailable', 'The database is not reachable. Try again shortly.');
+  // Constraint violations that reach here (FC-P8-008): duplicates, objects still in use, and the ODN triggers' own messages.
+  const pg = err as { code?: string; constraint?: string; message?: string; detail?: string };
+  if (pg?.code === '23505') return new Problem('duplicate_identifier', 'An object with this identifier already exists.', pg.constraint ? { constraint: pg.constraint } : undefined);
+  if (pg?.code === '23503') return new Problem('conflict', 'The object is still referenced by other objects, or refers to one that does not exist.', pg.constraint ? { constraint: pg.constraint } : undefined);
+  if (pg?.code === '23514') return pg.constraint ? new Problem('validation_failed', `A value is outside what is allowed (${pg.constraint}).`, { constraint: pg.constraint }) : new Problem('conflict', pg.message ?? 'Not allowed.');
   switch (e?.code) {
     case 'FST_ERR_CTP_INVALID_JSON_BODY':
     case 'FST_ERR_CTP_EMPTY_JSON_BODY':

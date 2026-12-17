@@ -12,7 +12,7 @@ import type { Database } from '../../platform/db.ts';
 import { enqueue } from '../../platform/jobs.ts';
 import { recordEvent, type Severity } from './engine.ts';
 
-type Notification = { pdu: { type: number; varbinds?: { oid: string; value: unknown }[]; enterprise?: string; genericTrap?: number; specificTrap?: number }; rinfo: { address: string; port: number } };
+export type Notification = { pdu: { type: number; varbinds?: { oid: string; value: unknown }[]; enterprise?: string; genericTrap?: number; specificTrap?: number }; rinfo: { address: string; port: number } };
 
 const TRAP_OID = '1.3.6.1.6.3.1.1.4.1.0';
 /** Standard traps (SNMPv2-MIB / IF-MIB) and v1 generic codes. */
@@ -31,8 +31,12 @@ export function classify(n: Notification): { oid: string; type: string; severity
 
 export interface TrapStats { received: number; unknown_source: number; dropped: number; recorded: number }
 
-export async function startTrapReceiver(db: Database, log: { warn(o: object, m?: string): void; info(o: object, m?: string): void }, opts: { port: number; host: string }) {
-  const snmp = netSnmp as unknown as { createReceiver(o: object, cb: (e: Error | null, n?: Notification) => void): { close(cb?: () => void): void } };
+/**
+ * Trap handling shared by the local receiver and traps forwarded by remote
+ * collectors. With tenantId, only that tenant's OLTs match (a collector
+ * belongs to one tenant).
+ */
+export function trapHandler(db: Database, log: { warn(o: object, m?: string): void }, tenantId: string | null = null) {
   const stats: TrapStats = { received: 0, unknown_source: 0, dropped: 0, recorded: 0 };
   const cache = new Map<string, { at: number; olt: { id: string; tenant_id: string; status_cap: boolean } | null }>();
   const window = new Map<string, { start: number; n: number }>();
@@ -42,7 +46,7 @@ export async function startTrapReceiver(db: Database, log: { warn(o: object, m?:
     const c = cache.get(ip);
     if (c && Date.now() - c.at < 60_000) return c.olt;
     const olt = await db.system(async (tx) => (await sql<{ id: string; tenant_id: string; status_cap: boolean }>`SELECT id, tenant_id, coalesce(capabilities->'onu.status.read'->>'support', 'none') <> 'none' AS status_cap
-        FROM inv.olt WHERE deleted_at IS NULL AND lifecycle IN ('staging', 'active', 'maintenance') AND (mgmt_host = ${ip} OR driver_settings->>'trap_source' = ${ip}) ORDER BY created_at LIMIT 1`.execute(tx)).rows[0] ?? null);
+        FROM inv.olt WHERE deleted_at IS NULL ${tenantId ? sql`AND tenant_id = ${tenantId}` : sql``} AND lifecycle IN ('staging', 'active', 'maintenance') AND (mgmt_host = ${ip} OR driver_settings->>'trap_source' = ${ip}) ORDER BY created_at LIMIT 1`.execute(tx)).rows[0] ?? null);
     cache.set(ip, { at: Date.now(), olt });
     return olt;
   };
@@ -74,6 +78,12 @@ export async function startTrapReceiver(db: Database, log: { warn(o: object, m?:
     });
   };
 
+  return { stats, handle };
+}
+
+export async function startTrapReceiver(db: Database, log: { warn(o: object, m?: string): void; info(o: object, m?: string): void }, opts: { port: number; host: string }) {
+  const { stats, handle } = trapHandler(db, log);
+  const snmp = netSnmp as unknown as { createReceiver(o: object, cb: (e: Error | null, n?: Notification) => void): { close(cb?: () => void): void } };
   const receiver = snmp.createReceiver({ port: opts.port, address: opts.host, transport: 'udp4', disableAuthorization: true }, (err, n) => {
     if (err || !n) return;
     void handle(n).catch((e) => log.warn({ err: (e as Error).message }, 'trap handling failed'));

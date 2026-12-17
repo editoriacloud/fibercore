@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P8-007 |
 | Phase     | 8 — Backend modules (module 7 of 8, FC-P7-001 §15) |
-| Status    | **Proposed** (D93–D100), for approval |
+| Status    | **Approved 2026-12-17** (D93–D100) |
 | Date      | 2026-12-16 |
 | Inputs    | SRS FR-TEL-001…008, FR-FLT-001…010, Appendix A (event catalogue); DB design (`tel.*`, `flt.*`); API design FC-P4-001 (Telemetry, Alarms & incidents, `/thresholds`, `/maintenance-windows`); driver design FC-P5-001 (TelemetryFacet); D51–D92 |
 | Code      | [`server/src/modules/telemetry/`](../../server/src/modules/telemetry/) (`poller.ts`, `routes.ts`), [`server/src/modules/faults/`](../../server/src/modules/faults/) (`engine.ts`, `routes.ts`, `traps.ts`); Huawei telemetry in [`packages/drivers/src/huawei/`](../../packages/drivers/src/huawei/); migration [`260_telemetry_faults.sql`](../../server/migrations/260_telemetry_faults.sql); tests [`server/test/telemetry.test.ts`](../../server/test/telemetry.test.ts) |

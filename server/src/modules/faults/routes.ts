@@ -28,7 +28,8 @@ const ALARM_SQL = sql`SELECT a.id, a.type, a.severity, a.status,
 
 const INCIDENT_SQL = sql`SELECT i.id, 'INC-' || i.ref_no AS ref, i.kind, i.status, i.severity, i.title, i.probable_cause, i.confidence::float8 AS confidence,
     CASE WHEN i.location_type IS NULL THEN NULL ELSE jsonb_build_object('type', i.location_type, 'id', i.location_id,
-      'name', coalesce((SELECT name FROM inv.olt_port WHERE id = i.location_id), (SELECT name FROM inv.olt WHERE id = i.location_id), i.location_type)) END AS location,
+      'name', coalesce((SELECT name FROM inv.olt_port WHERE id = i.location_id), (SELECT name FROM inv.olt WHERE id = i.location_id),
+        (SELECT 'Splitter ' || s.code FROM odn.tree_node t JOIN odn.splitter s ON s.id = t.splitter_id WHERE t.id = i.location_id), i.location_type)) END AS location,
     i.olt_id, i.pon_port_id, i.affected_onu_count, i.recovered_onu_count, i.descendant_onu_count, i.rule_key, i.in_maintenance, i.started_at, i.acknowledged_at, i.acknowledged_by,
     i.resolved_at, i.closed_at, i.assignee_user_id, i.external_ticket_ref, i.version
   FROM flt.incident i`;

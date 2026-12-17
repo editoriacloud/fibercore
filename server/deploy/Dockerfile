@@ -25,6 +25,10 @@ RUN FC_VERSION=$FC_VERSION node build.mjs
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production PORT=3000 FC_DATA_DIR=/var/lib/fibercore
 # The base image's npm/yarn are not needed at runtime: remove them to shrink the attack surface.
+# pg_dump/pg_restore for `node server.js backup|restore` (FC-P8-008). A newer client dumps older servers.
+# Build with --build-arg PG_CLIENT= to leave it out (backups then need an external pg_dump).
+ARG PG_CLIENT=postgresql17-client
+RUN if [ -n "$PG_CLIENT" ]; then apk add --no-cache "$PG_CLIENT"; fi
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn* \
  && mkdir -p /var/lib/fibercore && chown node:node /var/lib/fibercore
 WORKDIR /app

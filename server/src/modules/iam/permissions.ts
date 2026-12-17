@@ -45,6 +45,7 @@ export const PERMISSIONS = {
   'report:read': 'View reports', 'report:write': 'Create report definitions',
   // Platform
   'platform:status': 'View platform status (nodes, queues, collectors)',
+  'collector:manage': 'Register, re-key and revoke remote collectors',
   'driver:manage': 'Install and enable drivers (platform administrators)',
 } as const;
 

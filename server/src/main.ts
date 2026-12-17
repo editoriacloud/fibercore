@@ -12,7 +12,6 @@
  *
  * This is the composition root: it builds the platform services for the
  * process roles and registers the installed modules (src/modules/index.ts).
- * The poller and collector loops are stubs until their Phase 8 modules land.
  */
 
 import { mkdirSync } from 'node:fs';
@@ -24,6 +23,7 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { buildApp } from './app.ts';
 import { MODULES } from './modules/index.ts';
+import { startCollectorAgent } from './modules/collector/index.ts';
 import { maintainPartitions } from './platform/partitions.ts';
 import { testingModule } from './modules/testing.ts';
 import { loadConfig, redacted, ConfigError, TIER_DEFAULTS, type Config } from './platform/config.ts';
@@ -111,8 +111,8 @@ async function start(cfg: Config) {
   const state = { ready: false, draining: false, migrations: 'pending', leader: false, fencing: null as string | null };
 
   if (cfg.roles.has('collector')) {
-    // STUB: the collector module (Phase 8) replaces this; config and lifecycle are final.
-    log('info', { roles: [...cfg.roles] }, 'collector role started (stub: Phase 8 module)');
+    // No database: the agent (trap forwarding) starts once the process listens (health endpoints only).
+    log('info', { roles: [...cfg.roles] }, 'collector role');
   } else if (cfg.migrateOnStart) {
     const res = await runMigrations(cfg);
     state.migrations = `ok (${res.alreadyApplied + res.applied.length} applied, ${res.applied.length} this start)`;
@@ -194,7 +194,8 @@ async function start(cfg: Config) {
     runner = new JobRunner(db, mlog, { nodeId, concurrency: TIER_DEFAULTS[cfg.tier].poolMax > 5 ? 8 : 2 });
     for (const [k, h] of handlers) runner.register(k, h);
     runner.start();
-    dispatcher = new OutboxDispatcher(db, sinks, installationId, mlog);
+    // Events stay 7 days after publication: webhook retries run for 24 h and redelivery needs the event (FC-P8-008).
+    dispatcher = new OutboxDispatcher(db, sinks, installationId, mlog, { retainMs: 7 * 86_400_000 });
     dispatcher.start();
   }
 
@@ -249,6 +250,7 @@ async function start(cfg: Config) {
     try { running.push({ name: s.name, h: await s.start() }); app.log.info({ service: s.name }, 'service started'); }
     catch (e) { app.log.error({ service: s.name, err: (e as Error).message }, 'service failed to start'); }
   }
+  if (cfg.roles.has('collector')) running.push({ name: 'collector', h: await startCollectorAgent(cfg, mlog, VERSION) });
   if (db && cfg.roles.has('api')) for (const m of modules) await Promise.resolve(m.started?.()).catch((e) => app.log.warn({ module: m.name, err: (e as Error).message }, 'module start-up notice failed'));
 
   // ---- Graceful shutdown (NFR-AVL-002, FC-P7-001 §7.4) ----
