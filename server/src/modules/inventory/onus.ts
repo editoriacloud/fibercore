@@ -188,8 +188,11 @@ export async function importOnus(tx: Tx, tenantId: string, oltId: string, onus: 
     const taken = (await sql`SELECT 1 FROM inv.onu WHERE deleted_at IS NULL AND (serial_number = ${sn} OR (pon_port_id = ${portId} AND onu_index = ${o.onu_index}))`.execute(tx)).rows.length;
     if (taken) { skipped++; continue; }
     const model = await matchModel(tx, sn, null);
+    // Two OLTs syncing at once can both find a serial free: the unique index decides, and the loser skips it like any known serial.
     const id = (await sql<{ id: string }>`INSERT INTO inv.onu (tenant_id, olt_id, pon_port_id, onu_index, serial_number, vendor_code, model_id, description, admin_state, management_mode, provisioning_status)
-      VALUES (${tenantId}, ${oltId}, ${portId}, ${o.onu_index}, ${sn}, ${sn.slice(0, 4)}, ${model?.id ?? null}, ${o.description ?? null}, ${o.admin_up ? 'enabled' : 'disabled'}, 'imported_custom', 'provisioned') RETURNING id`.execute(tx)).rows[0]!.id;
+      VALUES (${tenantId}, ${oltId}, ${portId}, ${o.onu_index}, ${sn}, ${sn.slice(0, 4)}, ${model?.id ?? null}, ${o.description ?? null}, ${o.admin_up ? 'enabled' : 'disabled'}, 'imported_custom', 'provisioned')
+      ON CONFLICT DO NOTHING RETURNING id`.execute(tx)).rows[0]?.id;
+    if (!id) { skipped++; continue; }
     await sql`INSERT INTO prov.resource_allocation (tenant_id, olt_id, resource_type, scope_key, resource_value, onu_id) VALUES (${tenantId}, ${oltId}, 'onu_id', ${key}, ${o.onu_index}, ${id}) ON CONFLICT DO NOTHING`.execute(tx);
     await linkStockBySerial(tx, tenantId, 'onu', sn, id, { type: 'system', id: null });
     await emit(tx, { tenantId, type: 'onu.imported', subjectType: 'onu', subjectId: id, data: { olt_id: oltId, serial_number: sn, position: `${key}:${o.onu_index}` } });

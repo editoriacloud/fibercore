@@ -99,10 +99,13 @@ export async function pollStatus(deps: ServiceDeps, ctx: JobContext) {
           cleared++; touched.add(onu.pon_port_id);
         }
       }
-      for (const [portId, st] of ports) {
-        await sql`INSERT INTO tel.pon_port_latest (pon_port_id, tenant_id, olt_id, ts, onu_total, onu_online) VALUES (${portId}, ${olt.tenant_id}, ${olt.id}, ${at}, ${st.total}, ${st.online})
+      if (ports.size) {
+        // One statement per table for all PON ports (set-based: a statement per port costs a round trip each).
+        const rows = JSON.stringify([...ports].map(([pon_port_id, st]) => ({ pon_port_id, onu_total: st.total, onu_online: st.online })));
+        const ROWS = sql`jsonb_to_recordset(${rows}::jsonb) AS r(pon_port_id uuid, onu_total int, onu_online int)`;
+        await sql`INSERT INTO tel.pon_port_latest (pon_port_id, tenant_id, olt_id, ts, onu_total, onu_online) SELECT r.pon_port_id, ${olt.tenant_id}, ${olt.id}, ${at}, r.onu_total, r.onu_online FROM ${ROWS}
           ON CONFLICT (pon_port_id) DO UPDATE SET ts = excluded.ts, onu_total = excluded.onu_total, onu_online = excluded.onu_online`.execute(tx);
-        await sql`INSERT INTO tel.pon_port_stats (ts, tenant_id, olt_id, pon_port_id, onu_total, onu_online) VALUES (${at}, ${olt.tenant_id}, ${olt.id}, ${portId}, ${st.total}, ${st.online}) ON CONFLICT DO NOTHING`.execute(tx);
+        await sql`INSERT INTO tel.pon_port_stats (ts, tenant_id, olt_id, pon_port_id, onu_total, onu_online) SELECT ${at}, ${olt.tenant_id}, ${olt.id}, r.pon_port_id, r.onu_total, r.onu_online FROM ${ROWS} ON CONFLICT DO NOTHING`.execute(tx);
       }
       // Ports with an open incident are re-evaluated too, so recoveries resolve it.
       for (const r of (await sql<{ pon_port_id: string }>`SELECT DISTINCT pon_port_id FROM flt.incident WHERE olt_id = ${olt.id} AND location_type = 'pon_port' AND status IN ('open', 'acknowledged')`.execute(tx)).rows) touched.add(r.pon_port_id);
@@ -175,7 +178,7 @@ export async function pollOptical(deps: ServiceDeps, ctx: JobContext) {
       const prev = new Map((await sql<{ onu_id: string; signal_level: Level | null }>`SELECT onu_id, signal_level FROM tel.onu_latest WHERE olt_id = ${olt.id}`.execute(tx)).rows.map((r) => [r.onu_id, r.signal_level ?? 'unknown']));
       const alarms = await openAlarms(tx, olt.id);
       const levels: Record<Level, number> = { ok: 0, warning: 0, critical: 0, overload: 0, unknown: 0 };
-      let stored = 0;
+      const readings = new Map<string, Record<string, unknown>>(); // one per ONU, written in two statements after the loop
       for (const s of samples) {
         const onu = onus.get(keyOfTarget(s.target));
         if (!onu) continue;
@@ -185,17 +188,8 @@ export async function pollOptical(deps: ServiceDeps, ctx: JobContext) {
         // An ONU without a reading (offline) keeps its last level; its state alarm covers it.
         const level = rx === null ? before : levelOf(rx, effective(all, 'onu.rx_dbm', scope), effective(all, 'onu.rx_overload_dbm', scope), before);
         levels[level]++;
-        if (rx !== null) {
-          stored++;
-          await sql`INSERT INTO tel.onu_optical (ts, tenant_id, olt_id, pon_port_id, onu_id, onu_rx_dbm, onu_tx_dbm, olt_rx_dbm, temperature_c, voltage_v, bias_ma)
-            VALUES (${at}, ${onu.tenant_id}, ${olt.id}, ${onu.pon_port_id}, ${onu.id}, ${rx}, ${s.onu_tx_dbm ?? null}, ${s.olt_rx_dbm ?? null}, ${s.temperature_c ?? null}, ${s.voltage_v ?? null}, ${s.bias_ma ?? null})
-            ON CONFLICT DO NOTHING`.execute(tx);
-          await sql`INSERT INTO tel.onu_latest (onu_id, tenant_id, olt_id, pon_port_id, optical_ts, onu_rx_dbm, onu_tx_dbm, olt_rx_dbm, temperature_c, voltage_v, bias_ma, distance_m, signal_level)
-            VALUES (${onu.id}, ${onu.tenant_id}, ${olt.id}, ${onu.pon_port_id}, ${at}, ${rx}, ${s.onu_tx_dbm ?? null}, ${s.olt_rx_dbm ?? null}, ${s.temperature_c ?? null}, ${s.voltage_v ?? null}, ${s.bias_ma ?? null}, ${s.distance_m ?? null}, ${level})
-            ON CONFLICT (onu_id) DO UPDATE SET olt_id = excluded.olt_id, pon_port_id = excluded.pon_port_id, optical_ts = excluded.optical_ts, onu_rx_dbm = excluded.onu_rx_dbm,
-              onu_tx_dbm = excluded.onu_tx_dbm, olt_rx_dbm = excluded.olt_rx_dbm, temperature_c = excluded.temperature_c, voltage_v = excluded.voltage_v, bias_ma = excluded.bias_ma,
-              distance_m = coalesce(excluded.distance_m, tel.onu_latest.distance_m), signal_level = excluded.signal_level`.execute(tx);
-        }
+        if (rx !== null) readings.set(onu.id, { onu_id: onu.id, pon_port_id: onu.pon_port_id, onu_rx_dbm: rx, onu_tx_dbm: s.onu_tx_dbm ?? null, olt_rx_dbm: s.olt_rx_dbm ?? null,
+          temperature_c: s.temperature_c ?? null, voltage_v: s.voltage_v ?? null, bias_ma: s.bias_ma ?? null, distance_m: s.distance_m ?? null, signal_level: level });
         const obj = { tenantId: onu.tenant_id, objectType: 'onu' as const, objectId: onu.id, oltId: olt.id, ponPortId: onu.pon_port_id, onuId: onu.id };
         const open = alarms.get(keyOf('onu.signal', obj));
         if (level === 'warning' || level === 'critical' || level === 'overload') {
@@ -208,12 +202,25 @@ export async function pollOptical(deps: ServiceDeps, ctx: JobContext) {
           await clear(tx, { ...obj, family: 'onu.signal', type: 'onu.signal.ok', source: 'threshold', at });
         }
       }
+      if (readings.size) {
+        // Set-based: a statement per ONU costs a round trip each, which dominates a poll under load.
+        const ROWS = sql`jsonb_to_recordset(${JSON.stringify([...readings.values()])}::jsonb) AS r(onu_id uuid, pon_port_id uuid, onu_rx_dbm float8, onu_tx_dbm float8, olt_rx_dbm float8,
+          temperature_c float8, voltage_v float8, bias_ma float8, distance_m numeric, signal_level text)`;
+        await sql`INSERT INTO tel.onu_optical (ts, tenant_id, olt_id, pon_port_id, onu_id, onu_rx_dbm, onu_tx_dbm, olt_rx_dbm, temperature_c, voltage_v, bias_ma)
+          SELECT ${at}, ${olt.tenant_id}, ${olt.id}, r.pon_port_id, r.onu_id, r.onu_rx_dbm, r.onu_tx_dbm, r.olt_rx_dbm, r.temperature_c, r.voltage_v, r.bias_ma FROM ${ROWS}
+          ON CONFLICT DO NOTHING`.execute(tx);
+        await sql`INSERT INTO tel.onu_latest (onu_id, tenant_id, olt_id, pon_port_id, optical_ts, onu_rx_dbm, onu_tx_dbm, olt_rx_dbm, temperature_c, voltage_v, bias_ma, distance_m, signal_level)
+          SELECT r.onu_id, ${olt.tenant_id}, ${olt.id}, r.pon_port_id, ${at}, r.onu_rx_dbm, r.onu_tx_dbm, r.olt_rx_dbm, r.temperature_c, r.voltage_v, r.bias_ma, round(r.distance_m)::int, r.signal_level FROM ${ROWS}
+          ON CONFLICT (onu_id) DO UPDATE SET olt_id = excluded.olt_id, pon_port_id = excluded.pon_port_id, optical_ts = excluded.optical_ts, onu_rx_dbm = excluded.onu_rx_dbm,
+            onu_tx_dbm = excluded.onu_tx_dbm, olt_rx_dbm = excluded.olt_rx_dbm, temperature_c = excluded.temperature_c, voltage_v = excluded.voltage_v, bias_ma = excluded.bias_ma,
+            distance_m = coalesce(excluded.distance_m, tel.onu_latest.distance_m), signal_level = excluded.signal_level`.execute(tx);
+      }
       if (health && (health.cpu_percent !== undefined || health.memory_percent !== undefined || health.temperature_c !== undefined || health.uptime_s !== undefined)) {
         await sql`INSERT INTO tel.olt_latest (olt_id, tenant_id, ts, cpu_pct, memory_pct, temperature_c, uptime_s) VALUES (${olt.id}, ${olt.tenant_id}, ${at}, ${health.cpu_percent ?? null}, ${health.memory_percent ?? null}, ${health.temperature_c ?? null}, ${health.uptime_s ?? null})
           ON CONFLICT (olt_id) DO UPDATE SET ts = excluded.ts, cpu_pct = excluded.cpu_pct, memory_pct = excluded.memory_pct, temperature_c = excluded.temperature_c, uptime_s = excluded.uptime_s`.execute(tx);
         if (health.cpu_percent !== undefined || health.memory_percent !== undefined || health.temperature_c !== undefined) await sql`INSERT INTO tel.olt_health (ts, tenant_id, olt_id, cpu_pct, memory_pct, temperature_c) VALUES (${at}, ${olt.tenant_id}, ${olt.id}, ${health.cpu_percent ?? null}, ${health.memory_percent ?? null}, ${health.temperature_c ?? null}) ON CONFLICT DO NOTHING`.execute(tx);
       }
-      return { reachable: true, samples: samples.length, stored, levels };
+      return { reachable: true, samples: samples.length, stored: readings.size, levels };
     });
   } finally {
     await conn.close();

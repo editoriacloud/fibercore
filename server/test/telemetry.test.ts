@@ -156,6 +156,7 @@ describe('telemetry and faults', needsDb, () => {
     assert.equal(ev, 1);
     // Worse: the same alarm becomes critical.
     simOnu('5A544547C0FFEE01').rx = -28;
+    await new Promise((r) => setTimeout(r, 1000)); // the metrics API averages raw points into 1 s buckets; real polls are >= 60 s apart
     await run('olt.poll_optical');
     assert.deepEqual((await alarmsOf()).map((x) => `${x.type}/${x.severity}`), ['onu.signal.critical/major']);
     // A tenant threshold of −30/−32 makes −28 dBm acceptable: cleared.
@@ -163,6 +164,7 @@ describe('telemetry and faults', needsDb, () => {
     assert.equal(t.statusCode, 201, t.body);
     assert.equal((await call('POST', '/thresholds', admin, { metric: 'onu.rx_dbm', warning_value: -30 })).statusCode, 409);
     assert.equal((await call('POST', '/thresholds', admin, { metric: 'onu.rx_dbm', direction: 'above', warning_value: -30 })).statusCode, 400);
+    await new Promise((r) => setTimeout(r, 1000)); // the metrics API averages raw points into 1 s buckets; real polls are >= 60 s apart
     await run('olt.poll_optical');
     assert.equal((await alarmsOf()).length, 0);
     const m = (await call('GET', `/onus/${onu.ZTEGC0FFEE01}/metrics?family=optical&from=${new Date(Date.now() - 600_000).toISOString()}`, admin)).json();

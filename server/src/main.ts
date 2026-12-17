@@ -26,7 +26,7 @@ import { MODULES } from './modules/index.ts';
 import { startCollectorAgent } from './modules/collector/index.ts';
 import { maintainPartitions } from './platform/partitions.ts';
 import { testingModule } from './modules/testing.ts';
-import { loadConfig, redacted, ConfigError, TIER_DEFAULTS, type Config } from './platform/config.ts';
+import { loadConfig, redacted, ConfigError, type Config } from './platform/config.ts';
 import { Database } from './platform/db.ts';
 import { JobRunner, newNodeId, type JobHandler } from './platform/jobs.ts';
 import { takeLease } from './platform/lease.ts';
@@ -191,7 +191,7 @@ async function start(cfg: Config) {
   let runner: JobRunner | null = null;
   let dispatcher: OutboxDispatcher | null = null;
   if (cfg.roles.has('worker') && db) {
-    runner = new JobRunner(db, mlog, { nodeId, concurrency: TIER_DEFAULTS[cfg.tier].poolMax > 5 ? 8 : 2 });
+    runner = new JobRunner(db, mlog, { nodeId, concurrency: cfg.workerConcurrency });
     for (const [k, h] of handlers) runner.register(k, h);
     runner.start();
     // Events stay 7 days after publication: webhook retries run for 24 h and redelivery needs the event (FC-P8-008).

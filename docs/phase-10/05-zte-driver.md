@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-005 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Proposed** (D155–D159) |
+| Status    | **Approved 2026-12-17** (D155–D159) |
 | Date      | 2026-12-17 |
 | Inputs    | Driver SDK 1.2 (FC-P5-001, D64–D69), the Huawei reference driver, SRS goal G1 (vendor neutrality) |
 | Artifacts | `packages/drivers/src/zte/`, `packages/drivers/src/serial.ts`, the ZTE simulator, `server/test/zte.test.ts`, the driver settings drawer, the e2e `--zte` flow |

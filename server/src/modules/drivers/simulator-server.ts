@@ -34,16 +34,23 @@ export function persistentHostKey(file: string, renew = false): { pem: string; c
 }
 export interface SimServer<S = HuaweiSimState> { sshPort: number; telnetPort: number | null; state: S; close(): Promise<void>; hostKey: string }
 
+/**
+ * Output pieces of a network simulator: about one TCP segment, as a real OLT sends.
+ * (The in-memory simulators default to 7 characters to test parsing of split output;
+ * over SSH that would send one packet per 7 characters and slow every command.)
+ */
+const SEGMENT = 1400;
+
 /** A simulated Huawei MA5800. */
 export function startSimulator(o: SimServerOptions<HuaweiSimState> = {}): Promise<SimServer<HuaweiSimState>> {
   const state = o.state ?? defaultHuaweiState();
-  return serve(o, state, () => huaweiSimulator(state), { user: '>>User name:', pass: '>>User password:', bad: '  Username or password invalid.' });
+  return serve(o, state, () => huaweiSimulator(state, { chunk: SEGMENT }), { user: '>>User name:', pass: '>>User password:', bad: '  Username or password invalid.' });
 }
 
 /** A simulated ZTE ZXA10 C320. */
 export function startZteSimulator(o: SimServerOptions<ZteSimState> = {}): Promise<SimServer<ZteSimState>> {
   const state = o.state ?? defaultZteState();
-  return serve(o, state, () => zteSimulator(state), { user: 'Username:', pass: 'Password:', bad: '%Error 20211: Bad username or password.' });
+  return serve(o, state, () => zteSimulator(state, { chunk: SEGMENT }), { user: 'Username:', pass: 'Password:', bad: '%Error 20211: Bad username or password.' });
 }
 
 async function serve<S>(o: SimServerOptions<S>, state: S, device: () => ScriptedDevice, prompts: { user: string; pass: string; bad: string }): Promise<SimServer<S>> {
@@ -51,6 +58,7 @@ async function serve<S>(o: SimServerOptions<S>, state: S, device: () => Scripted
   const pass = o.password ?? 'admin';
   const hostKey = o.hostKey ?? newHostKey();
   const ssh = new ssh2.Server({ hostKeys: [hostKey] }, (client) => {
+    (client as unknown as { setNoDelay(v: boolean): void }).setNoDelay(true); // in ssh2 at runtime, missing from its types
     client.on('authentication', (ctx) => {
       if (ctx.username === user && ctx.method === 'password' && ctx.password === pass) ctx.accept();
       else ctx.reject(['password']);
@@ -76,7 +84,7 @@ async function serve<S>(o: SimServerOptions<S>, state: S, device: () => Scripted
   let telnet: NetServer | null = null;
   let telnetPort: number | null = null;
   if (o.telnetPort !== null && o.telnetPort !== undefined) {
-    telnet = createServer((sock) => {
+    telnet = createServer({ noDelay: true }, (sock) => {
       sock.on('error', () => {});
       sock.write(Buffer.from([255, 251, 1, 255, 251, 3])); // IAC WILL ECHO, IAC WILL SGA
       let phase: 'user' | 'pass' | 'shell' = 'user';

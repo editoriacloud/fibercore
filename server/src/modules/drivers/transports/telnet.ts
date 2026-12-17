@@ -47,7 +47,7 @@ const PROMPT = /[>#\]]\s*$/;
 
 export function openTelnet(o: TelnetOptions): Promise<{ channel: BufferedChannel; close(): void }> {
   return new Promise((resolve, reject) => {
-    const sock = connect({ host: o.host, port: o.port });
+    const sock = connect({ host: o.host, port: o.port, noDelay: true }); // small request/answer exchanges: no write batching (Nagle)
     const filter = telnetFilter(sock);
     const channel = new BufferedChannel((s) => sock.write(s.replace(/\n/g, '\r\n').replace(/\r\r\n/g, '\r\n')));
     let phase: 'user' | 'pass' | 'wait' | 'ready' = 'user';
