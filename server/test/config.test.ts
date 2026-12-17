@@ -40,6 +40,10 @@ test('PORT may be a unix socket path (Passenger, nginx)', () => {
 test('tier sets the pool size; explicit variable wins', () => {
   assert.equal(load({ ...BASE, FC_TIER: 'large' }).databasePoolMax, 40);
   assert.equal(load({ ...BASE, FC_TIER: 'large', DATABASE_POOL_MAX: '12' }).databasePoolMax, 12);
+  // Jobs at once per worker (FC-P10-006): by tier, or set; device jobs wait on the network, so above the pool size is fine.
+  assert.deepEqual(['small', 'standard', 'large'].map((t) => load({ ...BASE, FC_TIER: t }).workerConcurrency), [2, 8, 32]);
+  assert.equal(load({ ...BASE, FC_TIER: 'large', FC_WORKER_CONCURRENCY: '64' }).workerConcurrency, 64);
+  assert.throws(() => load({ ...BASE, FC_WORKER_CONCURRENCY: '0' }), /FC_WORKER_CONCURRENCY/);
 });
 
 test('master key must be exactly 32 bytes of base64', () => {

@@ -28,7 +28,9 @@ Choose a tier with `FC_TIER`:
 |---|---|---|
 | `small` | cPanel or a 1 vCPU VPS | up to about 20 OLTs / 5,000 ONUs |
 | `standard` | one VM (systemd or Compose) | up to about 100 OLTs / 25,000 ONUs |
-| `large` | several VMs or Kubernetes, roles split | 500+ OLTs |
+| `large` | several VMs or Kubernetes, roles split | 500+ OLTs / 100,000+ ONUs |
+
+Measured at 500 OLTs and 100,005 ONUs ([FC-P10-006](../phase-10/06-load-test.md)): polling the whole fleet with the default intervals took about half a CPU core on a 4 vCPU host. API reads stayed at a p95 of 60 ms while polling. At that size, run the API and the workers as separate processes (`FC_ROLE=api` and `FC_ROLE=worker,scheduler`), so API requests never wait behind job transactions for a database connection, and give PostgreSQL its own node. `FC_WORKER_CONCURRENCY` (default 2 / 8 / 32 by tier) sets how many jobs a worker runs at once. Raise it when real OLTs answer slowly and jobs wait; it costs little CPU, because the jobs are waiting on the devices.
 
 ## 2. Get a release
 
@@ -64,7 +66,7 @@ Copy [`env.example`](../../server/deploy/env.example) to `.env` next to `server.
 | `FC_DB_BACKUP_HOURS`, `FC_DB_BACKUP_KEEP` | no | Scheduled encrypted database dumps (needs `pg_dump`); default off / keep 14 |
 | `FC_PG_BIN` | no | Folder with `pg_dump`/`pg_restore` if not on `PATH` |
 | `FC_MAP_TILE_URL`, `FC_MAP_ATTRIBUTION` | no | Map tiles for the web UI map. Without them the map draws markers on a plain canvas |
-| `DATABASE_SESSION_URL`, `DATABASE_POOL_MAX`, `REDIS_URL`, `FC_SHUTDOWN_TIMEOUT_MS`, `LOG_LEVEL` | no | See `env.example` |
+| `DATABASE_SESSION_URL`, `DATABASE_POOL_MAX`, `FC_WORKER_CONCURRENCY`, `REDIS_URL`, `FC_SHUTDOWN_TIMEOUT_MS`, `LOG_LEVEL` | no | See `env.example` |
 
 Check the configuration without starting anything:
 

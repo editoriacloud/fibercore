@@ -34,7 +34,7 @@ Internet service providers that run fibre (GPON/EPON) networks manage their OLTs
 | G3 | Automatic fault localisation, one incident per root cause | A splitter or PON failure raises one incident naming the probable cause | Delivered: incident correlation on the documented ODN tree (PON, splitter) |
 | G4 | Business systems control and observe the network through the API | Every UI action available in the API; events pushed by webhooks | Delivered: OpenAPI 3.1 contract, typed SDK, 50+ signed webhook events, realtime stream |
 | G5 | Runs anywhere from one codebase | Same release on cPanel, Linux, Docker, Kubernetes | Delivered and verified on cPanel-style (Passenger) start, systemd and Docker Compose; Kubernetes by documented rules, Helm chart later |
-| G6 | 500+ OLTs and 100,000+ ONUs per installation | Polling and API keep up at that size | Designed for it (role split, leases, partitioned telemetry); not yet load-tested at that size |
+| G6 | 500+ OLTs and 100,000+ ONUs per installation | Polling and API keep up at that size | Measured with simulated OLTs at 500 OLTs and 100,005 ONUs ([FC-P10-006](../phase-10/06-load-test.md)): all polled within the detection target, reads at a p95 of 60 ms, ingestion 77,000 rows/s. Mixed-read throughput of 1,000 req/s per API instance not yet met on a shared 4 vCPU host; not yet run on real OLTs at that size |
 | G7 | Enterprise security, audit and multi-tenancy | Tenant isolation, roles, two-step sign-in, tamper-evident audit | Delivered: forced row-level security, 11 built-in roles plus custom roles with scopes, TOTP, hash-chained audit, encrypted secrets |
 
 ## 4. Stakeholders and users
@@ -98,10 +98,10 @@ Internet service providers that run fibre (GPON/EPON) networks manage their OLTs
 |---|---|---|
 | Vendor CLI differences between firmware versions | Provisioning failures | Plans with verify and rollback; capability declarations per family; simulator-based tests; certification levels |
 | Two vendor drivers complete; ZTE not yet run on a real device | Limits G1 for other vendors; ZTE formats may differ by firmware | ZTE parsers are pure functions, so a capture from a device is a one-file fix and test; the generic SNMP driver lets any OLT be watched meanwhile |
-| Scale not yet proven at 500 OLTs | G6 uncertain | Role split and partitioning designed; load testing planned before 1.0 |
+| Scale measured on simulators only | Real OLTs answer slower, so more jobs run at once | `FC_WORKER_CONCURRENCY` and more worker processes; the load harness can be rerun on any hardware |
 | Shared hosting limits (idle shutdown, no UDP) | Missed polls or traps | Keep-alive cron, database leases, remote collector |
 | Loss of the master key | Stored device credentials unreadable | Documented offline key backup; setup reminds the operator |
 
 ## 10. Delivery status and roadmap
 
-Phases 1–9 (research, requirements, database, API, drivers, UI design, deployment, backend modules, web UI) and Phase 10 steps 1–2 (API contract and Swagger UI; physical plant and stock) are delivered and approved. Phase 10 step 3 is this documentation set. The decisions are in [decisions.md](../decisions.md). Phase 10 step 5 added the ZTE driver (G1). The next candidates, in the order the business case suggests: load testing (G6), polling through collectors, a Helm chart, SSO, and ACS integration.
+Phases 1–9 (research, requirements, database, API, drivers, UI design, deployment, backend modules, web UI) and Phase 10 steps 1–2 (API contract and Swagger UI; physical plant and stock) are delivered and approved. Phase 10 step 3 is this documentation set. The decisions are in [decisions.md](../decisions.md). Phase 10 step 5 added the ZTE driver (G1), and step 6 measured G6 at full size. The next candidates, in the order the business case suggests: prepared statements and caching for read throughput (NFR-PERF-002), polling through collectors, a Helm chart, SSO, and ACS integration.
