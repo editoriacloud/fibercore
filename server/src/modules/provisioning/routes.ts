@@ -115,7 +115,7 @@ export function provisioningRoutes(db: Database, deps: EngineDeps, cursors: Curs
         return sendJob(db, principalOf(req).tenantId, reply, job, (req.query as Wait).wait, true);
       });
     }
-    api.post('/onus/:id/factory-reset', { config: { permission: 'onu:factory_reset' }, schema: { params: idParams() } }, async (req) => {
+    api.post('/onus/:id/factory-reset', { config: { permission: 'onu:factory_reset' }, schema: { params: idParams(), body: { type: ['object', 'null'], additionalProperties: false, properties: { reason: DESC } } } }, async (req) => {
       await onuJob(req, 'onu:factory_reset', async () => { throw new Problem('capability_not_supported', 'Factory reset needs TR-069 (ACS) management, which is not configured.', { capability: 'onu.factory_reset' }); });
     });
 

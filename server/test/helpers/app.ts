@@ -15,9 +15,10 @@ export const MASTER = randomBytes(32);
 export const PW = 'correct horse battery staple';
 
 /** Job handlers registered by the modules are put in `jobs` when given (tests run their own JobRunner). */
-export async function buildTestApp(db: Database, modules: FcModule[], jobs?: Map<string, JobHandler>): Promise<FastifyInstance> {
+export async function buildTestApp(db: Database, modules: FcModule[], jobs?: Map<string, JobHandler>, onRoute?: (r: import('fastify').RouteOptions) => void): Promise<FastifyInstance> {
   const cfg = loadConfig({ env: { DATABASE_URL: TEST_URL ?? 'postgres://x@y/z', FC_MASTER_KEY: MASTER.toString('base64'), NODE_ENV: 'test' }, appDir: '/nonexistent', fileExists: () => false });
   const app = buildApp({ cfg, version: 't', appDir: '/nonexistent', db, isReady: () => true, isDraining: () => false, logger: false });
+  if (onRoute) app.addHook('onRoute', onRoute);
   const routes: { p: (api: FastifyInstance) => Promise<void> | void; root: boolean }[] = [];
   const hooks: ((app: FastifyInstance) => void)[] = [];
   for (const m of modules) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job(k, h) { jobs?.set(k, h); }, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {}, service() {} });

@@ -134,10 +134,14 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D128 | 2026-12-17 | Administration pages are on-demand chunks; main bundle stays for the daily network screens. | P9-3 §7 | Approved |
 | D129 | 2026-12-17 | Audit export via the signed-in session with the page's filters; chain verification on demand. | P9-3 §7 | Approved |
 | D130 | 2026-12-17 | Alarm settings UI covers network-wide and per-OLT thresholds; maintenance windows chosen by OLT. | P9-3 §7 | Approved |
-| D131 | 2026-12-17 | Saved views and each user's language are stored on the server (`iam.saved_view`, `PATCH /auth/me`); views are private unless shared, shared views are read-only to others. | P9-4 §7 | Proposed |
-| D132 | 2026-12-17 | The map is drawn by FiberCore itself; a tile background only when `FC_MAP_TILE_URL` (https) is set, and only that origin is added to the CSP. No third-party requests by default. | P9-4 §7 | Proposed |
-| D133 | 2026-12-17 | Visible columns live in the URL (`cols=`) and are part of a saved view. | P9-4 §7 | Proposed |
-| D134 | 2026-12-17 | The installable app (PWA) caches only FiberCore's own files, never API responses; it opens on the field view; camera and location allowed by Permissions-Policy. | P9-4 §7 | Proposed |
-| D135 | 2026-12-17 | Translations keyed by English text, loaded per language on demand, no i18n library; en, fr, sw, ar (RTL); extraction continues page by page; a test enforces complete catalogs. | P9-4 §7 | Proposed |
-| D136 | 2026-12-17 | `POST /onus/{id}/read-optical` polls the OLT's optics, reusing a poll queued, running or finished in the last 20 s; permission `onu:read`. | P9-4 §7 | Proposed |
-| D137 | 2026-12-17 | The PON tree is edited in the UI as documentation only (place, move, remove; measured or typical splitter loss); nothing is sent to the OLT. | P9-4 §7 | Proposed |
+| D131 | 2026-12-17 | Saved views and each user's language are stored on the server (`iam.saved_view`, `PATCH /auth/me`); views are private unless shared, shared views are read-only to others. | P9-4 §7 | Approved |
+| D132 | 2026-12-17 | The map is drawn by FiberCore itself; a tile background only when `FC_MAP_TILE_URL` (https) is set, and only that origin is added to the CSP. No third-party requests by default. | P9-4 §7 | Approved |
+| D133 | 2026-12-17 | Visible columns live in the URL (`cols=`) and are part of a saved view. | P9-4 §7 | Approved |
+| D134 | 2026-12-17 | The installable app (PWA) caches only FiberCore's own files, never API responses; it opens on the field view; camera and location allowed by Permissions-Policy. | P9-4 §7 | Approved |
+| D135 | 2026-12-17 | Translations keyed by English text, loaded per language on demand, no i18n library; en, fr, sw, ar (RTL); extraction continues page by page; a test enforces complete catalogs. | P9-4 §7 | Approved |
+| D136 | 2026-12-17 | `POST /onus/{id}/read-optical` polls the OLT's optics, reusing a poll queued, running or finished in the last 20 s; permission `onu:read`. | P9-4 §7 | Approved |
+| D137 | 2026-12-17 | The PON tree is edited in the UI as documentation only (place, move, remove; measured or typical splitter loss); nothing is sent to the OLT. | P9-4 §7 | Approved |
+| D138 | 2026-12-17 | The hand-written OpenAPI document is the contract; a server test enforces paths, methods, permissions, request fields and query parameters against the live routes. Planned items carry `x-release` and are not served. | P10-1 §6 | Proposed |
+| D139 | 2026-12-17 | The served API document (`/api/v1/openapi.json`) and Swagger UI (`/api/docs/`) ship inside the release: public, strict CSP, no CDN. | P10-1 §6 | Proposed |
+| D140 | 2026-12-17 | TypeScript SDK: types generated from the served document, a dependency-free fetch client, generated file checked by a test; automatic retries only for GET, PUT and DELETE. | P10-1 §6 | Proposed |
+| D141 | 2026-12-17 | Where the document and the server disagreed, the document follows the server (only change: factory reset validates its body); unbuilt items such as `Idempotency-Key` and OAuth2 are marked planned. | P10-1 §6 | Proposed |

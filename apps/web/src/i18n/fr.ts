@@ -3,6 +3,7 @@ const messages: Record<string, string> = {
   ", press to pause": ", appuyez pour mettre en pause",
   ", press to resume": ", appuyez pour reprendre",
   "API keys": "Clés d'API",
+  "API reference": "Référence de l'API",
   "Actions": "Actions",
   "Add OLT": "Ajouter un OLT",
   "Add an OLT and run a sync to import its ONUs.": "Ajoutez un OLT et lancez une synchronisation pour importer ses ONU.",

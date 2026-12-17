@@ -8,14 +8,15 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "postinstall": "npm ci --prefix server --no-audit --no-fund && npm ci --prefix apps/web --no-audit --no-fund",
+    "postinstall": "npm ci --prefix server --no-audit --no-fund && npm ci --prefix apps/web --no-audit --no-fund && npm ci --prefix packages/sdk --no-audit --no-fund",
     "build": "npm run build --prefix apps/web && npm run build --prefix server",
     "keygen": "node server/dist/server.js keygen",
     "migrate": "node --env-file-if-exists=.env server/dist/server.js migrate",
     "start": "node --env-file-if-exists=.env server/dist/server.js",
     "setup-token": "node --env-file-if-exists=.env server/dist/server.js setup-token",
-    "test": "npm test --prefix server && npm test --prefix packages/driver-sdk && npm test --prefix packages/drivers && npm test --prefix apps/web",
+    "test": "npm test --prefix server && npm test --prefix packages/driver-sdk && npm test --prefix packages/drivers && npm test --prefix packages/sdk && npm test --prefix apps/web",
     "verify": "npm run verify --prefix server",
-    "dev:web": "npm run dev --prefix apps/web"
+    "dev:web": "npm run dev --prefix apps/web",
+    "sdk:generate": "npm run generate --prefix packages/sdk"
   }
 }

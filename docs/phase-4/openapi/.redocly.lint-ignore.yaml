@@ -1,0 +1,5 @@
+# Accepted lint exceptions, each with its reason.
+fibercore-v1.yaml:
+  operation-4xx-response:
+    # Public, no input: it only says whether first-run set-up is still open.
+    - '#/paths/~1setup/get/responses'

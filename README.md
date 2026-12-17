@@ -76,6 +76,7 @@ fibercore/
 ├── apps/web/               the web UI (React SPA), built into server/dist/public and served same-origin
 ├── packages/driver-sdk/    OLT driver SDK: contracts, safe command builder, plan executor, CLI engine, simulator
 ├── packages/drivers/       drivers bundled with the server: Huawei SmartAX, generic SNMP
+├── packages/sdk/           TypeScript API client: types generated from the OpenAPI document
 ├── docs/                   design documents, one folder per phase, and the decision log
 └── deliverables/           prebuilt release zip
 ```
@@ -103,5 +104,6 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
 - Phase 9 — [Web UI, increment 1](docs/phase-9/01-web-ui.md) *(approved)*: setup, sign-in, dashboard, ONUs, ONU detail, authorize, OLTs, alarms and incidents, jobs
 - Phase 9 — [Web UI, increment 2: configuration](docs/phase-9/02-configuration-ui.md) *(approved)*: add-OLT wizard, service templates, auto-authorization rules, config backups with diff, ONU edit, bulk actions
 - Phase 9 — [Web UI, increment 3: administration](docs/phase-9/03-administration-ui.md) *(approved)*: users and roles, API keys, webhooks with delivery log, audit log with chain check and export, alarm thresholds and maintenance windows, my account with two-step sign-in
-- Phase 9 — [Web UI, increment 4: field and network](docs/phase-9/04-field-network-ui.md) *(submitted for approval)*: documented PON trees with editing, fibre path and loss budget, map, technician phone view (installable app) with fresh optical readings, saved views and column chooser, French, Swahili and Arabic (right-to-left)
+- Phase 9 — [Web UI, increment 4: field and network](docs/phase-9/04-field-network-ui.md) *(approved)*: documented PON trees with editing, fibre path and loss budget, map, technician phone view (installable app) with fresh optical readings, saved views and column chooser, French, Swahili and Arabic (right-to-left)
+- Phase 10 — [API contract, reference and SDK](docs/phase-10/01-api-contract.md) *(submitted for approval)*: the OpenAPI document covers every route and is enforced by a test, Swagger UI at `/api/docs/`, the document at `/api/v1/openapi.json`, a TypeScript SDK ([`packages/sdk`](packages/sdk/README.md))
 - [Architecture decision log](docs/decisions.md)

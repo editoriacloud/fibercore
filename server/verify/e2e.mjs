@@ -104,6 +104,23 @@ try {
     return `${js}, ${Math.round(Number(a.headers.get('content-length') ?? 0) / 1024)} KiB gzipped`;
   });
 
+  await check('the API document and Swagger UI are served from the artefact, public, without planned operations', async () => {
+    const r = await fetch(`http://127.0.0.1:${live}/api/v1/openapi.json`);
+    assert.equal(r.status, 200);
+    const spec = await r.json();
+    assert.match(String(spec.openapi), /^3\.1/);
+    const ops = Object.values(spec.paths).flatMap((i) => Object.values(i)).filter((o) => o && typeof o === 'object' && 'operationId' in o);
+    assert.ok(ops.length > 140, `only ${ops.length} operations`);
+    assert.ok(!ops.some((o) => o['x-release']), 'a planned operation was served');
+    const page = await fetch(`http://127.0.0.1:${live}/api/docs/`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /swagger-ui-bundle\.js/);
+    assert.doesNotMatch(page.headers.get('content-security-policy') ?? 'missing', /unsafe-inline|unsafe-eval|missing/);
+    const bundle = await fetch(`http://127.0.0.1:${live}/api/docs/swagger-ui-bundle.js`, { headers: { 'accept-encoding': 'gzip' } });
+    assert.equal(bundle.status, 200);
+    return `${ops.length} operations, ${Object.keys(spec.paths).length} paths; Swagger UI ${Math.round(Number(bundle.headers.get('content-length') ?? 0) / 1024)} KiB gzipped`;
+  });
+
   // 4. Graceful shutdown with a request in flight.
   await check('SIGTERM drains an in-flight request, then exits 0', async () => {
     const p = a ?? b;
