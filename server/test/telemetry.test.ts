@@ -174,6 +174,22 @@ describe('telemetry and faults', needsDb, () => {
     assert.equal((await call('GET', `/olts/${olt}/metrics`, admin)).json().series.find((s: any) => s.metric === 'onus_online').points.length > 0, true);
   });
 
+  test('read-optical on demand: one poll, repeated taps reuse it; the map bbox filter', async () => {
+    simOnu('5A544547C0FFEE01').rx = -19.5;
+    // Polls from the earlier tests finished seconds ago and would be reused.
+    await db.system((tx) => sql`UPDATE ops.job SET finished_at = now() - interval '1 minute' WHERE kind = 'olt.poll_optical'`.execute(tx));
+    const a = await call('POST', `/onus/${onu.ZTEGC0FFEE01}/read-optical?wait=20`, admin);
+    assert.equal(a.statusCode, 200, a.body);
+    assert.equal(a.json().status, 'succeeded');
+    assert.equal((await call('GET', `/onus/${onu.ZTEGC0FFEE01}`, admin)).json().latest.onu_rx_dbm, -19.5);
+    const b = await call('POST', `/onus/${onu.ZTEGC0FFEE01}/read-optical`, admin);
+    assert.equal(b.json().id, a.json().id, 'a poll in the last 20 s is reused');
+    const v = (await call('GET', `/onus/${onu.ZTEGC0FFEE01}`, admin)).json().version;
+    assert.equal((await call('PATCH', `/onus/${onu.ZTEGC0FFEE01}`, admin, { lat: -1.2921, lng: 36.8219 }, { 'if-match': `"${v}"` })).statusCode, 200);
+    assert.deepEqual((await call('GET', '/onus?bbox=36.8,-1.3,36.9,-1.2', admin)).json().data.map((o: any) => o.serial_number), ['ZTEGC0FFEE01']);
+    assert.equal((await call('GET', '/onus?bbox=0,0,1,1', admin)).json().data.length, 0);
+  });
+
   test('an unreachable OLT: critical alarm and an OLT-outage incident until it answers', async () => {
     await db.tenant(tenant, (tx) => sql`UPDATE inv.olt SET ssh_port = 1 WHERE id = ${olt}`.execute(tx));
     const r = await run('olt.poll_status');

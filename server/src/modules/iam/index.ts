@@ -17,6 +17,7 @@ import { Hasher } from './passwords.ts';
 import { BUILTIN_ROLES } from './permissions.ts';
 import { adminRoutes } from './routes-admin.ts';
 import { authRoutes, jwksRoute } from './routes-auth.ts';
+import { meRoutes } from './routes-me.ts';
 import { deriveSetupToken, needsSetup, setupRoutes } from './setup.ts';
 import { SigningKeys } from './tokens.ts';
 import { recordAudit } from '../audit/service.ts';
@@ -72,6 +73,7 @@ export function createIamModule(o: IamOptions = {}): FcModule {
       ctx.http((app) => installGuard(app, d.authn));
       ctx.routes(authRoutes(d));
       ctx.routes(adminRoutes(d));
+      ctx.routes(meRoutes(d, ctx.cfg));
       ctx.routes(setupRoutes(d));
       ctx.routes(jwksRoute(d), { root: true });
       ctx.realtimeAuth(async (h) => {

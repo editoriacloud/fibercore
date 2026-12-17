@@ -4,6 +4,8 @@
  * X-Requested-With header the server requires for cookie refresh (P4 §4.2).
  * Errors are RFC 9457 problem details, surfaced as ApiError.
  */
+import { t, tk } from './i18n.ts';
+
 export const BASE = '/api/v1';
 
 export interface Problem { type?: string; title?: string; status: number; code: string; detail?: string; request_id?: string; errors?: { path: string; message: string }[]; [k: string]: unknown }
@@ -99,22 +101,22 @@ export const api = {
 
 /** Friendly text for a problem `code` (FC-P6-001 §8.4); the server's detail stays the specific part. */
 const FRIENDLY: Record<string, string> = {
-  network_error: 'Cannot reach the server.',
-  unauthenticated: 'Your session has ended. Sign in again.',
-  permission_denied: 'You do not have permission to do this.',
-  not_found: 'It no longer exists, or you cannot see it.',
-  validation_failed: 'Some fields need attention.',
-  conflict: 'This conflicts with the current state.',
-  version_mismatch: 'Someone else changed this. Reload and try again.',
-  capability_not_supported: 'The device cannot do this.',
-  rate_limited: 'Too many attempts. Wait a moment and try again.',
-  duplicate_identifier: 'That identifier is already in use.',
+  network_error: tk('Cannot reach the server.'),
+  unauthenticated: tk('Your session has ended. Sign in again.'),
+  permission_denied: tk('You do not have permission to do this.'),
+  not_found: tk('It no longer exists, or you cannot see it.'),
+  validation_failed: tk('Some fields need attention.'),
+  conflict: tk('This conflicts with the current state.'),
+  version_mismatch: tk('Someone else changed this. Reload and try again.'),
+  capability_not_supported: tk('The device cannot do this.'),
+  rate_limited: tk('Too many attempts. Wait a moment and try again.'),
+  duplicate_identifier: tk('That identifier is already in use.'),
 };
 
 export function describeError(e: unknown): { title: string; detail: string; requestId?: string } {
   if (e instanceof ApiError) {
     const fields = e.problem.errors?.map((x) => `${x.path.replace(/^\//, '') || 'request'}: ${x.message}`).join('; ');
-    return { title: FRIENDLY[e.code] ?? e.problem.title ?? 'The request failed.', detail: [e.problem.detail, fields].filter(Boolean).join(' '), requestId: e.problem.request_id };
+    return { title: FRIENDLY[e.code] ? t(FRIENDLY[e.code]!) : e.problem.title ?? t('The request failed.'), detail: [e.problem.detail, fields].filter(Boolean).join(' '), requestId: e.problem.request_id };
   }
-  return { title: 'Something went wrong.', detail: e instanceof Error ? e.message : String(e) };
+  return { title: t('Something went wrong.'), detail: e instanceof Error ? e.message : String(e) };
 }

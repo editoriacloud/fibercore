@@ -14,6 +14,8 @@ export interface Me {
   tenant: { id: string; slug: string; name: string };
   permissions: { permission: string; scope_type: string; scope_id?: string }[];
   restriction?: string | null;
+  locale?: string;
+  timezone?: string;
 }
 
 export type LoginResult = { status: 'authenticated' } | { status: 'mfa_required'; challenge_token: string };

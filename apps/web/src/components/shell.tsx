@@ -8,6 +8,7 @@ import { useLive } from '../lib/realtime.tsx';
 import { initials, onuState } from '../lib/format.ts';
 import type { SearchHit, UnauthorizedOnu } from '../lib/types.ts';
 import { Icon, Shape, Toasts } from './ui.tsx';
+import { t, tk } from '../lib/i18n.ts';
 
 interface NavItem { to: string; label: string; icon: string; perm: string; count?: number; alert?: boolean }
 
@@ -61,48 +62,51 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [nav]);
 
   const groups: { label: string | null; items: NavItem[] }[] = [
-    { label: null, items: [{ to: '/', label: 'Dashboard', icon: 'dashboard', perm: 'onu:read' }] },
-    { label: 'Network', items: [
-      { to: '/olts', label: 'OLTs', icon: 'olt', perm: 'olt:read' },
-      { to: '/onus', label: 'ONUs', icon: 'onu', perm: 'onu:read' },
-      { to: '/unconfigured', label: 'Unconfigured', icon: 'plus', perm: 'discovery:read', count: counts.unconfigured },
+    { label: null, items: [{ to: '/', label: tk('Dashboard'), icon: 'dashboard', perm: 'onu:read' }] },
+    { label: tk('Network'), items: [
+      { to: '/olts', label: tk('OLTs'), icon: 'olt', perm: 'olt:read' },
+      { to: '/onus', label: tk('ONUs'), icon: 'onu', perm: 'onu:read' },
+      { to: '/unconfigured', label: tk('Unconfigured'), icon: 'plus', perm: 'discovery:read', count: counts.unconfigured },
+      { to: '/network', label: tk('Fibre network'), icon: 'tree', perm: 'odn:read' },
+      { to: '/map', label: tk('Map'), icon: 'map', perm: 'onu:read' },
+      { to: '/field', label: tk('Field'), icon: 'phone', perm: 'onu:read' },
     ] },
-    { label: 'Service', items: [
-      { to: '/templates', label: 'Service templates', icon: 'template', perm: 'template:read' },
+    { label: tk('Service'), items: [
+      { to: '/templates', label: tk('Service templates'), icon: 'template', perm: 'template:read' },
     ] },
-    { label: 'Operations', items: [
-      { to: '/alarms', label: 'Alarms', icon: 'alarm', perm: 'alarm:read', count: counts.urgent, alert: true },
-      { to: '/jobs', label: 'Jobs', icon: 'jobs', perm: 'job:read' },
+    { label: tk('Operations'), items: [
+      { to: '/alarms', label: tk('Alarms'), icon: 'alarm', perm: 'alarm:read', count: counts.urgent, alert: true },
+      { to: '/jobs', label: tk('Jobs'), icon: 'jobs', perm: 'job:read' },
     ] },
-    { label: 'Administration', items: [
-      { to: '/admin/users', label: 'Users and roles', icon: 'users', perm: 'user:read' },
-      { to: '/admin/api-keys', label: 'API keys', icon: 'key', perm: 'api_key:read' },
-      { to: '/admin/webhooks', label: 'Webhooks', icon: 'webhook', perm: 'webhook:read' },
-      { to: '/admin/audit', label: 'Audit log', icon: 'audit', perm: 'audit:read' },
-      { to: '/settings/alarms', label: 'Alarm settings', icon: 'settings', perm: 'alarm:read' },
+    { label: tk('Administration'), items: [
+      { to: '/admin/users', label: tk('Users and roles'), icon: 'users', perm: 'user:read' },
+      { to: '/admin/api-keys', label: tk('API keys'), icon: 'key', perm: 'api_key:read' },
+      { to: '/admin/webhooks', label: tk('Webhooks'), icon: 'webhook', perm: 'webhook:read' },
+      { to: '/admin/audit', label: tk('Audit log'), icon: 'audit', perm: 'audit:read' },
+      { to: '/settings/alarms', label: tk('Alarm settings'), icon: 'settings', perm: 'alarm:read' },
     ] },
   ];
   const isActive = (to: string) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`));
-  const liveLabel = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', paused: 'Paused', offline: 'Offline' }[live.status];
+  const liveLabel = { live: tk('Live'), connecting: tk('Connecting'), reconnecting: tk('Reconnecting'), paused: tk('Paused'), offline: tk('Offline') }[live.status];
   const dark = theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 
   return (
     <>
-      <a className="skip" href="#main">Skip to content</a>
+      <a className="skip" href="#main">{t('Skip to content')}</a>
       <div id="app-shell" className={`app${collapsed ? ' collapsed' : ''}${navOpen ? ' nav-open' : ''}`}>
-        <aside className="sidebar" aria-label="Main">
+        <aside className="sidebar" aria-label={t('Main')}>
           <div className="brand"><span className="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><path d="M5 17c3-8 11-8 14 0M8 17c2-4.5 6-4.5 8 0" /></svg></span><span>FiberCore</span></div>
-          <nav className="nav" aria-label="Sections">
+          <nav className="nav" aria-label={t('Sections')}>
             {groups.map((g, gi) => {
               const items = g.items.filter((i) => canAny(i.perm));
               if (!items.length) return null;
               return (
                 <div className="nav-group" key={gi}>
-                  {g.label && <span>{g.label}</span>}
+                  {g.label && <span>{t(g.label)}</span>}
                   {items.map((i) => (
-                    <Link key={i.to} to={i.to} aria-current={isActive(i.to) ? 'page' : undefined} title={collapsed ? i.label : undefined}>
-                      <Icon name={i.icon} /><span>{i.label}</span>
-                      {i.count ? <em className={`count${i.alert ? ' alert' : ''}`} aria-label={`${i.count} ${i.alert ? 'urgent' : 'waiting'}`}>{i.count > 99 ? '99+' : i.count}</em> : null}
+                    <Link key={i.to} to={i.to} aria-current={isActive(i.to) ? 'page' : undefined} title={collapsed ? t(i.label) : undefined}>
+                      <Icon name={i.icon} /><span>{t(i.label)}</span>
+                      {i.count ? <em className={`count${i.alert ? ' alert' : ''}`} aria-label={i.alert ? t('{n} urgent', { n: i.count }) : t('{n} waiting', { n: i.count })}>{i.count > 99 ? '99+' : i.count}</em> : null}
                     </Link>
                   ))}
                 </div>
@@ -113,23 +117,23 @@ export function Shell({ children }: { children: ReactNode }) {
         </aside>
         <div className="main">
           <header className="topbar">
-            <button type="button" className="icon-btn menu-btn" aria-label="Open navigation" aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)}><Icon name="menu" /></button>
-            <button type="button" className="icon-btn collapse-btn" aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} aria-pressed={collapsed} onClick={() => setCollapsed((v) => !v)}><Icon name="menu" /></button>
+            <button type="button" className="icon-btn menu-btn" aria-label={t('Open navigation')} aria-expanded={navOpen} onClick={() => setNavOpen((v) => !v)}><Icon name="menu" /></button>
+            <button type="button" className="icon-btn collapse-btn" aria-label={collapsed ? t('Expand navigation') : t('Collapse navigation')} aria-pressed={collapsed} onClick={() => setCollapsed((v) => !v)}><Icon name="menu" /></button>
             <button type="button" className="search-trigger" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K /">
-              <Icon name="search" size={16} /><span>Search ONUs, OLTs, pages</span><kbd>Ctrl K</kbd>
+              <Icon name="search" size={16} /><span>{t('Search ONUs, OLTs, pages')}</span><kbd>Ctrl K</kbd>
             </button>
             <span className="spacer" />
             <button type="button" className={`live${live.status === 'live' ? '' : ' paused'}`} onClick={() => live.setPaused(!live.paused)}
-              aria-pressed={live.paused} title={live.paused ? 'Resume live updates' : 'Pause live updates'}>
-              <span className="live-dot" aria-hidden="true" /><span className="lbl">{liveLabel}</span><span className="sr-only">{live.paused ? ', press to resume' : ', press to pause'}</span>
+              aria-pressed={live.paused} title={live.paused ? t('Resume live updates') : t('Pause live updates')}>
+              <span className="live-dot" aria-hidden="true" /><span className="lbl">{t(liveLabel)}</span><span className="sr-only">{live.paused ? t(', press to resume') : t(', press to pause')}</span>
             </button>
-            <button type="button" className="icon-btn" aria-label={dark ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme(dark ? 'light' : 'dark')}><Icon name={dark ? 'sun' : 'moon'} /></button>
-            <Link to="/account" className="me-link" title="My account">
+            <button type="button" className="icon-btn" aria-label={dark ? t('Use light theme') : t('Use dark theme')} onClick={() => setTheme(dark ? 'light' : 'dark')}><Icon name={dark ? 'sun' : 'moon'} /></button>
+            <Link to="/account" className="me-link" title={t('My account')}>
               <span className="tenant" aria-hidden="true">{me?.display_name}</span>
-              <span className="sr-only">{me?.display_name}, my account</span>
+              <span className="sr-only">{t('{name}, my account', { name: me?.display_name ?? '' })}</span>
               <span className="avatar" aria-hidden="true">{initials(me?.display_name ?? '?')}</span>
             </Link>
-            <button type="button" className="icon-btn" aria-label="Sign out" title="Sign out" onClick={() => void logout()}><Icon name="logout" /></button>
+            <button type="button" className="icon-btn" aria-label={t('Sign out')} title={t('Sign out')} onClick={() => void logout()}><Icon name="logout" /></button>
           </header>
           <main id="main" className="content" tabIndex={-1} ref={mainRef}>{children}</main>
         </div>
@@ -142,13 +146,15 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 const PAGES: { label: string; to: string; perm: string; search?: Record<string, string> }[] = [
-  { label: 'Dashboard', to: '/', perm: 'onu:read' }, { label: 'OLTs', to: '/olts', perm: 'olt:read' }, { label: 'ONUs', to: '/onus', perm: 'onu:read' },
-  { label: 'Unconfigured ONUs', to: '/unconfigured', perm: 'discovery:read' }, { label: 'Alarms and incidents', to: '/alarms', perm: 'alarm:read' }, { label: 'Jobs', to: '/jobs', perm: 'job:read' },
-  { label: 'Service templates', to: '/templates', perm: 'template:read' }, { label: 'Auto-authorization rules', to: '/templates', search: { tab: 'rules' }, perm: 'onu:provision' }, { label: 'Add OLT', to: '/olts/new', perm: 'olt:write' },
-  { label: 'Users and roles', to: '/admin/users', perm: 'user:read' }, { label: 'Roles', to: '/admin/users', search: { tab: 'roles' }, perm: 'role:read' },
-  { label: 'API keys', to: '/admin/api-keys', perm: 'api_key:read' }, { label: 'Webhooks', to: '/admin/webhooks', perm: 'webhook:read' },
-  { label: 'Audit log', to: '/admin/audit', perm: 'audit:read' }, { label: 'Alarm settings and maintenance windows', to: '/settings/alarms', perm: 'alarm:read' },
-  { label: 'My account, password and two-step sign-in', to: '/account', perm: '' },
+  { label: tk('Dashboard'), to: '/', perm: 'onu:read' }, { label: tk('OLTs'), to: '/olts', perm: 'olt:read' }, { label: tk('ONUs'), to: '/onus', perm: 'onu:read' },
+  { label: tk('Unconfigured ONUs'), to: '/unconfigured', perm: 'discovery:read' }, { label: tk('Alarms and incidents'), to: '/alarms', perm: 'alarm:read' }, { label: tk('Jobs'), to: '/jobs', perm: 'job:read' },
+  { label: tk('Service templates'), to: '/templates', perm: 'template:read' }, { label: tk('Auto-authorization rules'), to: '/templates', search: { tab: 'rules' }, perm: 'onu:provision' }, { label: tk('Add OLT'), to: '/olts/new', perm: 'olt:write' },
+  { label: tk('Users and roles'), to: '/admin/users', perm: 'user:read' }, { label: tk('Roles'), to: '/admin/users', search: { tab: 'roles' }, perm: 'role:read' },
+  { label: tk('API keys'), to: '/admin/api-keys', perm: 'api_key:read' }, { label: tk('Webhooks'), to: '/admin/webhooks', perm: 'webhook:read' },
+  { label: tk('Audit log'), to: '/admin/audit', perm: 'audit:read' }, { label: tk('Alarm settings and maintenance windows'), to: '/settings/alarms', perm: 'alarm:read' },
+  { label: tk('My account, password and two-step sign-in'), to: '/account', perm: '' }, { label: tk('Language'), to: '/account', perm: '' },
+  { label: tk('Fibre network: PON trees and splitters'), to: '/network', perm: 'odn:read' }, { label: tk('Fibre network mismatches'), to: '/network', search: { tab: 'mismatches' }, perm: 'odn:read' },
+  { label: tk('Map'), to: '/map', perm: 'onu:read' }, { label: tk('Field view for technicians'), to: '/field', perm: 'onu:read' },
 ];
 
 /** Command palette (§4.2): combobox + listbox, grouped results, keyboard navigation. */
@@ -163,28 +169,28 @@ function Palette({ onClose }: { onClose: () => void }) {
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 150); return () => clearTimeout(t); }, [q]);
   const hits = useQuery({ queryKey: ['search', debounced], enabled: debounced.length >= 2, queryFn: ({ signal }) => api.get<{ data: SearchHit[] }>('/search', { q: debounced, limit: 12 }, signal), placeholderData: (p) => p });
-  const pages = PAGES.filter((p) => (!p.perm || canAny(p.perm)) && p.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const pages = PAGES.filter((p) => (!p.perm || canAny(p.perm)) && (t(p.label).toLowerCase().includes(q.trim().toLowerCase()) || p.label.toLowerCase().includes(q.trim().toLowerCase())));
   const items: { key: string; group: string; label: string; sub?: string | null; status?: string | null; go: () => void }[] = [
     ...(debounced.length >= 2 ? hits.data?.data ?? [] : []).map((h) => ({
-      key: `${h.type}:${h.id}`, group: h.type === 'onu' ? 'ONUs' : h.type === 'olt' ? 'OLTs' : 'Other', label: h.label, sub: h.sublabel, status: h.type === 'onu' ? h.status : null,
+      key: `${h.type}:${h.id}`, group: h.type === 'onu' ? t('ONUs') : h.type === 'olt' ? t('OLTs') : t('Other'), label: h.label, sub: h.sublabel, status: h.type === 'onu' ? h.status : null,
       go: () => void (h.type === 'onu' ? nav({ to: '/onus/$onuId', params: { onuId: h.id } }) : h.type === 'olt' ? nav({ to: '/olts/$oltId', params: { oltId: h.id } }) : undefined),
     })),
-    ...pages.map((p) => ({ key: `page:${p.to}`, group: 'Pages', label: p.label, go: () => void nav({ to: p.to, search: (p as { search?: Record<string, string> }).search ?? {} }) })),
+    ...pages.map((p) => ({ key: `page:${p.to}:${p.label}`, group: t('Pages'), label: t(p.label), go: () => void nav({ to: p.to, search: (p as { search?: Record<string, string> }).search ?? {} }) })),
   ];
   useEffect(() => { setSel(0); }, [debounced, q]);
   const pick = (i: number) => { const it = items[i]; if (it) { onClose(); it.go(); } };
   let lastGroup = '';
   return (
-    <dialog ref={ref} className="palette" aria-label="Search" onClose={onClose} onCancel={onClose} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}>
+    <dialog ref={ref} className="palette" aria-label={t('Search')} onClose={onClose} onCancel={onClose} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}>
       <input role="combobox" aria-expanded="true" aria-controls={`${id}-l`} aria-autocomplete="list" aria-activedescendant={items[sel] ? `${id}-${sel}` : undefined}
-        aria-label="Search ONUs by serial, customer reference or name; OLTs by name; pages" placeholder="Serial, customer reference, name, OLT…" value={q} autoFocus
+        aria-label={t('Search ONUs by serial, customer reference or name; OLTs by name; pages')} placeholder={t('Serial, customer reference, name, OLT…')} value={q} autoFocus
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(items.length - 1, s + 1)); }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
           else if (e.key === 'Enter') { e.preventDefault(); pick(sel); }
         }} />
-      <ul role="listbox" id={`${id}-l`} aria-label="Results">
+      <ul role="listbox" id={`${id}-l`} aria-label={t('Results')}>
         {items.map((it, i) => {
           const head = it.group !== lastGroup ? (lastGroup = it.group) : null;
           const st = it.status ? onuState(it.status) : null;
@@ -192,12 +198,12 @@ function Palette({ onClose }: { onClose: () => void }) {
             head && <li key={`g-${head}`} className="grp" role="presentation">{head}</li>,
             <li key={it.key} id={`${id}-${i}`} role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onClick={() => pick(i)}>
               {st && <Shape level={st.level} />}<span>{it.label}</span>{it.sub && <span className="muted">{it.sub}</span>}
-              {st && <span className="muted" style={{ marginLeft: 'auto' }}>{st.label}</span>}
+              {st && <span className="muted" style={{ marginInlineStart: 'auto' }}>{st.label}</span>}
             </li>,
           ];
         })}
-        {debounced.length >= 2 && hits.isSuccess && !hits.data.data.length && !pages.length && <li className="grp" role="presentation">Nothing found for “{debounced}”.</li>}
-        {debounced.length < 2 && <li className="grp" role="presentation">Type at least 2 characters to search ONUs and OLTs.</li>}
+        {debounced.length >= 2 && hits.isSuccess && !hits.data.data.length && !pages.length && <li className="grp" role="presentation">{t('Nothing found for “{q}”.', { q: debounced })}</li>}
+        {debounced.length < 2 && <li className="grp" role="presentation">{t('Type at least 2 characters to search ONUs and OLTs.')}</li>}
       </ul>
     </dialog>
   );

@@ -12,6 +12,7 @@ import type { Job, Onu } from '../lib/types.ts';
 import { Badge, Button, Card, Confirm, Drawer, Empty, ErrorBox, KV, Loading, PageHead, toast } from '../components/ui.tsx';
 import { JobProgress } from '../components/job.tsx';
 import { LineChart } from '../components/charts.tsx';
+import { FibrePath } from '../components/odn.tsx';
 
 const route = getRouteApi('/onus/$onuId');
 
@@ -88,10 +89,11 @@ export function OnuDetail() {
       {jobId && <Card title="Last action" tools={<button type="button" className="btn sm ghost" onClick={() => setJobId(null)}>Dismiss</button>}><JobProgress id={jobId} /></Card>}
 
       <div className="tabs" role="tablist" aria-label="ONU sections" style={{ marginTop: 16 }}>
-        {[['overview', 'Overview'], ['events', 'Events'], ['details', 'Details']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k!)}>{l}</button>)}
+        {[['overview', 'Overview'], ['events', 'Events'], ...(canAny('odn:read') ? [['path', 'Fibre path']] : []), ['details', 'Details']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k!)}>{l}</button>)}
       </div>
       {tab === 'overview' && <Overview onu={o} />}
       {tab === 'events' && <Events onuId={o.id} />}
+      {tab === 'path' && <FibrePath onuId={o.id} />}
       {tab === 'details' && (
         <Card title="Details">
           <KV items={[
@@ -114,7 +116,8 @@ export function OnuDetail() {
 /** Edit the ONU's record in FiberCore (PATCH with If-Match, D21); nothing is sent to the OLT. */
 function OnuEdit({ onu, onClose }: { onu: Onu; onClose: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ external_ref: onu.external_ref ?? '', description: onu.description ?? '', address: onu.address ?? '', tags: onu.tags.join(', ') });
+  const geo = onu as Onu & { lat?: number | null; lng?: number | null };
+  const [f, setF] = useState({ external_ref: onu.external_ref ?? '', description: onu.description ?? '', address: onu.address ?? '', tags: onu.tags.join(', '), lat: geo.lat != null ? String(geo.lat) : '', lng: geo.lng != null ? String(geo.lng) : '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -128,6 +131,11 @@ function OnuEdit({ onu, onClose }: { onu: Onu; onClose: () => void }) {
     if (str(f.description) !== onu.description) body.description = str(f.description);
     if (str(f.address) !== onu.address) body.address = str(f.address);
     if (tags.join('\u0000') !== onu.tags.join('\u0000')) body.tags = tags;
+    const lat = f.lat.trim() ? Number(f.lat) : null, lng = f.lng.trim() ? Number(f.lng) : null;
+    if ((lat === null) !== (lng === null) || (lat !== null && (!Number.isFinite(lat) || Math.abs(lat) > 90)) || (lng !== null && (!Number.isFinite(lng) || Math.abs(lng) > 180))) {
+      setErr(new Error('Give both latitude (−90 to 90) and longitude (−180 to 180), or neither.')); setBusy(false); return;
+    }
+    if (lat !== (geo.lat ?? null) || lng !== (geo.lng ?? null)) { body.lat = lat; body.lng = lng; }
     try {
       if (Object.keys(body).length) {
         const saved = await api.patch<Onu>(`/onus/${onu.id}`, body, onu.version);
@@ -150,6 +158,13 @@ function OnuEdit({ onu, onClose }: { onu: Onu; onClose: () => void }) {
         <div className="field"><label htmlFor="e-addr">Address</label><textarea id="e-addr" className="input" rows={2} value={f.address} onChange={set('address')} maxLength={500} /></div>
         <div className="field"><label htmlFor="e-tags">Tags</label><span className="hint" id="e-tags-h">Separate with commas.</span>
           <input id="e-tags" className="input" aria-describedby="e-tags-h" value={f.tags} onChange={set('tags')} /></div>
+        <fieldset className="plain"><legend>Location on the map</legend>
+          <div className="form-grid">
+            <div className="field"><label htmlFor="e-lat">Latitude</label><input id="e-lat" className="input" inputMode="decimal" value={f.lat} onChange={set('lat')} placeholder="-1.29207" /></div>
+            <div className="field"><label htmlFor="e-lng">Longitude</label><input id="e-lng" className="input" inputMode="decimal" value={f.lng} onChange={set('lng')} placeholder="36.82195" /></div>
+          </div>
+          <p className="hint" style={{ marginTop: 0 }}>Technicians can also save it on site from the Field view.</p>
+        </fieldset>
       </form>
     </Drawer>
   );

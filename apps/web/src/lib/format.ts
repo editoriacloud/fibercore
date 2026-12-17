@@ -2,6 +2,8 @@
 
 export type Level = 'good' | 'warning' | 'serious' | 'critical' | 'neutral';
 
+import { t, tk } from './i18n.ts';
+
 const MINUS = '\u2212';
 
 /** Locale-aware number with a true minus sign. */
@@ -10,8 +12,9 @@ export function num(n: number | null | undefined, digits = 0): string {
   return new Intl.NumberFormat(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n).replace('-', MINUS);
 }
 
+/** Isolated (FSI…PDI) so "−18.5 dBm" keeps its order inside right-to-left text. */
 export function dbm(n: number | null | undefined): string {
-  return n === null || n === undefined ? '—' : `${num(n, 1)} dBm`;
+  return n === null || n === undefined ? '—' : `\u2068${num(n, 1)} dBm\u2069`;
 }
 
 export function pct(n: number | null | undefined, digits = 1): string {
@@ -57,35 +60,36 @@ export function duration(ms: number | null | undefined): string {
 
 /** ONU operational state → reserved level + label. Power off (dying gasp) is neutral on purpose (§5.3). */
 export const ONU_STATE: Record<string, { level: Level; label: string }> = {
-  online: { level: 'good', label: 'Online' },
-  offline: { level: 'serious', label: 'Offline' },
-  los: { level: 'critical', label: 'LOS' },
-  dying_gasp: { level: 'neutral', label: 'Power off' },
-  power_off: { level: 'neutral', label: 'Power off' },
-  disabled: { level: 'neutral', label: 'Disabled' },
-  unauthorized: { level: 'warning', label: 'Unauthorized' },
-  unknown: { level: 'neutral', label: 'Unknown' },
+  online: { level: 'good', label: tk('Online') },
+  offline: { level: 'serious', label: tk('Offline') },
+  los: { level: 'critical', label: tk('LOS') },
+  dying_gasp: { level: 'neutral', label: tk('Power off') },
+  power_off: { level: 'neutral', label: tk('Power off') },
+  disabled: { level: 'neutral', label: tk('Disabled') },
+  unauthorized: { level: 'warning', label: tk('Unauthorized') },
+  unknown: { level: 'neutral', label: tk('Unknown') },
 };
 
 export function onuState(s: string | null | undefined) {
-  return ONU_STATE[s ?? 'unknown'] ?? { level: 'neutral' as Level, label: s ?? 'Unknown' };
+  const st = ONU_STATE[s ?? 'unknown'] ?? { level: 'neutral' as Level, label: s ?? tk('Unknown') };
+  return { level: st.level, label: t(st.label) };
 }
 
 export const SEVERITY: Record<string, { level: Level; label: string }> = {
-  critical: { level: 'critical', label: 'Critical' },
-  major: { level: 'serious', label: 'Major' },
-  minor: { level: 'warning', label: 'Minor' },
-  warning: { level: 'neutral', label: 'Warning' },
-  info: { level: 'neutral', label: 'Info' },
-  cleared: { level: 'good', label: 'Cleared' },
+  critical: { level: 'critical', label: tk('Critical') },
+  major: { level: 'serious', label: tk('Major') },
+  minor: { level: 'warning', label: tk('Minor') },
+  warning: { level: 'neutral', label: tk('Warning') },
+  info: { level: 'neutral', label: tk('Info') },
+  cleared: { level: 'good', label: tk('Cleared') },
 };
 
 export const SIGNAL: Record<string, { level: Level; label: string }> = {
-  ok: { level: 'good', label: 'Good' },
-  warning: { level: 'warning', label: 'Weak' },
-  critical: { level: 'critical', label: 'Critical' },
-  overload: { level: 'serious', label: 'Overload' },
-  unknown: { level: 'neutral', label: 'No reading' },
+  ok: { level: 'good', label: tk('Good') },
+  warning: { level: 'warning', label: tk('Weak') },
+  critical: { level: 'critical', label: tk('Critical') },
+  overload: { level: 'serious', label: tk('Overload') },
+  unknown: { level: 'neutral', label: tk('No reading') },
 };
 
 /** Fallback banding when the server did not classify (tenant thresholds win; these are the defaults). */

@@ -6,7 +6,7 @@ import { ago, dbm, duration, jobKind, num, onuState, signalLevel, SIGNAL, SEVERI
 import { qs } from '../src/lib/api.ts';
 
 test('numbers use a true minus sign and units', () => {
-  assert.equal(dbm(-18.46).replace(/\s/g, ' '), '\u221218.5 dBm');
+  assert.equal(dbm(-18.46).replace(/\s/g, ' '), '\u2068\u221218.5 dBm\u2069');
   assert.equal(dbm(null), '—');
   assert.equal(num(undefined), '—');
   assert.match(num(-3), /^\u22123$/);

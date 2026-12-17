@@ -20,7 +20,15 @@ const COMPRESS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest
 const MAX_FILES = 2000;
 
 /** No inline script, no eval; styles only from files (React sets styles through the CSSOM, which CSP allows). */
-export const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+export const UI_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'self'; manifest-src 'self'";
+
+/** Browser features the UI may use: the camera (label scanning) and location (field view), nothing else (FC-P9-004). */
+export const UI_PERMISSIONS = 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), serial=()';
+
+/** The CSP with extra image origins (the configured map tile server, FC-P9-004). */
+export function uiCsp(imgOrigins: readonly string[] = []): string {
+  return imgOrigins.length ? UI_CSP.replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${imgOrigins.join(' ')}`) : UI_CSP;
+}
 
 interface Asset { body: Buffer; gz: Buffer | null; type: string; etag: string; immutable: boolean }
 
@@ -46,7 +54,8 @@ export function loadAssets(dir: string): Map<string, Asset> {
 
 const RESERVED = /^\/(api|health|metrics)(\/|$)/;
 
-export function installWebUi(app: FastifyInstance, dir: string) {
+export function installWebUi(app: FastifyInstance, dir: string, opts: { imgOrigins?: readonly string[] } = {}) {
+  const csp = uiCsp(opts.imgOrigins);
   const assets = loadAssets(dir);
   const fallback: Asset = assets.get('/index.html') ?? {
     body: Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><title>FiberCore</title><p>FiberCore is running. The web UI was not built into this artefact (run <code>npm run build</code> at the repository root).</p></html>\n'),
@@ -55,7 +64,7 @@ export function installWebUi(app: FastifyInstance, dir: string) {
   const send = (req: FastifyRequest, reply: FastifyReply, a: Asset) => {
     reply.type(a.type).header('etag', a.etag).header('vary', 'accept-encoding');
     reply.header('cache-control', a.immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
-    if (a.type.startsWith('text/html')) reply.header('content-security-policy', UI_CSP);
+    if (a.type.startsWith('text/html')) reply.header('content-security-policy', csp).header('permissions-policy', UI_PERMISSIONS);
     if (req.headers['if-none-match'] === a.etag) return reply.code(304).send();
     const gzipOk = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
     if (a.gz && gzipOk) return reply.header('content-encoding', 'gzip').send(a.gz);

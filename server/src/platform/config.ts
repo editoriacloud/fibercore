@@ -43,6 +43,8 @@ export interface Config {
   readonly traps: { readonly port: number; readonly host: string };
   /** OLT configuration backups every N hours (0 = off); database dumps every N hours (0 = off) and how many to keep. */
   readonly backups: { readonly configHours: number; readonly dbHours: number; readonly dbKeep: number };
+  /** Optional map background for the web UI: an XYZ tile URL template ({z}/{x}/{y}) and its attribution. Null = no tiles, markers only. */
+  readonly map: { readonly tileUrl: string | null; readonly attribution: string | null };
 }
 
 /** Per-tier defaults (FC-P7-001 §4). Explicit variables always win. */
@@ -195,6 +197,9 @@ export function loadConfig(opts: LoadOptions): Config {
     problems.push('FC_PUBLIC_URL uses http:// in production. Put FiberCore behind TLS (cPanel AutoSSL, Caddy, nginx) and use https://.');
   }
 
+  const tileUrl = str('FC_MAP_TILE_URL');
+  if (tileUrl && !/^https:\/\/[^/{}]+\/.*\{z\}.*\{x\}.*\{y\}/.test(tileUrl)) problems.push('FC_MAP_TILE_URL must be an https:// tile URL template with {z}, {x} and {y}, e.g. https://tile.openstreetmap.org/{z}/{x}/{y}.png.');
+
   const collector = { coreUrl: str('FC_COLLECTOR_CORE_URL'), token: secret('FC_COLLECTOR_TOKEN') };
   if (roles.has('collector') && (!collector.coreUrl || !collector.token)) problems.push('FC_ROLE=collector needs FC_COLLECTOR_CORE_URL and FC_COLLECTOR_TOKEN (or FC_COLLECTOR_TOKEN_FILE).');
 
@@ -221,6 +226,7 @@ export function loadConfig(opts: LoadOptions): Config {
     testRoutes: bool('FC_TEST_ROUTES', false),
     traps: { port: int('FC_SNMP_TRAP_PORT', 0, 0, 65535), host: str('FC_SNMP_TRAP_HOST') ?? '0.0.0.0' },
     backups: { configHours: int('FC_CONFIG_BACKUP_HOURS', 24, 0, 8760), dbHours: int('FC_DB_BACKUP_HOURS', 0, 0, 8760), dbKeep: int('FC_DB_BACKUP_KEEP', 14, 1, 1000) },
+    map: { tileUrl, attribution: str('FC_MAP_ATTRIBUTION') },
   };
   if (cfg.testRoutes && nodeEnv === 'production') problems.push('FC_TEST_ROUTES must not be enabled in production.');
 
@@ -250,5 +256,6 @@ export function redacted(cfg: Config): Record<string, unknown> {
     metricsToken: cfg.metricsToken ? '***' : null,
     dataDir: cfg.dataDir,
     collector: { coreUrl: cfg.collector.coreUrl, token: cfg.collector.token ? '***' : null },
+    map: cfg.map,
   };
 }

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { describeError } from '../lib/api.ts';
 import type { Level } from '../lib/format.ts';
+import { t } from '../lib/i18n.ts';
 
 // ---------------------------------------------------------------- icons
 const PATHS: Record<string, string> = {
@@ -31,6 +32,8 @@ const PATHS: Record<string, string> = {
   template: 'M4 4h16v4H4zM4 12h7v8H4zM15 12h5M15 16h5M15 20h3',
   key: 'M15 7a4 4 0 1 1-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0 1 15 7zM16 10h.01',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14',
+  phone: 'M7 2h10v20H7zM11 18h2',
 };
 
 export function Icon({ name, size = 18, label }: { name: keyof typeof PATHS | string; size?: number; label?: string }) {
@@ -57,7 +60,7 @@ export function Shape({ level, size = 10 }: { level: Level; size?: number }) {
 }
 
 export function Badge({ level, label, plain }: { level: Level; label: string; plain?: boolean }) {
-  return <span className={`st ${level}${plain ? ' plain' : ''}`}><Shape level={level} />{label}</span>;
+  return <span className={`st ${level}${plain ? ' plain' : ''}`}><Shape level={level} />{t(label)}</span>;
 }
 
 // ---------------------------------------------------------------- layout
@@ -88,8 +91,8 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }
 
-export function Loading({ label = 'Loading…' }: { label?: string }) {
-  return <div className="empty" role="status" aria-live="polite">{label}</div>;
+export function Loading({ label }: { label?: string }) {
+  return <div className="empty" role="status" aria-live="polite">{label ?? t('Loading…')}</div>;
 }
 
 export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -99,8 +102,8 @@ export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void 
       <strong>{d.title}</strong>
       {d.detail && <p>{d.detail}</p>}
       <div className="errbox-foot">
-        {retry && <button type="button" className="btn sm" onClick={retry}>Try again</button>}
-        {d.requestId && <span className="muted">Trace ID <code className="mono">{d.requestId}</code></span>}
+        {retry && <button type="button" className="btn sm" onClick={retry}>{t('Try again')}</button>}
+        {d.requestId && <span className="muted">{t('Trace ID')} <code className="mono">{d.requestId}</code></span>}
       </div>
     </div>
   );
@@ -167,7 +170,7 @@ export function Drawer({ open, title, onClose, children, footer }: { open: boole
       <div className="drawer on" role="dialog" aria-modal="true" aria-labelledby={id} ref={ref} tabIndex={-1}>
         <div className="drawer-head">
           <h2 id={id}>{title}</h2>
-          <button type="button" className="icon-btn drawer-x" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+          <button type="button" className="icon-btn drawer-x" style={{ marginInlineStart: 'auto' }} onClick={onClose} aria-label={t('Close')}><Icon name="close" /></button>
         </div>
         <div className="drawer-body">{children}</div>
         {footer && <div className="drawer-foot">{footer}</div>}
@@ -206,15 +209,15 @@ export function Confirm({ open, title, body, action, danger, typeToConfirm, onCo
           {body}
           {typeToConfirm && (
             <div className="field" style={{ marginTop: 12 }}>
-              <label htmlFor={`${id}-t`}>Type <code className="mono">{typeToConfirm}</code> to confirm</label>
+              <label htmlFor={`${id}-t`}>{t('Type this to confirm:')} <code className="mono">{typeToConfirm}</code></label>
               <input id={`${id}-t`} className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
             </div>
           )}
           {err !== null && <ErrorBox error={err} />}
         </div>
         <div className="df">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <Button type="submit" kind={danger ? 'danger' : 'primary'} reason={ok ? null : 'Type the confirmation text first.'} busy={busy}>{action}</Button>
+          <button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button>
+          <Button type="submit" kind={danger ? 'danger' : 'primary'} reason={ok ? null : t('Type the confirmation text first.')} busy={busy}>{action}</Button>
         </div>
       </form>
     </dialog>
@@ -227,17 +230,17 @@ let toastSeq = 0;
 const toastSubs = new Set<(t: Toast[]) => void>();
 let toastList: Toast[] = [];
 export function toast(level: Level, text: ReactNode, action?: ReactNode, ms = 6000) {
-  const t: Toast = { id: ++toastSeq, level, text, action };
-  toastList = [...toastList.slice(-3), t];
+  const item: Toast = { id: ++toastSeq, level, text, action };
+  toastList = [...toastList.slice(-3), item];
   for (const s of toastSubs) s(toastList);
-  setTimeout(() => { toastList = toastList.filter((x) => x.id !== t.id); for (const s of toastSubs) s(toastList); }, ms);
+  setTimeout(() => { toastList = toastList.filter((x) => x.id !== item.id); for (const s of toastSubs) s(toastList); }, ms);
 }
 export function Toasts() {
   const [list, setList] = useState<Toast[]>(toastList);
   useEffect(() => { toastSubs.add(setList); return () => { toastSubs.delete(setList); }; }, []);
   return (
     <div className="toasts" role="status" aria-live="polite">
-      {list.map((t) => <div key={t.id} className="toast"><Shape level={t.level} /><div style={{ flex: 1 }}>{t.text}{t.action && <div style={{ marginTop: 4 }}>{t.action}</div>}</div></div>)}
+      {list.map((x) => <div key={x.id} className="toast"><Shape level={x.level} /><div style={{ flex: 1 }}>{x.text}{x.action && <div style={{ marginTop: 4 }}>{x.action}</div>}</div></div>)}
     </div>
   );
 }

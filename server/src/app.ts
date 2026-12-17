@@ -84,7 +84,7 @@ export function buildApp(d: AppDeps): FastifyInstance {
   });
   app.get('/api/v1/version', async () => ({ version: d.version, node: process.version, roles: [...cfg.roles] }));
 
-  installWebUi(app, resolve(d.appDir, 'public'));
+  installWebUi(app, resolve(d.appDir, 'public'), { imgOrigins: cfg.map.tileUrl ? [new URL(cfg.map.tileUrl.replace(/[{}]/g, '')).origin] : [] });
 
   if (cfg.testRoutes) {
     app.get('/__test/slow', async (req) => {

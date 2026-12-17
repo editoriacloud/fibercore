@@ -4,6 +4,8 @@ import { sql } from 'kysely';
 import type { Database } from '../../platform/db.ts';
 import { isUniqueViolation } from '../../platform/db.ts';
 import { Problem } from '../../platform/errors.ts';
+import { enqueue, type JobRow } from '../../platform/jobs.ts';
+import { sendJob } from '../jobs/index.ts';
 import { auditInTx } from '../audit/hook.ts';
 import { principalOf } from '../iam/guard.ts';
 import { idParams, UUID } from '../iam/http.ts';
@@ -30,6 +32,29 @@ const points = (rows: Record<string, unknown>[], col: string) => rows.map((r) =>
 
 export function telemetryRoutes(db: Database) {
   return async (api: FastifyInstance) => {
+    /**
+     * A fresh optical reading for an ONU now (FC-P9-004 §4: the technician's
+     * "read again" after cleaning a connector). It queues one optical poll of
+     * the ONU's OLT; a poll already queued or running, or one that finished in
+     * the last 20 seconds, is returned instead, so repeated taps never load the device.
+     */
+    api.post('/onus/:id/read-optical', {
+      config: { permission: 'onu:read' },
+      schema: { params: idParams(), querystring: { type: 'object', additionalProperties: false, properties: { wait: { type: 'integer', minimum: 0, maximum: 60, default: 0 } } } },
+    }, async (req, reply) => {
+      const p = principalOf(req);
+      const job = await db.tenant(p.tenantId, async (tx) => {
+        const onu = await loadOnu(tx, p, (req.params as { id: string }).id);
+        const caps = (await sql<{ c: Record<string, { support: string }> }>`SELECT capabilities AS c FROM inv.olt WHERE id = ${onu.olt_id}`.execute(tx)).rows[0]!.c;
+        if (!caps['onu.optical.read'] || caps['onu.optical.read'].support === 'none') throw new Problem('capability_not_supported', 'The OLT\'s driver cannot read optical levels.', { capability: 'onu.optical.read' });
+        const recent = (await sql<JobRow>`SELECT * FROM ops.job WHERE olt_id = ${onu.olt_id} AND kind = 'olt.poll_optical'
+            AND (status IN ('queued', 'running') OR finished_at > now() - interval '20 seconds') ORDER BY queued_at DESC LIMIT 1`.execute(tx)).rows[0];
+        return recent ?? enqueue(tx, { tenantId: p.tenantId, kind: 'olt.poll_optical', oltId: onu.olt_id, target: { type: 'olt', id: onu.olt_id }, priority: 1, maxAttempts: 1,
+          requestedBy: { type: p.type, id: p.id } as { type: JobRow['requested_by_type']; id: string }, requestId: String(req.id), input: { reason: 'read-optical', onu_id: onu.id } });
+      });
+      return sendJob(db, p.tenantId, reply, job, (req.query as { wait: number }).wait);
+    });
+
     api.get('/onus/:id/metrics', {
       config: { permission: 'onu:read' },
       schema: { params: idParams(), querystring: { type: 'object', additionalProperties: false, required: ['family'], properties: { family: { type: 'string', enum: ['optical', 'traffic'] }, ...RANGE } } },

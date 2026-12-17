@@ -36,7 +36,7 @@ export function JobProgress({ id }: { id: string }) {
             <li key={s.seq}>
               <Shape level={STEP_LEVEL[s.status] ?? 'neutral'} />
               <div>
-                {s.name}{s.kind === 'compensate' && <span className="pill" style={{ marginLeft: 6 }}>rollback</span>}
+                {s.name}{s.kind === 'compensate' && <span className="pill" style={{ marginInlineStart: 6 }}>rollback</span>}
                 {s.command_redacted && <code>{s.command_redacted}</code>}
                 {s.status === 'failed' && s.error?.detail && <div className="reason">{s.error.detail}</div>}
               </div>

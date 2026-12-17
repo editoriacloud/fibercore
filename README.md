@@ -102,5 +102,6 @@ Phases 1–7 (design) are approved; Phase 8 builds the backend one module at a t
   - Module 8 — [Backups, webhooks, search, ODN, reports, realtime scope, collector](docs/phase-8/08-integration-odn-reports.md) *(approved)*
 - Phase 9 — [Web UI, increment 1](docs/phase-9/01-web-ui.md) *(approved)*: setup, sign-in, dashboard, ONUs, ONU detail, authorize, OLTs, alarms and incidents, jobs
 - Phase 9 — [Web UI, increment 2: configuration](docs/phase-9/02-configuration-ui.md) *(approved)*: add-OLT wizard, service templates, auto-authorization rules, config backups with diff, ONU edit, bulk actions
-- Phase 9 — [Web UI, increment 3: administration](docs/phase-9/03-administration-ui.md) *(for approval)*: users and roles, API keys, webhooks with delivery log, audit log with chain check and export, alarm thresholds and maintenance windows, my account with two-step sign-in
+- Phase 9 — [Web UI, increment 3: administration](docs/phase-9/03-administration-ui.md) *(approved)*: users and roles, API keys, webhooks with delivery log, audit log with chain check and export, alarm thresholds and maintenance windows, my account with two-step sign-in
+- Phase 9 — [Web UI, increment 4: field and network](docs/phase-9/04-field-network-ui.md) *(submitted for approval)*: documented PON trees with editing, fibre path and loss budget, map, technician phone view (installable app) with fresh optical readings, saved views and column chooser, French, Swahili and Arabic (right-to-left)
 - [Architecture decision log](docs/decisions.md)

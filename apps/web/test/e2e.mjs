@@ -17,6 +17,11 @@
 // change as that user), roles, API keys, webhooks (--hook <url> of a receiver
 // for the test delivery), audit verify and export, thresholds, maintenance,
 // two-step sign-in set-up and removal on My account.
+// --field runs the increment-4 flows (FC-P9-004) on a documented PON (see the
+// demo seeding in the FC-P9-004 doc): place and remove an ONU in the tree,
+// mismatches, the fibre path, the map (markers, keyboard zoom, list view), the
+// field view (search, fresh reading), columns and a shared saved view, French
+// and Arabic (right-to-left, with an axe run), and the installable app.
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -52,10 +57,14 @@ async function api(path, token) {
 }
 const login = await (await fetch(`${BASE}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: PASSWORD }) })).json();
 if (!login.access_token) { console.error('API sign-in failed', login); process.exit(2); }
+// Start in English whatever an interrupted earlier run left behind.
+await fetch(`${BASE}/api/v1/auth/me`, { method: 'PATCH', headers: { authorization: `Bearer ${login.access_token}`, 'content-type': 'application/json' }, body: JSON.stringify({ locale: null }) });
 const onu = (await api('/onus?limit=1', login.access_token)).data?.[0];
 const olt = (await api('/olts?limit=1', login.access_token)).data?.[0];
-const routes = ['/', '/onus', '/onus?oper_state=los,offline,dying_gasp,power_off', ...(onu ? [`/onus/${onu.id}`, `/onus/${onu.id}?tab=details`] : []),
-  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/admin/users', '/admin/users?tab=roles', '/admin/api-keys', '/admin/webhooks', '/admin/audit', '/settings/alarms', '/account', '/alarms', '/alarms?tab=incidents', '/jobs', '/no-such-page'];
+const placedOnu = (await api('/odn/mismatches', login.access_token)).data?.[0]?.onu_id;
+const routes = ['/', '/onus', '/onus?cols=customer,status,rx,olt_rx,distance,tags', '/onus?oper_state=los,offline,dying_gasp,power_off', ...(onu ? [`/onus/${onu.id}`, `/onus/${onu.id}?tab=details`] : []),
+  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/admin/users', '/admin/users?tab=roles', '/admin/api-keys', '/admin/webhooks', '/admin/audit', '/settings/alarms', '/account', '/alarms', '/alarms?tab=incidents', '/jobs',
+  '/network', '/network?tab=mismatches', '/map', '/map?list=1', '/field', '/field?q=HWTC', ...(placedOnu ? [`/field?onu=${placedOnu}`, `/onus/${placedOnu}?tab=path`] : []), '/no-such-page'];
 
 const browser = await chromium.launch();
 const layouts = [
@@ -168,6 +177,7 @@ for (const l of layouts) {
     if (doChanges) await changes(page);
     if (wizardTarget) await wizard(page);
     if (process.argv.includes('--admin')) await admin(page);
+    if (process.argv.includes('--field')) await field(page);
   }
   await ctx.close();
 }
@@ -402,3 +412,113 @@ async function wizard(page) {
 console.log(`\n${passes.length} passed, ${failures.length} failed`);
 console.log(failures.length ? 'CHECKS FAILED' : 'ALL CHECKS PASSED');
 process.exit(failures.length ? 1 : 0);
+
+async function field(page) {
+  const stamp = Date.now().toString(36);
+  await step('network: the documented tree with splitters, ports and down counts', async () => {
+    await page.goto(BASE + '/network'); await settle(page);
+    await page.locator('.odn-row', { hasText: 'CAB-01/S1' }).first().waitFor({ timeout: 8000 });
+    if (!(await page.locator('.odn-row', { hasText: '1 of 4 ports used' }).count()) && !(await page.locator('.odn-row', { hasText: /of 4 ports used/ }).count())) throw new Error('no port usage on the 1:4 splitter');
+    if (shots) await page.screenshot({ path: join(shots, 'flow-network-tree.png') });
+  });
+  await step('network: place an undocumented ONU on a splitter port, then remove it', async () => {
+    const before = await page.locator('.plain-list li').count();
+    if (!before) throw new Error('no undocumented ONU to place');
+    const name = (await page.locator('.plain-list li a').first().textContent()).trim();
+    await page.locator('.plain-list li').first().getByRole('button', { name: /^Place / }).click();
+    await page.getByLabel('Connected to').selectOption(await page.getByLabel('Connected to').locator('option', { hasText: 'FAT-2/S1' }).first().getAttribute('value'));
+    await page.getByLabel('Splitter output port').selectOption({ index: 0 });
+    if (shots) await page.screenshot({ path: join(shots, 'flow-network-place.png') });
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.odn-row.onu', { hasText: name }).first().waitFor({ timeout: 8000 });
+    await page.getByText('All ONUs placed').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: `Remove ${name} from the tree` }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await page.locator('.plain-list li', { hasText: name }).waitFor({ timeout: 8000 });
+  });
+  await step('network: mismatches list the ONU reporting from another PON port', async () => {
+    await page.getByRole('tab', { name: /Mismatches/ }).click();
+    await page.locator('table.t tbody tr').first().waitFor({ timeout: 5000 });
+  });
+  if (placedOnu) await step('ONU fibre path: hops, budget margin, expected and measured Rx', async () => {
+    await page.goto(BASE + `/onus/${placedOnu}?tab=path`); await settle(page);
+    await page.locator('.fibre-path .hop').nth(2).waitFor({ timeout: 5000 });
+    await page.getByText('Expected ONU Rx').waitFor();
+    await page.getByText(/B\+ budget margin/).waitFor();
+    if (shots) await page.screenshot({ path: join(shots, 'flow-fibre-path.png') });
+  });
+  await step('map: markers, select one, keyboard zoom in the URL, list view', async () => {
+    await page.goto(BASE + '/map'); await settle(page);
+    await page.locator('.mk').first().waitFor({ timeout: 8000 });
+    await page.waitForURL(/z=\d+/, { timeout: 5000 });
+    const z = Number(new URL(page.url()).searchParams.get('z'));
+    await page.locator('.map').focus(); await page.keyboard.press('+');
+    await page.waitForURL((u) => Number(new URL(u).searchParams.get('z')) === z + 1, { timeout: 5000 });
+    await page.locator('.mk.olt').first().click();
+    await page.locator('.map-sel', { hasText: 'Harbour-01' }).waitFor({ timeout: 5000 });
+    if (shots) await page.screenshot({ path: join(shots, 'flow-map.png') });
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await page.getByRole("button", { name: /^Show on map: / }).first().click();
+    await page.locator('.map-sel').waitFor({ timeout: 5000 });
+  });
+  await step('field: find by serial, open, take a fresh reading', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const p = await ctx.newPage();
+    await signIn(p);
+    await p.goto(BASE + '/field'); await settle(p);
+    await p.getByLabel('Serial number or customer reference').fill('HWTCA1B2');
+    await p.locator('.field-hits a').first().click();
+    await p.locator('.rx-value').waitFor({ timeout: 8000 });
+    await p.getByRole('button', { name: 'Read again now' }).click();
+    await p.getByRole('button', { name: 'Read again now' }).waitFor({ timeout: 35_000 });
+    if (!/\d/.test(await p.locator('.rx-value').textContent())) throw new Error('no Rx value after the reading');
+    if (shots) await p.screenshot({ path: join(shots, 'flow-field-phone.png'), fullPage: true });
+    await ctx.close();
+  });
+  await step('columns and a shared saved view: show a column, save, select, delete', async () => {
+    await page.goto(BASE + '/onus'); await settle(page);
+    await page.getByRole('button', { name: 'Columns' }).click();
+    await page.getByRole('button', { name: 'Show Distance' }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('columnheader', { name: 'Distance' }).waitFor({ timeout: 5000 });
+    if (!/cols=/.test(page.url())) throw new Error('columns not in the URL');
+    await page.getByRole('combobox', { name: 'Signal' }).selectOption('warning,critical');
+    await page.getByRole('button', { name: 'Save view' }).click();
+    await page.getByLabel('Name').fill(`E2E ${stamp}`);
+    await page.getByLabel(/Share with everyone/).check();
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('tab', { name: new RegExp(`E2E ${stamp}`), selected: true }).waitFor({ timeout: 5000 });
+    await page.getByRole('tab', { name: 'All' }).click();
+    await page.getByRole('tab', { name: new RegExp(`E2E ${stamp}`) }).click();
+    await page.waitForURL(/signal_level=warning%2Ccritical|signal_level=warning,critical/, { timeout: 5000 });
+    await page.getByRole('button', { name: 'Edit view' }).click();
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('dialog', { name: /Delete view/ }).getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('tab', { name: new RegExp(`E2E ${stamp}`) }).waitFor({ state: 'detached', timeout: 5000 });
+  });
+  await step('language: French, then Arabic right-to-left with no axe violations, then back', async () => {
+    await page.goto(BASE + '/account'); await settle(page);
+    await page.getByLabel('Language of the interface').selectOption('fr');
+    await page.getByRole('link', { name: 'Tableau de bord' }).waitFor({ timeout: 8000 });
+    await page.getByLabel('Langue de l\'interface').selectOption('ar');
+    await page.waitForFunction(() => document.documentElement.dir === 'rtl', null, { timeout: 8000 });
+    await page.goto(BASE + '/network'); await settle(page);
+    const box = await page.locator('.sidebar').boundingBox();
+    if (!box || box.x < 600) throw new Error(`sidebar not on the right in RTL (x=${box?.x})`);
+    const res = await page.evaluate(async (src) => { if (!window.axe) (0, eval)(src); const out = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }); return out.violations.map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`); }, axe);
+    if (res.length) throw new Error(res.join(' | '));
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (overflow > 1) throw new Error(`overflow ${overflow}px in RTL`);
+    if (shots) await page.screenshot({ path: join(shots, 'flow-rtl-arabic.png') });
+    await page.goto(BASE + '/account'); await settle(page);
+    await page.locator('#acc-lang').selectOption('');
+    await page.waitForFunction(() => document.documentElement.dir === 'ltr', null, { timeout: 8000 });
+  });
+  await step('installable app: manifest, icons and a service worker that skips the API', async () => {
+    const m = await fetch(BASE + '/manifest.webmanifest');
+    if (!m.ok || !/manifest\+json/.test(m.headers.get('content-type') ?? '')) throw new Error(`manifest ${m.status} ${m.headers.get('content-type')}`);
+    for (const i of (await m.json()).icons) if (!(await fetch(BASE + i.src)).ok) throw new Error(`icon ${i.src}`);
+    const reg = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? r.scope : null; });
+    if (!reg) throw new Error('no service worker registered');
+  });
+}

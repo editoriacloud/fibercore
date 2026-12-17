@@ -175,6 +175,112 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Principal' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Auth]
+      operationId: updateOwnPreferences
+      summary: Change the signed-in user's display name, language or time zone
+      description: Users only (FC-P9-004). `locale` is a BCP 47 tag such as `en` or `ar`; null means the browser's language.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                display_name: { type: string, minLength: 1, maxLength: 200 }
+                locale: { type: [string, 'null'], maxLength: 35 }
+                timezone: { type: [string, 'null'], maxLength: 64 }
+      responses:
+        '204': { description: Saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/views:
+    get:
+      tags: [Auth]
+      operationId: listSavedViews
+      summary: Saved views for one UI page (own first, then those shared in the tenant)
+      x-permission: authenticated
+      parameters:
+        - { name: page, in: query, required: true, schema: { type: string, pattern: '^[a-z][a-z0-9_-]{0,39}$' } }
+      responses:
+        '200':
+          description: Views.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/ListEnvelope' }
+                  - { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/SavedView' } } } }
+    post:
+      tags: [Auth]
+      operationId: createSavedView
+      summary: Save the current filters and columns of a page under a name
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/SavedViewInput' }
+                - { type: object, required: [page, name], properties: { page: { type: string } } }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedView' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /auth/views/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    patch:
+      tags: [Auth]
+      operationId: updateSavedView
+      summary: Rename, re-save, share or unshare one of your views
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedViewInput' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedView' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Auth]
+      operationId: deleteSavedView
+      summary: Delete one of your views
+      x-permission: authenticated
+      responses:
+        '204': { description: Deleted. }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /ui/config:
+    get:
+      tags: [Auth]
+      operationId: getUiConfig
+      summary: Runtime settings for the web UI (map tile server)
+      x-permission: authenticated
+      responses:
+        '200':
+          description: Settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  map:
+                    type: object
+                    properties:
+                      tile_url: { type: [string, 'null'], description: 'XYZ template from FC_MAP_TILE_URL, e.g. https://tile.example.net/{z}/{x}/{y}.png' }
+                      attribution: { type: [string, 'null'] }
   /oauth/token:
     post:
       tags: [Auth]
@@ -720,6 +826,7 @@ paths:
         - { name: oper_state, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/OnuOperState' } } }
         - { name: admin_state, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/OnuAdminState' } } }
         - { name: signal_level, in: query, style: form, explode: false, schema: { type: array, items: { $ref: '#/components/schemas/SignalLevel' } } }
+        - { name: bbox, in: query, description: 'minLng,minLat,maxLng,maxLat: only ONUs with a location inside (the map, FC-P9-004).', schema: { type: string, example: '36.80,-1.30,36.90,-1.20' } }
         - { name: serial_number, in: query, description: Exact match (case-insensitive)., schema: { type: string } }
         - { name: mac_address, in: query, schema: { type: string } }
         - { name: external_ref, in: query, description: Exact match. Main lookup key for business systems., schema: { type: string } }
@@ -1027,6 +1134,24 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /onus/{onu_id}/read-optical:
+    post:
+      tags: [Telemetry]
+      operationId: readOnuOpticalNow
+      summary: Take a fresh optical reading now
+      description: >-
+        Queues one optical poll of the ONU's OLT (FC-P9-004). A poll already queued or running, or one that finished
+        in the last 20 seconds, is returned instead, so repeated requests never load the device. Read the ONU again
+        when the job has finished.
+      x-permission: onu:read
+      parameters:
+        - $ref: '#/components/parameters/OnuId'
+        - $ref: '#/components/parameters/Wait'
+      responses:
+        '200': { $ref: '#/components/responses/JobFinished' }
+        '202': { $ref: '#/components/responses/JobAccepted' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
   /onus/{onu_id}/state-history:
     get:
       tags: [ONUs]
@@ -2573,6 +2698,26 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
 
   schemas:
+    SavedViewInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        query: { type: object, description: 'The page''s URL search parameters (filters, sort).', additionalProperties: { type: [string, number, boolean] } }
+        columns: { type: [array, 'null'], items: { type: string }, description: Visible columns in order; null means the page's default. }
+        shared: { type: boolean, description: Visible read-only to everyone in the tenant. }
+    SavedView:
+      allOf:
+        - { $ref: '#/components/schemas/SavedViewInput' }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            page: { type: string }
+            mine: { type: boolean }
+            owner_name: { type: string }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+            version: { type: integer }
     # ---------- primitives
     Id:
       type: string

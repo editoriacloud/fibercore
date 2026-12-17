@@ -12,6 +12,6 @@ test('events mark the matching queries stale, never device state directly (D41)'
 
 import { pick } from '../src/lib/search.ts';
 test('URL search parameters: only known keys, only bounded strings', () => {
-  assert.deepEqual(pick({ q: 'abc', x: 'evil', tab: 5, oper_state: '' }, ['q', 'oper_state', 'tab'] as const), { q: 'abc' });
+  assert.deepEqual(pick({ q: 'abc', x: 'evil', tab: 5, oper_state: '', z: { a: 1 }, n: Infinity }, ['q', 'oper_state', 'tab', 'z', 'n'] as const), { q: 'abc', tab: '5' }, 'numbers kept as text; objects and non-finite numbers dropped');
   assert.deepEqual(pick({ q: 'a'.repeat(300) }, ['q'] as const), {});
 });

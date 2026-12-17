@@ -7,6 +7,7 @@ import { ago, dateTime } from '../lib/format.ts';
 import { Badge, Button, Card, Confirm, ErrorBox, KV, Loading, PageHead, toast } from '../components/ui.tsx';
 import { ChangePassword, TotpSetup } from '../components/account-forms.tsx';
 import { device } from '../lib/admin.ts';
+import { LOCALES, locale, t } from '../lib/i18n.ts';
 
 interface Session { id: string; created_at: string; last_seen_at: string; ip: string | null; user_agent: string | null; mfa_verified: boolean; current: boolean }
 
@@ -28,6 +29,7 @@ export function Account() {
           <KV items={[['Name', me.display_name], ['Email', me.email], ['Organisation', me.tenant.name], ['Two-step sign-in', me.mfa_enabled ? 'On' : 'Off']]} />
           <p className="muted" style={{ marginBottom: 0 }}>An administrator changes your name, email and roles.</p>
         </Card>
+        <Language />
         <Card title="Password"><ChangePassword onDone={() => { toast('good', 'Password changed. Your other sessions were signed out.'); void qc.invalidateQueries({ queryKey: ['my-sessions'] }); }} /></Card>
       </div>
       <Card title="Two-step sign-in" tools={me.mfa_enabled ? <Badge level="good" label="On" /> : <Badge level="warning" label="Off" />}>
@@ -67,5 +69,32 @@ export function Account() {
         body="Use this if you signed in on a shared computer or think someone else has your password (then change it too)."
         onConfirm={async () => { for (const s of end === 'others' ? others : [end as Session]) await api.del(`/auth/sessions/${s.id}`); void qc.invalidateQueries({ queryKey: ['my-sessions'] }); toast('good', 'Signed out.'); }} />
     </>
+  );
+}
+
+/** Language for this user, saved on the server so it follows them to every device (D135). */
+function Language() {
+  const { me, reload } = useSession();
+  const [busy, setBusy] = useState(false);
+  const browser = !me?.locale;
+  const choose = async (code: string) => {
+    setBusy(true);
+    try {
+      await api.patch('/auth/me', { locale: code || null });
+      if (code) localStorage.setItem('fc.locale', code); else localStorage.removeItem('fc.locale');
+      await reload();
+    } catch (x) { toast('critical', (x as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <Card title={t('Language')}>
+      <div className="field" style={{ marginBottom: 0 }}>
+        <label htmlFor="acc-lang">{t('Language of the interface')}</label>
+        <select id="acc-lang" className="input" style={{ maxWidth: 320 }} disabled={busy} value={browser ? '' : locale()} onChange={(e) => void choose(e.target.value)}>
+          <option value="">{t('Same as this browser')}</option>
+          {LOCALES.map((l) => <option key={l.code} value={l.code} lang={l.code}>{l.name}</option>)}
+        </select>
+        <span className="hint">{t('Saved to your account. Pages not yet translated stay in English.')}</span>
+      </div>
+    </Card>
   );
 }
