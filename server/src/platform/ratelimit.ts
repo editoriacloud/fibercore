@@ -19,3 +19,17 @@ export class RateLimiter {
   }
   get size() { return this.hits.size; }
 }
+
+/** Counts hits by name; in a cluster the supervisor counts for every process (FC-P10-008). */
+export interface Limiter { hit(key: string): Promise<number | null> }
+type SharedHit = (name: string, limit: number, windowMs: number, key: string) => Promise<number | null>;
+let shared: SharedHit | null = null;
+
+/** Installed by a cluster child: hits go to the supervisor. */
+export function useSharedLimits(fn: SharedHit | null) { shared = fn; }
+
+/** A limiter that is shared across the processes of a cluster, and local otherwise or when the supervisor does not answer. */
+export function limiter(name: string, limit: number, windowMs: number): Limiter {
+  const local = new RateLimiter(limit, windowMs);
+  return { hit: async (key) => (shared ? shared(name, limit, windowMs, key).catch(() => local.hit(key)) : local.hit(key)) };
+}

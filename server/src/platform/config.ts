@@ -9,6 +9,7 @@
  * directory, /opt/fibercore or a container.
  */
 
+import { availableParallelism } from 'node:os';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 
@@ -34,6 +35,8 @@ export interface Config {
   readonly databasePrepare: boolean;
   /** Seconds a dashboard report is shared between callers with the same scope; 0 turns sharing off. */
   readonly reportCacheSeconds: number;
+  /** API processes sharing the port (FC-P10-008); 1 = this process serves the API itself. */
+  readonly apiProcesses: number;
   readonly redisUrl: string | null;
   readonly masterKey: Buffer | null;
   readonly publicUrl: string | null;
@@ -228,6 +231,7 @@ export function loadConfig(opts: LoadOptions): Config {
     // A separate session URL means a transaction pooler in front, which before PgBouncer 1.21 cannot carry prepared statements.
     databasePrepare: bool('DATABASE_PREPARE', !databaseSessionUrl),
     reportCacheSeconds: int('FC_REPORT_CACHE_SECONDS', 5, 0, 300),
+    apiProcesses: str('FC_API_PROCESSES') === 'auto' ? Math.min(64, availableParallelism()) : int('FC_API_PROCESSES', 1, 1, 64),
     redisUrl: secret('REDIS_URL'),
     masterKey,
     publicUrl,
@@ -264,6 +268,7 @@ export function redacted(cfg: Config): Record<string, unknown> {
     workerConcurrency: cfg.workerConcurrency,
     databasePrepare: cfg.databasePrepare,
     reportCacheSeconds: cfg.reportCacheSeconds,
+    apiProcesses: cfg.apiProcesses,
     redisUrl: url(cfg.redisUrl),
     masterKey: cfg.masterKey ? '***' : null,
     publicUrl: cfg.publicUrl,

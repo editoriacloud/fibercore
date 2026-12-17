@@ -52,6 +52,11 @@ test('tier sets the pool size; explicit variable wins', () => {
   assert.equal(load(BASE).reportCacheSeconds, 5);
   assert.equal(load({ ...BASE, FC_REPORT_CACHE_SECONDS: '0' }).reportCacheSeconds, 0);
   assert.throws(() => load({ ...BASE, FC_REPORT_CACHE_SECONDS: '301' }), /FC_REPORT_CACHE_SECONDS/);
+  // API processes (FC-P10-008): 1 by default, a number, or one per core.
+  assert.equal(load(BASE).apiProcesses, 1);
+  assert.equal(load({ ...BASE, FC_API_PROCESSES: '4' }).apiProcesses, 4);
+  assert.ok(load({ ...BASE, FC_API_PROCESSES: 'auto' }).apiProcesses >= 1);
+  assert.throws(() => load({ ...BASE, FC_API_PROCESSES: '0' }), /FC_API_PROCESSES/);
 });
 
 test('master key must be exactly 32 bytes of base64', () => {

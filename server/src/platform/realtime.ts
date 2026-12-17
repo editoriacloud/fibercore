@@ -16,6 +16,7 @@ export interface RealtimePrincipal { readonly tenantId: string; readonly canSee?
 export type RealtimeAuthorize = (handshake: { headers: Record<string, string | string[] | undefined>; auth: Record<string, unknown> }) => Promise<RealtimePrincipal | null>;
 
 const MAX_TOPICS = 50;
+export const REALTIME_PATH = '/api/v1/realtime';
 
 export function topicMatches(topic: string, e: CloudEvent): boolean {
   if (topic.includes('/')) return e.subject === topic;
@@ -29,8 +30,17 @@ export class RealtimeGateway {
   delivered = 0;
   private readonly authorizers: RealtimeAuthorize[] = [];
 
-  constructor(server: HttpServer) {
-    this.io = new SocketServer(server, { path: '/api/v1/realtime', serveClient: false, transports: ['polling', 'websocket'], maxHttpBufferSize: 64 * 1024 });
+  /**
+   * `idPrefix`: in a cluster, session ids start with the process number, so
+   * a long-polling request can be passed to the process holding its session
+   * (FC-P10-008).
+   */
+  constructor(server: HttpServer, opts: { idPrefix?: string } = {}) {
+    this.io = new SocketServer(server, { path: REALTIME_PATH, serveClient: false, transports: ['polling', 'websocket'], maxHttpBufferSize: 64 * 1024 });
+    if (opts.idPrefix) {
+      const prefix = opts.idPrefix;
+      (this.io.engine as unknown as { generateId: () => string }).generateId = () => prefix + randomBytes(15).toString('base64url');
+    }
     // Authorize during the handshake, before 'connection' fires, so no client
     // message can arrive before its principal is known.
     this.io.use((s, next) => {

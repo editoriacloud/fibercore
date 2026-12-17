@@ -20,6 +20,8 @@ export interface AppDeps {
   readonly isReady: () => boolean;
   readonly isDraining: () => boolean;
   readonly metrics?: readonly (() => string[])[];
+  /** In a cluster (FC-P10-008): receives this process's metric lines, and answers /metrics for every process. */
+  readonly cluster?: { setMetrics(fn: () => string[]): void; metrics(): Promise<string> };
   readonly logger?: boolean;
 }
 
@@ -68,12 +70,11 @@ export function buildApp(d: AppDeps): FastifyInstance {
     if (Object.values(checks).some((v) => v.startsWith('failed'))) ok = false;
     return reply.code(ok ? 200 : 503).send({ status: ok ? 'ok' : 'unavailable', version: d.version, roles: [...cfg.roles], pid: process.pid, checks });
   });
-  app.get('/metrics', async (req, reply) => {
-    if (cfg.metricsToken && req.headers.authorization !== `Bearer ${cfg.metricsToken}`) return reply.code(401).type('text/plain').send('unauthorized\n');
+  const metricLines = (): string[] => {
     const m = process.memoryUsage();
     const pool = d.db?.stats();
     const prep = d.db?.prepared?.stats;
-    const lines = [
+    return [
       '# TYPE fc_build_info gauge', `fc_build_info{version="${d.version}",node="${process.version}"} 1`,
       '# TYPE process_resident_memory_bytes gauge', `process_resident_memory_bytes ${m.rss}`,
       '# TYPE fc_http_requests_total counter', `fc_http_requests_total ${requests}`,
@@ -83,7 +84,12 @@ export function buildApp(d: AppDeps): FastifyInstance {
         '# TYPE fc_db_parameterised_queries_total counter', `fc_db_parameterised_queries_total{prepared="true"} ${prep.executions}`, `fc_db_parameterised_queries_total{prepared="false"} ${prep.unprepared}`] : []),
       ...(d.metrics ?? []).flatMap((f) => f()),
     ];
-    return reply.type('text/plain; version=0.0.4').send(lines.join('\n') + '\n');
+  };
+  d.cluster?.setMetrics(metricLines);
+  app.get('/metrics', async (req, reply) => {
+    if (cfg.metricsToken && req.headers.authorization !== `Bearer ${cfg.metricsToken}`) return reply.code(401).type('text/plain').send('unauthorized\n');
+    if (d.cluster) return reply.type('text/plain; version=0.0.4').send(await d.cluster.metrics());
+    return reply.type('text/plain; version=0.0.4').send(metricLines().join('\n') + '\n');
   });
   app.get('/api/v1/version', async () => ({ version: d.version, node: process.version, roles: [...cfg.roles] }));
 
