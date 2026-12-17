@@ -12,6 +12,7 @@ import { diff } from '../audit/service.ts';
 import type { Principal } from '../iam/grants.ts';
 import { principalOf } from '../iam/guard.ts';
 import { etag, idParams, ifMatch } from '../iam/http.ts';
+import { registry } from '../drivers/registry.ts';
 import { SLOT_KINDS } from './credentials.ts';
 import { assertOnSite, canOnOlt, isFkViolation, oltScope } from './scope.ts';
 
@@ -76,6 +77,12 @@ export async function loadOlt(tx: Tx, p: Principal, id: string, perm: 'olt:read'
   return r;
 }
 
+/** Driver settings must satisfy the driver's settings schema (when the driver is known and declares one). */
+function checkDriverSettings(driverId: unknown, settings: unknown) {
+  const errors = registry.checkSettings(typeof driverId === 'string' ? driverId : null, settings);
+  if (errors.length) throw new Problem('validation_failed', `The driver settings do not suit ${driverId}.`, { errors: errors.map((e) => ({ ...e, code: 'invalid' })) });
+}
+
 async function checkRefs(tx: Tx, b: OltIn) {
   const errors: { path: string; code: string; message: string }[] = [];
   for (const [slot, kinds] of Object.entries(SLOT_KINDS)) {
@@ -125,6 +132,7 @@ export function oltRoutes(db: Database, cursors: Cursors) {
       try {
         const r = await db.tenant(p.tenantId, async (tx) => {
           await checkRefs(tx, b);
+          if ('driver_settings' in b) checkDriverSettings(b.driver_id, b.driver_settings);
           const given = FIELDS.filter((f) => f in b);
           const id = (await sql<{ id: string }>`INSERT INTO inv.olt (tenant_id, ${sql.join(given.map((f) => sql.ref(f)))})
             VALUES (${p.tenantId}, ${sql.join(given.map((f) => value(f, b[f])))}) RETURNING id`.execute(tx)).rows[0]!.id;
@@ -149,6 +157,7 @@ export function oltRoutes(db: Database, cursors: Cursors) {
           if ('site_id' in b && b.site_id !== cur.site_id) assertOnSite(p, 'olt:write', (b.site_id as string | null) ?? null);
           if (b.lifecycle === 'decommissioned') throw new Problem('validation_failed', 'Remove the OLT with DELETE /olts/{id} to decommission it.');
           await checkRefs(tx, b);
+          if ('driver_settings' in b || 'driver_id' in b) checkDriverSettings('driver_id' in b ? b.driver_id : cur.driver_id, 'driver_settings' in b ? b.driver_settings : cur.driver_settings);
           const given = FIELDS.filter((f) => f in b);
           await sql`UPDATE inv.olt SET ${sql.join(given.map((f) => sql`${sql.ref(f)} = ${value(f, b[f])}`), sql`, `)} WHERE id = ${id}`.execute(tx);
           const row = await loadOlt(tx, p, id);

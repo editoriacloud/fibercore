@@ -3,7 +3,8 @@
  * built for another SDK major, runs every driver's pure detect() on the same
  * facts and picks the highest confidence (ties → the more certified family).
  */
-import { SDK_VERSION, type DetectInput, type DetectResult, type Driver } from './sdk.ts';
+import { Ajv, type ValidateFunction } from 'ajv';
+import { BUNDLED_DRIVERS, SDK_VERSION, type DetectInput, type DetectResult, type Driver } from './sdk.ts';
 
 const RANK = { certified: 3, community: 2, experimental: 1 } as const;
 
@@ -32,6 +33,23 @@ export class DriverRegistry {
   }
 
   get(id: string): Driver | undefined { return this.drivers.get(id); }
+
+  private readonly settingsCheck = new Map<string, ValidateFunction | null>();
+  private readonly ajv = new Ajv({ allErrors: true, strict: false });
+
+  /**
+   * Problems with an OLT's driver settings against the driver's `settings_schema`,
+   * as { path, message } (paths under /driver_settings). An unknown driver or one
+   * without a schema accepts any object: the driver checks what it uses.
+   */
+  checkSettings(driverId: string | null, settings: unknown): { path: string; message: string }[] {
+    const d = driverId ? this.drivers.get(driverId) : undefined;
+    if (!d?.manifest.settings_schema) return [];
+    let check = this.settingsCheck.get(d.manifest.id);
+    if (check === undefined) { check = this.ajv.compile(d.manifest.settings_schema); this.settingsCheck.set(d.manifest.id, check); }
+    if (!check || check(settings)) return [];
+    return (check.errors ?? []).map((e) => ({ path: `/driver_settings${e.instancePath}`, message: e.message ?? 'invalid' }));
+  }
   list(): Driver[] { return [...this.drivers.values()]; }
 
   detect(input: DetectInput): Detection | null {
@@ -46,11 +64,14 @@ export class DriverRegistry {
     return best;
   }
 
-  /** Public view for GET /drivers. */
+  /** Public view for GET /drivers; `settings_schema` drives the OLT's driver-settings form. */
   describe() {
     return this.list().map((d) => ({
-      id: d.manifest.id, vendor: d.manifest.vendor, version: d.manifest.version, sdk: d.manifest.sdk, transports: d.manifest.transports,
+      id: d.manifest.id, vendor: d.manifest.vendor, version: d.manifest.version, sdk: d.manifest.sdk, transports: d.manifest.transports, settings_schema: d.manifest.settings_schema ?? null,
       families: d.manifest.families.map((f) => ({ key: f.key, display_name: f.display_name, technologies: f.technologies, certification: f.certification, capabilities: f.capabilities })),
     }));
   }
 }
+
+/** The registry of the drivers bundled with this server. A leaf module, so inventory can check driver settings without importing the driver runtime. */
+export const registry = new DriverRegistry(BUNDLED_DRIVERS);

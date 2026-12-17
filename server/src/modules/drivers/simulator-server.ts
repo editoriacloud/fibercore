@@ -1,17 +1,19 @@
 /**
- * Serves the in-memory Huawei OLT over SSH (and optionally Telnet), so the
- * runtime is exercised on real sockets: by the tests, the e2e check and
- * `node server.js simulate-olt` for trying FiberCore without hardware.
+ * Serves an in-memory OLT (Huawei MA5800 or ZTE C320) over SSH and optionally
+ * Telnet, so the runtime is exercised on real sockets: by the tests, the e2e
+ * check and `node server.js simulate-olt` for trying FiberCore without hardware.
+ * The transport layer is shared; each vendor brings its device and its Telnet
+ * login prompts (D158).
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createServer, type Server as NetServer } from 'node:net';
 import ssh2 from 'ssh2';
-import { defaultHuaweiState, huaweiSimulator, type HuaweiSimState } from './sdk.ts';
+import { defaultHuaweiState, defaultZteState, huaweiSimulator, zteSimulator, type HuaweiSimState, type ScriptedDevice, type ZteSimState } from './sdk.ts';
 
-export interface SimServerOptions {
-  host?: string; sshPort?: number; telnetPort?: number | null; username?: string; password?: string; state?: HuaweiSimState;
+export interface SimServerOptions<S = HuaweiSimState> {
+  host?: string; sshPort?: number; telnetPort?: number | null; username?: string; password?: string; state?: S;
   /** PEM private key. Omitted: a new key for this run (tests). The CLI keeps one per port, like a real OLT. */
   hostKey?: string;
 }
@@ -30,12 +32,23 @@ export function persistentHostKey(file: string, renew = false): { pem: string; c
   writeFileSync(file, pem, { mode: 0o600 });
   return { pem, created: true };
 }
-export interface SimServer { sshPort: number; telnetPort: number | null; state: HuaweiSimState; close(): Promise<void>; hostKey: string }
+export interface SimServer<S = HuaweiSimState> { sshPort: number; telnetPort: number | null; state: S; close(): Promise<void>; hostKey: string }
 
-export async function startSimulator(o: SimServerOptions = {}): Promise<SimServer> {
+/** A simulated Huawei MA5800. */
+export function startSimulator(o: SimServerOptions<HuaweiSimState> = {}): Promise<SimServer<HuaweiSimState>> {
+  const state = o.state ?? defaultHuaweiState();
+  return serve(o, state, () => huaweiSimulator(state), { user: '>>User name:', pass: '>>User password:', bad: '  Username or password invalid.' });
+}
+
+/** A simulated ZTE ZXA10 C320. */
+export function startZteSimulator(o: SimServerOptions<ZteSimState> = {}): Promise<SimServer<ZteSimState>> {
+  const state = o.state ?? defaultZteState();
+  return serve(o, state, () => zteSimulator(state), { user: 'Username:', pass: 'Password:', bad: '%Error 20211: Bad username or password.' });
+}
+
+async function serve<S>(o: SimServerOptions<S>, state: S, device: () => ScriptedDevice, prompts: { user: string; pass: string; bad: string }): Promise<SimServer<S>> {
   const user = o.username ?? 'admin';
   const pass = o.password ?? 'admin';
-  const state = o.state ?? defaultHuaweiState();
   const hostKey = o.hostKey ?? newHostKey();
   const ssh = new ssh2.Server({ hostKeys: [hostKey] }, (client) => {
     client.on('authentication', (ctx) => {
@@ -48,7 +61,7 @@ export async function startSimulator(o: SimServerOptions = {}): Promise<SimServe
         session.on('pty', (ok) => ok?.());
         session.on('shell', (ok) => {
           const stream = ok();
-          const dev = huaweiSimulator(state);
+          const dev = device();
           dev.onData((c) => { if (stream.writable) stream.write(c.replace(/(?<!\r)\n/g, '\r\n')); });
           stream.on('data', (b: Buffer) => dev.write(b.toString('utf8').replace(/\r\n?/g, '\n')));
           dev.write('\n'); // greet with banner and prompt, as a real OLT does on login
@@ -69,8 +82,8 @@ export async function startSimulator(o: SimServerOptions = {}): Promise<SimServe
       let phase: 'user' | 'pass' | 'shell' = 'user';
       let line = '';
       let name = '';
-      sock.write('\r\n>>User name:');
-      const dev = huaweiSimulator(state);
+      sock.write(`\r\n${prompts.user}`);
+      const dev = device();
       sock.on('data', (raw: Buffer) => {
         const bytes: number[] = [];
         for (let i = 0; i < raw.length; i++) { if (raw[i] === 255) { i += 2; continue; } bytes.push(raw[i]!); } // drop the client's 3-byte IAC answers
@@ -81,8 +94,8 @@ export async function startSimulator(o: SimServerOptions = {}): Promise<SimServe
         if (nl < 0) return;
         const v = line.slice(0, nl).replace(/\r/g, '').trim();
         line = '';
-        if (phase === 'user') { name = v; phase = 'pass'; sock.write('\r\n>>User password:'); return; }
-        if (name !== user || v !== pass) { sock.write('\r\n  Username or password invalid.\r\n\r\n>>User name:'); phase = 'user'; return; }
+        if (phase === 'user') { name = v; phase = 'pass'; sock.write(`\r\n${prompts.pass}`); return; }
+        if (name !== user || v !== pass) { sock.write(`\r\n${prompts.bad}\r\n\r\n${prompts.user}`); phase = 'user'; return; }
         phase = 'shell';
         dev.onData((c) => sock.writable && sock.write(c.replace(/(?<!\r)\n/g, '\r\n')));
         dev.write('\n');

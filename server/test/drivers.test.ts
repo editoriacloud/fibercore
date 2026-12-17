@@ -104,7 +104,7 @@ describe('device API', needsDb, () => {
 
   test('driver catalogue', async () => {
     const r = (await call('GET', '/drivers', admin)).json();
-    assert.deepEqual(r.data.map((d: any) => d.id), ['@fibercore/driver-huawei', '@fibercore/driver-generic-snmp']);
+    assert.deepEqual(r.data.map((d: any) => d.id), ['@fibercore/driver-huawei', '@fibercore/driver-zte', '@fibercore/driver-generic-snmp']);
     assert.equal(r.data[0].families[0].certification, 'experimental');
   });
 

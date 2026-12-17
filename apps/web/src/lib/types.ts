@@ -5,6 +5,7 @@ export interface Olt {
   driver_id: string | null; driver_version: string | null; mgmt_host: string; lifecycle: string; reachability: string;
   reachability_changed_at: string | null; last_seen_at: string | null; last_inventory_sync_at: string | null; last_backup_at: string | null;
   pon_technologies: string[]; site: { id: string; name: string } | null; onu_count: number; pon_port_count: number; tags: string[]; version: number;
+  driver_settings: Record<string, unknown>;
 }
 
 export interface OnuLatest { onu_rx_dbm?: number | null; olt_rx_dbm?: number | null; onu_tx_dbm?: number | null; temperature_c?: number | null; distance_m?: number | null; signal_level?: string | null; measured_at?: string | null }

@@ -176,13 +176,16 @@ export async function createProvision(tx: Tx, deps: EngineDeps, r: ProvisionRequ
   const pool = poolOf(deps.registry, olt.driver_id, olt.driver_settings ?? {}, 'onu_id');
   const base = { tenantId: r.tenantId, kind: '', oltId: r.oltId, target: null, requestedBy: r.actor, requestId: r.requestId, priority: r.priority ?? 3 } as const;
 
+  // The model gives the ONU's type on the OLT (ZTE needs it, D156): named, or matched from the equipment id the OLT reported.
+  const equipment = r.unauthorizedId ? (await sql<{ e: string | null }>`SELECT equipment_id AS e FROM prov.unauthorized_onu WHERE id = ${r.unauthorizedId}`.execute(tx)).rows[0]?.e ?? null : null;
+  const model = r.modelId ? { id: r.modelId } : await matchModel(tx, serial, equipment);
+
   if (r.dryRun) {
     const job = await enqueue(tx, { ...base, kind: 'onu.provision', dryRun: true, maxAttempts: 1,
-      input: { dry: { pon_port_id: port.id, serial, onu_index: r.onuIndex ?? null, description: r.description ?? null }, intent, warnings } });
+      input: { dry: { pon_port_id: port.id, serial, onu_index: r.onuIndex ?? null, description: r.description ?? null, model_id: model?.id ?? null }, intent, warnings } });
     return { job, onuId: null, warnings };
   }
 
-  const model = r.modelId ? { id: r.modelId } : await matchModel(tx, serial, null);
   const onuId = (await sql<{ id: string }>`SELECT fc.uuid_v7() AS id`.execute(tx)).rows[0]!.id;
   const index = await allocate(tx, { tenantId: r.tenantId, oltId: r.oltId, kind: 'onu_id', scopeKey: ponKey(port), pool, ...(r.onuIndex !== undefined ? { preferred: r.onuIndex } : {}) });
   try {
@@ -205,9 +208,9 @@ export async function createProvision(tx: Tx, deps: EngineDeps, r: ProvisionRequ
   return { job, onuId, warnings };
 }
 
-type OnuRow = { id: string; tenant_id: string; olt_id: string; serial_number: string | null; onu_index: number; provisioning_status: string; admin_state: string; description: string | null; deleted_at: Date | null } & PortRow & { port_id: string };
+type OnuRow = { id: string; tenant_id: string; olt_id: string; serial_number: string | null; model_id: string | null; onu_index: number; provisioning_status: string; admin_state: string; description: string | null; deleted_at: Date | null } & PortRow & { port_id: string };
 async function loadOnuRow(tx: Tx, id: string): Promise<OnuRow | undefined> {
-  return (await sql<OnuRow>`SELECT u.id, u.tenant_id, u.olt_id, u.serial_number, u.onu_index, u.provisioning_status, u.admin_state, u.description, u.deleted_at,
+  return (await sql<OnuRow>`SELECT u.id, u.tenant_id, u.olt_id, u.serial_number, u.model_id, u.onu_index, u.provisioning_status, u.admin_state, u.description, u.deleted_at,
       p.id AS port_id, p.shelf, p.slot, p.port, p.technology, p.name FROM inv.onu u JOIN inv.olt_port p ON p.id = u.pon_port_id WHERE u.id = ${id}`.execute(tx)).rows[0];
 }
 const targetOf = (o: OnuRow): OnuTarget => ({ pon: ponOf(o), onu_id: o.onu_index, serial: o.serial_number ?? '' });
@@ -228,11 +231,17 @@ async function abandonProvision(tx: Tx, onu: OnuRow, input: { unauthorized_onu_i
   if (input.expected_onu_id) await sql`UPDATE prov.expected_onu SET status = 'failed', updated_at = now(), version = version + 1 WHERE id = ${input.expected_onu_id}`.execute(tx);
 }
 
-function toProvisionIntent(intent: ServiceIntent, pon: { frame: number; slot: number; port: number }, serial: string, index: number | undefined, description: string | null): ProvisionIntent {
+/** The ONU type the model declares for this OLT vendor (`vendor_type_profiles`, D156), if any. */
+async function onuTypeFor(tx: Tx, modelId: string, vendor: string): Promise<string | null> {
+  return (await sql<{ t: string | null }>`SELECT vendor_type_profiles -> ${vendor} ->> 'onu_type' AS t FROM inv.onu_model WHERE id = ${modelId}`.execute(tx)).rows[0]?.t ?? null;
+}
+
+function toProvisionIntent(intent: ServiceIntent, pon: { frame: number; slot: number; port: number }, serial: string, index: number | undefined, description: string | null, onuType: string | null = null): ProvisionIntent {
   return {
     target: { pon, serial, ...(index !== undefined ? { onu_id: index } : {}) },
     auth: { method: 'sn' },
     ...(description ? { description } : {}),
+    ...(onuType ? { onu_type: onuType } : {}),
     service: {
       ...(intent.olt_profiles.line ? { line_profile: intent.olt_profiles.line } : {}),
       ...(intent.olt_profiles.service ? { service_profile: intent.olt_profiles.service } : {}),
@@ -311,7 +320,7 @@ const asProblem = (e: unknown): unknown => (e instanceof DriverError ? driverPro
 // ---------------------------------------------------------------------------
 
 export async function provisionOnu(deps: EngineDeps, ctx: JobContext) {
-  const input = ctx.job.input as { onu_id?: string; unauthorized_onu_id: string | null; expected_onu_id: string | null; index_requested?: boolean; warnings?: string[]; dry?: { pon_port_id: string; serial: string; onu_index: number | null; description: string | null }; intent?: ServiceIntent };
+  const input = ctx.job.input as { onu_id?: string; unauthorized_onu_id: string | null; expected_onu_id: string | null; index_requested?: boolean; warnings?: string[]; dry?: { pon_port_id: string; serial: string; onu_index: number | null; description: string | null; model_id?: string | null }; intent?: ServiceIntent };
   const ids = { unauthorized_onu_id: input.unauthorized_onu_id ?? null, expected_onu_id: input.expected_onu_id ?? null, job_id: ctx.job.id };
   // What to provision: the stored ONU, or (dry run) the request itself.
   let onu: OnuRow | undefined;
@@ -350,7 +359,9 @@ export async function provisionOnu(deps: EngineDeps, ctx: JobContext) {
       } catch (e) { await fail((e as Error).message); throw asProblem(e); }
     }
     const index = onu?.onu_index ?? input.dry?.onu_index ?? undefined;
-    const pi = toProvisionIntent(intent, pon, serial, index, onu ? onu.description : input.dry!.description);
+    const modelId = onu ? onu.model_id : input.dry?.model_id ?? null;
+    const onuType = modelId ? await ctx.tx((tx) => onuTypeFor(tx, modelId, conn.driver!.manifest.vendor)) : null;
+    const pi = toProvisionIntent(intent, pon, serial, index, onu ? onu.description : input.dry!.description, onuType);
     let plan: Plan;
     try {
       plan = await lc.planProvision(pi, planning(deps, ctx, { id: olt.id, driver_id: conn.driver!.manifest.id, driver_settings: (olt.driver_settings ?? {}) as Record<string, unknown> }, index !== undefined ? { onu_id: index } : {}, onu?.id ?? null, conn));

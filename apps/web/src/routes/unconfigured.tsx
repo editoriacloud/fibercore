@@ -120,7 +120,7 @@ function AuthorizeDrawer({ onu, onClose, onNext, queue }: { onu: UnauthorizedOnu
           <div className="field">
             <label htmlFor="az-tpl">Service template</label>
             {templates.isPending ? <Loading /> : active.length === 0 ? (
-              <p className="reason">No active service template yet. Create one through the API (<code className="mono">POST /service-templates</code>); a templates screen comes in a later release.</p>
+              <p className="reason">No active service template yet. Create one under <Link to="/templates">Service templates</Link>.</p>
             ) : (
               <select id="az-tpl" className="input" value={chosen} onChange={(e) => { setTpl(e.target.value); setPreview(null); }}>
                 {active.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}

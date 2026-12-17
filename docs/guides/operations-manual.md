@@ -30,7 +30,7 @@ Every command is run with the same `server.js` and reads the same configuration 
 | `node server.js backup list` | List the backups in the backup folder |
 | `node server.js restore <file> --yes` | Replace the database contents with an encrypted backup (needs `pg_restore`) |
 | `node server.js backup-decrypt <file> <out.dump>` | Write the plain `pg_dump` archive, e.g. to restore on another server |
-| `node server.js simulate-olt [--ssh-port 2222] [--onus N] [--chaos] [--key-dir DIR] [--new-host-key]` | Run a simulated Huawei MA5800 for training and tests (no hardware needed). Its SSH host key is kept in `<data dir>/simulator/` (or `--key-dir`), so a restarted simulator is the same device to FiberCore's pinned key; `--new-host-key` replaces it, after which an administrator clears the OLT's pinned key |
+| `node server.js simulate-olt [--vendor huawei\|zte] [--ssh-port 2222] [--telnet-port N] [--onus N] [--chaos] [--key-dir DIR] [--new-host-key]` | Run a simulated Huawei MA5800 (default) or ZTE C320 (`--vendor zte`) for training and tests (no hardware needed). Its SSH host key is kept in `<data dir>/simulator/` (or `--key-dir`), so a restarted simulator is the same device to FiberCore's pinned key; `--new-host-key` replaces it, after which an administrator clears the OLT's pinned key |
 
 An unknown command prints the list. Exit codes: `0` success, `1` failure, `64` wrong usage, `78` configuration error.
 

@@ -33,7 +33,8 @@ Administration happens in the web UI (Administration group in the sidebar) or th
    4. *Create:* saves the OLT, then syncs and **imports the ONUs already on it**. Then run discovery or go to Unconfigured ONUs.
 
    Nothing is saved before step 4. An OLT that only answers SNMP can still be added with the generic driver (identity and uptime only).
-4. **Create service templates** (Service templates → New): OLT line and service profiles (suggested from the OLT's own profiles), VLANs and services.
+   **Driver settings** (OLT page → Driver settings) holds options the driver declares; the form shows only what the OLT's driver offers and refuses invalid values. On ZTE, `default_onu_type` (e.g. `ZTE-F660`) is the ONU type used when an ONU's model does not name one; ZTE refuses to register an ONU without a type.
+4. **Create service templates** (Service templates → New): OLT line and service profiles (suggested from the OLT's own profiles), VLANs and services. On ZTE OLTs the line profile is the T-CONT (bandwidth) profile, and the service profile is not used: the ONU type sets the ports.
 5. **Optional: auto-authorization rules** (Service templates → Rules): match serial prefixes (e.g. `HWTC`), model globs (e.g. `EG8145*`) and OLTs to a template. Lowest priority number first; first match wins. The live test shows which of the last 50 discovered ONUs a rule would match before you save it.
 6. **Add users** (§3) and, if you integrate other systems, **API keys** (§4) and **webhooks** (§5).
 7. **Check alarm thresholds** (§6).

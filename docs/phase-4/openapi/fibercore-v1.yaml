@@ -6680,6 +6680,9 @@ components:
         transports:
           type: array
           items: { type: string }
+        settings_schema:
+          type: [object, 'null']
+          description: JSON Schema for the OLT's `driver_settings` with this driver (e.g. ZTE `default_onu_type`); PATCH /olts/{id} checks settings against it.
         families:
           type: array
           items:

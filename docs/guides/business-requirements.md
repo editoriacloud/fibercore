@@ -29,7 +29,7 @@ Internet service providers that run fibre (GPON/EPON) networks manage their OLTs
 
 | ID | Objective | Measure of success | Status in 0.9.0-dev |
 |---|---|---|---|
-| G1 | One platform for a mixed-vendor PON fleet | OLTs of several vendors managed with the same screens and API | Huawei MA5600/MA5800 driver and a generic SNMP driver delivered; the driver SDK and ZTE CLI dialect are ready; ZTE and VSOL drivers are the next step |
+| G1 | One platform for a mixed-vendor PON fleet | OLTs of several vendors managed with the same screens and API | Huawei MA5600/MA5800 and ZTE ZXA10 C300/C320/C600 drivers delivered (ZTE `experimental` until run on a real device), plus a generic SNMP driver for any OLT; VSOL and others through the same SDK |
 | G2 | ONU activation under 30 s of operator effort | Authorize from the Unconfigured list in one dialog, or automatically by rule | Delivered: one-dialog authorize with preview, auto-authorization rules, rollback on failure |
 | G3 | Automatic fault localisation, one incident per root cause | A splitter or PON failure raises one incident naming the probable cause | Delivered: incident correlation on the documented ODN tree (PON, splitter) |
 | G4 | Business systems control and observe the network through the API | Every UI action available in the API; events pushed by webhooks | Delivered: OpenAPI 3.1 contract, typed SDK, 50+ signed webhook events, realtime stream |
@@ -97,11 +97,11 @@ Internet service providers that run fibre (GPON/EPON) networks manage their OLTs
 | Risk | Effect | Mitigation |
 |---|---|---|
 | Vendor CLI differences between firmware versions | Provisioning failures | Plans with verify and rollback; capability declarations per family; simulator-based tests; certification levels |
-| Only one vendor driver complete | Limits G1 for mixed fleets | Driver SDK, ZTE dialect ready; generic SNMP driver lets any OLT be watched meanwhile |
+| Two vendor drivers complete; ZTE not yet run on a real device | Limits G1 for other vendors; ZTE formats may differ by firmware | ZTE parsers are pure functions, so a capture from a device is a one-file fix and test; the generic SNMP driver lets any OLT be watched meanwhile |
 | Scale not yet proven at 500 OLTs | G6 uncertain | Role split and partitioning designed; load testing planned before 1.0 |
 | Shared hosting limits (idle shutdown, no UDP) | Missed polls or traps | Keep-alive cron, database leases, remote collector |
 | Loss of the master key | Stored device credentials unreadable | Documented offline key backup; setup reminds the operator |
 
 ## 10. Delivery status and roadmap
 
-Phases 1–9 (research, requirements, database, API, drivers, UI design, deployment, backend modules, web UI) and Phase 10 steps 1–2 (API contract and Swagger UI; physical plant and stock) are delivered and approved. Phase 10 step 3 is this documentation set. The decisions are in [decisions.md](../decisions.md). The next candidates, in the order the business case suggests: a ZTE driver (G1), load testing (G6), polling through collectors, a Helm chart, SSO, and ACS integration.
+Phases 1–9 (research, requirements, database, API, drivers, UI design, deployment, backend modules, web UI) and Phase 10 steps 1–2 (API contract and Swagger UI; physical plant and stock) are delivered and approved. Phase 10 step 3 is this documentation set. The decisions are in [decisions.md](../decisions.md). Phase 10 step 5 added the ZTE driver (G1). The next candidates, in the order the business case suggests: load testing (G6), polling through collectors, a Helm chart, SSO, and ACS integration.

@@ -1,7 +1,7 @@
 # FiberCore OSS — progress
 
 Where the project stands, what works today, how it was verified, and what comes next.
-Updated at every step. Last update: **2026-12-17, Phase 10 step 4** (version `0.9.0-dev`).
+Updated at every step. Last update: **2026-12-17, Phase 10 step 5** (version `0.9.0-dev`).
 
 ## 1. Summary
 
@@ -9,7 +9,12 @@ FiberCore is a working, self-contained fibre network management platform. It run
 
 **Built and verified end to end:** first-run setup, sign-in with two-step verification, OLT onboarding by wizard, inventory, ONU discovery and one-dialog authorization with a command preview and automatic rollback, auto-authorization rules, service templates, ONU operations (edit, reboot, enable or disable, bulk jobs), telemetry with signal history, alarms and incident correlation, config backups with diff, the documented fibre plant (ODN trees, cables, splices, panels, traces), stock and technicians, map and a technician phone view, reports, users, roles and API keys, signed webhooks, realtime events, a tamper-evident audit log, the REST API with an OpenAPI 3.1 contract, Swagger UI and a typed SDK, and the full documentation set.
 
-**One complete vendor driver** (Huawei MA5600/MA5800 over SSH or Telnet), plus a generic SNMP driver for read-only monitoring of any OLT. The driver SDK is ready for more vendors; ZTE is next.
+**Two vendor drivers that configure devices:**
+
+- Huawei MA5600/MA5800, over SSH or Telnet;
+- ZTE ZXA10 C300/C320 and C600, over SSH or Telnet, `experimental` until checked on real devices.
+
+They run side by side in one fleet through the same API, templates and screens. A generic SNMP driver adds read-only monitoring of any OLT.
 
 ## 2. Phases
 
@@ -27,9 +32,10 @@ FiberCore is a working, self-contained fibre network management platform. It run
 | 10.1 | Complete API contract, Swagger UI, generated SDK | Approved | [FC-P10-001](docs/phase-10/01-api-contract.md) |
 | 10.2 | Physical plant and stock | Approved | [FC-P10-002](docs/phase-10/02-physical-plant-and-stock.md) |
 | 10.3 | The documentation set (manuals, BRD, diagrams) | Approved | [FC-P10-003](docs/phase-10/03-documentation-set.md) |
-| 10.4 | Whole-system verification and hardening | **Proposed** (D153–D154) | [FC-P10-004](docs/phase-10/04-verification-and-hardening.md) |
+| 10.4 | Whole-system verification and hardening | Approved | [FC-P10-004](docs/phase-10/04-verification-and-hardening.md) |
+| 10.5 | ZTE ZXA10 driver, driver settings validated against the driver's schema | **Proposed** (D155–D159) | [FC-P10-005](docs/phase-10/05-zte-driver.md) |
 
-The [decision log](docs/decisions.md) holds all 154 decisions: D1–D152 are approved and D153–D154 are proposed.
+The [decision log](docs/decisions.md) holds all 159 decisions: D1–D154 are approved and D155–D159 are proposed.
 
 ## 3. Verification
 
@@ -37,21 +43,21 @@ All of these ran on 2026-12-17 against the code in this commit.
 
 | Check | Command | Result |
 |---|---|---|
-| Unit and integration tests | `npm test` (with `FC_TEST_DATABASE_URL`) | Server **160/160** (real PostgreSQL, row-level security, as a non-superuser), driver SDK **37/37**, drivers **10/10**, SDK **6/6**, web **35/35** |
+| Unit and integration tests | `npm test` (with `FC_TEST_DATABASE_URL`) | Server **165/165** (real PostgreSQL, row-level security, as a non-superuser), driver SDK **37/37**, drivers **21/21** (Huawei 10, ZTE 11), SDK **6/6**, web **35/35** |
 | Type checks | `npm run typecheck` | Clean in all five packages |
 | API document | `npx @redocly/cli@1 lint` | Valid; a contract test checks that every served route is documented |
-| Browser checks: every page in light, dark and phone layouts, and every flow | `node apps/web/test/e2e.mjs --authorize --changes --wizard … --admin --hook … --field --plant` | **157/157**, twice in a row |
+| Browser checks: every page in light, dark and phone layouts, and every flow | `node apps/web/test/e2e.mjs --authorize --changes --wizard … --zte … --admin --hook … --field --plant` | **162/162** with two Huawei simulators and one ZTE simulator |
 | Release verification against the built artefact | `FC_VERIFY_DOCKER=0 npm run verify` | **ALL CHECKS PASSED**, 14/14 end-to-end |
 | Container image | `npm run verify` with Docker | **Not run in this environment** (no Docker) |
 
 What `verify.sh` proves against the artefact, copied to an empty folder with no `node_modules`:
 
 - two instances race to migrate, and exactly one applies the 23 migrations;
-- scheduler leader failover takes 335 ms;
+- scheduler leader failover takes 233 ms;
 - Socket.IO works over long-polling and over WebSocket;
 - the UI and the API document are served with their CSP: 212 operations, 145 paths;
 - SIGTERM drains in-flight requests;
-- restarting is a migration no-op, and idle memory is 117 MiB RSS;
+- restarting is a migration no-op, and idle memory is 116 MiB RSS;
 - the API and worker roles can run split;
 - realtime is fail-closed;
 - bad configuration exits 78;
@@ -69,26 +75,26 @@ What `verify.sh` proves against the artefact, copied to an empty folder with no 
 | Permissions and roles | 50 permissions, 11 built-in roles, plus custom roles with scopes |
 | Webhook events | 52 event types, CloudEvents, HMAC-signed |
 | Web UI | 23 pages, light and dark themes, phone layout, keyboard navigation |
-| Code (TypeScript) | Server 11.7k lines, web UI 7.6k, driver SDK 1.9k, drivers 0.7k, typed SDK |
-| Tests | 34 test files, 248 tests, 157 browser checks |
-| Documentation | 35 documents, about 7,500 lines: design record per phase, 11 guides, decision log |
+| Code (TypeScript) | Server 11.7k lines, web UI 7.6k, driver SDK 1.9k, drivers 1.5k, typed SDK |
+| Tests | 36 test files, 264 tests, 162 browser checks |
+| Documentation | 39 documents, about 7,700 lines: design record per phase, 11 guides, decision log |
 
 ## 5. What is next
 
 These features are designed but not built yet. The guides name them where a reader would look for them (D149). In order of business value:
 
-1. **ZTE driver** (C300/C600). The CLI dialect is already in the driver SDK. This completes goal G1, a mixed-vendor fleet.
-2. **Load test at the goal G6 size** (500 OLTs, 100,000 ONUs) with simulators, then tune polling and the API from the measurements.
-3. **Polling through remote collectors.** Today a collector forwards SNMP traps and heartbeats; polling through it is planned (D106).
-4. **VSOL and other drivers**, through the same SDK.
-5. **Helm chart** (Kubernetes runs today from the documented rules).
-6. **Single sign-on** (OIDC/SAML).
-7. **Master-key rotation** and **external key stores**.
-8. **Runtime driver install** and **declarative profiles**.
+1. **Load test at the goal G6 size** (500 OLTs, 100,000 ONUs) with simulators, then tune polling and the API from the measurements.
+2. **Polling through remote collectors.** Today a collector forwards SNMP traps and heartbeats; polling through it is planned (D106).
+3. **ZTE on a real device**, to move it from `experimental` to certified with captured fixtures; then **VSOL and other drivers** through the same SDK.
+4. **Helm chart** (Kubernetes runs today from the documented rules).
+5. **Single sign-on** (OIDC/SAML).
+6. **Master-key rotation** and **external key stores**.
+7. **Runtime driver install** and **declarative profiles**.
 
 ## 6. Known limits today
 
-- Device changes are certified on Huawei only. Other vendors are monitored read-only through SNMP.
+- Device changes are certified on Huawei. ZTE is complete but `experimental` until run against a real C320/C600. Other vendors are monitored read-only through SNMP.
+- ZTE: SN authentication only (no password/LOID), no ONU factory reset, GPON only.
 - The container image stage of `verify.sh` was not run in this environment. Run `npm run verify` where Docker is available before a production release.
 - Not yet load-tested at the goal G6 size: see §5, item 2.
 

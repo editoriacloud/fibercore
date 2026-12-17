@@ -1,12 +1,12 @@
 /** OLTs (FC-P6-001 §6.7): list and a detail page with sync, discovery and backup as jobs. */
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { api, type Page } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
 import { ago, dateTime, num, type Level } from '../lib/format.ts';
 import type { Job, Olt, Report } from '../lib/types.ts';
-import { Badge, Button, Card, Empty, ErrorBox, Icon, KV, Loading, PageHead, toast } from '../components/ui.tsx';
+import { Badge, Button, Card, Drawer, Empty, ErrorBox, Icon, KV, Loading, PageHead, toast } from '../components/ui.tsx';
 import { JobProgress } from '../components/job.tsx';
 import { HBars } from '../components/charts.tsx';
 import { OltBackups } from './olt-backups.tsx';
@@ -58,7 +58,9 @@ export function OltDetail() {
   const olt = useQuery({ queryKey: ['olt', oltId], queryFn: ({ signal }) => api.get<Olt>(`/olts/${oltId}`, undefined, signal) });
   const caps = useQuery({ queryKey: ['olt', oltId, 'caps'], queryFn: () => api.get<{ driver_id: string | null; driver_version: string | null; capabilities: Record<string, { support: string; note?: string }> }>(`/olts/${oltId}/capabilities`) });
   const util = useQuery({ queryKey: ['olt', oltId, 'util'], queryFn: () => api.get<Report<{ pon_port: string; onus: number; max_onus: number | null; utilisation_pct: number | null }>>('/reports/pon-utilisation', { olt_id: oltId }) });
+  const drivers = useQuery({ queryKey: ['drivers'], staleTime: Infinity, queryFn: () => api.get<{ data: DriverInfo[] }>('/drivers') });
   const [jobId, setJobId] = useState<string | null>(null);
+  const [editSettings, setEditSettings] = useState(false);
   if (olt.isPending) return <Loading />;
   if (olt.isError) return <><PageHead title="OLT" crumbs={<Link to="/olts">OLTs</Link>} /><ErrorBox error={olt.error} retry={() => void olt.refetch()} /></>;
   const o = olt.data;
@@ -68,6 +70,7 @@ export function OltDetail() {
     try { const j = await api.post<Job>(`/olts/${o.id}/${path}`, body); setJobId(j.id); toast('neutral', `${label} started on ${o.name}.`); }
     catch (e) { toast('critical', (e as Error).message); }
   };
+  const settingsFields = Object.entries(drivers.data?.data.find((d) => d.id === o.driver_id)?.settings_schema?.properties ?? {});
   const busiest = (util.data?.data ?? []).filter((p) => p.onus > 0).sort((a, b) => (b.utilisation_pct ?? 0) - (a.utilisation_pct ?? 0)).slice(0, 8);
   return (
     <>
@@ -75,6 +78,7 @@ export function OltDetail() {
         actions={<>
           {canAny('olt:sync') && <Button onClick={() => void start('Sync', 'sync', { import_onus: true })}>Sync</Button>}
           {canAny('olt:sync') && <Button onClick={() => void start('Discovery', 'discover')} reason={caps.data && !has('onu.discover') ? 'capability onu.discover: not supported by this driver' : null}>Discover ONUs</Button>}
+          {canAny('olt:write') && settingsFields.length > 0 && <Button onClick={() => setEditSettings(true)}>Driver settings</Button>}
           {canAny('olt:backup') && tab !== 'backups' && <Button onClick={() => void start('Backup', 'backups')} reason={caps.data && !has('config.backup') ? 'capability config.backup: not supported by this driver' : null}>Back up config</Button>}
         </>} />
       <div className="tabs" role="tablist" aria-label="OLT sections" style={{ marginBottom: 16 }}>
@@ -109,6 +113,53 @@ export function OltDetail() {
         )}
       </Card>
       </>}
+      {editSettings && <DriverSettings olt={o} fields={settingsFields} onClose={() => setEditSettings(false)} />}
     </>
+  );
+}
+
+interface SettingSchema { type?: string | string[]; description?: string; enum?: unknown[] }
+interface DriverInfo { id: string; settings_schema: { properties?: Record<string, SettingSchema> } | null }
+
+/** The OLT's driver settings, as a form generated from the driver's settings schema; keys the schema does not list are kept. */
+function DriverSettings({ olt, fields, onClose }: { olt: Olt; fields: [string, SettingSchema][]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const kind = (f: SettingSchema) => { const t = Array.isArray(f.type) ? f.type.find((x) => x !== 'null') : f.type; return t === 'boolean' ? 'boolean' : t === 'integer' || t === 'number' ? 'number' : 'string'; };
+  const [values, setValues] = useState<Record<string, string | boolean>>(() => Object.fromEntries(fields.map(([k, f]) => {
+    const v = olt.driver_settings?.[k];
+    return [k, kind(f) === 'boolean' ? v === true : v === undefined || v === null ? '' : String(v)];
+  })));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    const next: Record<string, unknown> = { ...(olt.driver_settings ?? {}) };
+    for (const [k, f] of fields) {
+      const v = values[k];
+      if (v === '' || v === undefined) delete next[k];
+      else next[k] = kind(f) === 'number' ? Number(v) : v;
+    }
+    try {
+      await api.patch(`/olts/${olt.id}`, { driver_settings: next }, olt.version);
+      void qc.invalidateQueries({ queryKey: ['olt', olt.id] });
+      toast('good', `Driver settings of ${olt.name} saved.`); onClose();
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Drawer open title={`Driver settings · ${olt.name}`} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" form="driver-settings" busy={busy}>Save</Button></>}>
+      <form id="driver-settings" onSubmit={submit}>
+        <p className="muted" style={{ marginTop: 0 }}>Settings of <span className="mono">{olt.driver_id}</span> for this OLT. Leave a field empty to use the driver’s default.</p>
+        {fields.map(([k, f]) => kind(f) === 'boolean' ? (
+          <div className="field" key={k}><label className="check"><input type="checkbox" checked={values[k] === true} onChange={(e) => setValues((x) => ({ ...x, [k]: e.target.checked }))} /> <span className="mono">{k}</span></label>
+            {f.description && <span className="hint">{f.description}</span>}</div>
+        ) : (
+          <div className="field" key={k}><label htmlFor={`ds-${k}`} className="mono">{k}</label>{f.description && <span className="hint" id={`ds-${k}-h`}>{f.description}</span>}
+            <input id={`ds-${k}`} className="input mono" type={kind(f) === 'number' ? 'number' : 'text'} aria-describedby={f.description ? `ds-${k}-h` : undefined}
+              value={String(values[k] ?? '')} onChange={(e) => setValues((x) => ({ ...x, [k]: e.target.value }))} /></div>
+        ))}
+        {err != null && <ErrorBox error={err} />}
+      </form>
+    </Drawer>
   );
 }
