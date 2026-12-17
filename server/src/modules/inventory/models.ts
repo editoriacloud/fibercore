@@ -159,3 +159,13 @@ export function modelRoutes(db: Database) {
     });
   };
 }
+
+/** GPON serial in vendor form (HWTC1A2B3C4D); the 16-hex form is converted. Null if not a GPON serial. */
+export function normalizeSerial(s: string): string | null {
+  const v = s.trim().toUpperCase().replace(/^([A-Z0-9]{4})-([0-9A-F]{8})$/, '$1$2');
+  if (/^[0-9A-F]{16}$/.test(v)) {
+    const vendor = Buffer.from(v.slice(0, 8), 'hex').toString('latin1');
+    return /^[A-Z0-9]{4}$/.test(vendor) ? vendor + v.slice(8) : null;
+  }
+  return /^[A-Z0-9]{4}[0-9A-F]{8}$/.test(v) ? v : null;
+}

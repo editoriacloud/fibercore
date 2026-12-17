@@ -2,7 +2,8 @@
  * Network (FC-P9-004 §2): the documented PON tree of one PON port (splitters,
  * their ports and the ONUs behind them), placing and moving ONUs and
  * splitters, and the ONUs whose reported PON port disagrees with the
- * documentation. Writes need odn:write on the PON port's OLT.
+ * documentation, and the physical plant: patch-panel ports, splices and
+ * fibre traces (routes/plant.tsx). Writes need odn:write on the PON port's OLT.
  */
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,10 +13,11 @@ import { useSession } from '../lib/session.tsx';
 import { t } from '../lib/i18n.ts';
 import type { Olt, Onu } from '../lib/types.ts';
 import { Badge, Button, Card, Confirm, Drawer, Empty, ErrorBox, Loading, PageHead, toast } from '../components/ui.tsx';
+import { Plant } from './plant.tsx';
 import { documentedOnus, OdnTreeView, splitters, SPLITTER_LOSS_DB, type PonTree, type TreeNode } from '../components/odn.tsx';
 
 const route = getRouteApi('/network');
-export interface NetworkSearch { olt?: string; port?: string; tab?: string }
+export interface NetworkSearch { olt?: string; port?: string; tab?: string; node?: string }
 
 interface Port { id: string; kind: string; name: string; onu_count: number; onus_online: number; max_onus: number | null; removed_at: string | null }
 interface Mismatch { onu_id: string; serial_number: string | null; external_ref: string | null; reported_pon_port: string | null; documented_pon_port: string | null }
@@ -39,9 +41,10 @@ export function Network() {
       <PageHead title={t('Network')} sub={t('Documented fibre: PON ports, splitters and the ONUs behind them')} actions={<Link className="btn" to="/map">{t('Open map')}</Link>} />
       <div className="tabs" role="tablist" aria-label={t('Network sections')}>
         <button type="button" role="tab" aria-selected={tab === 'tree'} onClick={() => set({ tab: undefined })}>{t('PON tree')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'plant'} onClick={() => set({ tab: 'plant' })}>{t('Panels and splices')}</button>
         <button type="button" role="tab" aria-selected={tab === 'mismatches'} onClick={() => set({ tab: 'mismatches' })}>{t('Mismatches')}{mism.data?.data.length ? <span className="n">{mism.data.data.length}</span> : null}</button>
       </div>
-      {tab === 'mismatches' ? <Mismatches q={mism} /> : (
+      {tab === 'plant' ? <Plant nodeId={s.node} onNode={(node) => set({ node })} /> : tab === 'mismatches' ? <Mismatches q={mism} /> : (
         <>
           <div className="toolbar card" style={{ marginBottom: 16 }}>
             <label htmlFor="net-olt">{t('OLT')}</label>

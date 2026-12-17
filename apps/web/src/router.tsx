@@ -17,10 +17,11 @@ import { t, tk } from './lib/i18n.ts';
 import type { NetworkSearch } from './routes/network.tsx';
 import type { MapSearch } from './routes/map.tsx';
 import type { FieldSearch } from './routes/field.tsx';
+import type { StockSearch } from './routes/stock.tsx';
 
 const TITLES: Record<string, string> = { '/': tk('Dashboard'), '/onus': tk('ONUs'), '/olts': tk('OLTs'), '/unconfigured': tk('Unconfigured ONUs'), '/alarms': tk('Alarms'), '/jobs': tk('Jobs'), '/olts/new': tk('Add OLT'), '/templates': tk('Service templates'),
   '/admin/users': tk('Users and roles'), '/admin/api-keys': tk('API keys'), '/admin/webhooks': tk('Webhooks'), '/admin/audit': tk('Audit log'), '/settings/alarms': tk('Alarm settings'), '/account': tk('My account'),
-  '/network': tk('Network'), '/map': tk('Map'), '/field': tk('Field') };
+  '/network': tk('Network'), '/map': tk('Map'), '/field': tk('Field'), '/stock': tk('Stock') };
 
 const root = createRootRoute({
   component: () => <Shell><Outlet /></Shell>,
@@ -50,18 +51,20 @@ const adminAudit = createRoute({ getParentRoute: () => root, path: '/admin/audit
 const settingsAlarms = createRoute({ getParentRoute: () => root, path: '/settings/alarms', component: lazyRouteComponent(() => import('./routes/settings-alarms.tsx'), 'SettingsAlarms') });
 const account = createRoute({ getParentRoute: () => root, path: '/account', component: lazyRouteComponent(() => import('./routes/account.tsx'), 'Account') });
 const network = createRoute({ getParentRoute: () => root, path: '/network', component: lazyRouteComponent(() => import('./routes/network.tsx'), 'Network'),
-  validateSearch: (s: Record<string, unknown>): NetworkSearch => pick(s, ['olt', 'port', 'tab'] as const, 40) });
+  validateSearch: (s: Record<string, unknown>): NetworkSearch => pick(s, ['olt', 'port', 'tab', 'node'] as const, 40) });
 const map = createRoute({ getParentRoute: () => root, path: '/map', component: lazyRouteComponent(() => import('./routes/map.tsx'), 'MapPage'),
   validateSearch: (s: Record<string, unknown>): MapSearch => pick(s, ['lat', 'lng', 'z', 'layers', 'sel', 'list'] as const, 60) });
 const field = createRoute({ getParentRoute: () => root, path: '/field', component: lazyRouteComponent(() => import('./routes/field.tsx'), 'Field'),
   validateSearch: (s: Record<string, unknown>): FieldSearch => pick(s, ['q', 'onu'] as const, 100) });
+const stock = createRoute({ getParentRoute: () => root, path: '/stock', component: lazyRouteComponent(() => import('./routes/stock.tsx'), 'Stock'),
+  validateSearch: (s: Record<string, unknown>): StockSearch => pick(s, ['tab', 'q', 'status', 'item_type', 'warehouse_id', 'item'] as const, 100) });
 const alarms = createRoute({ getParentRoute: () => root, path: '/alarms', component: Alarms,
   validateSearch: (s: Record<string, unknown>): { tab?: string; severity?: string } => pick(s, ['tab', 'severity'] as const, 40) });
 const jobs = createRoute({ getParentRoute: () => root, path: '/jobs', component: Jobs,
   validateSearch: (s: Record<string, unknown>): { job?: string; status?: string } => pick(s, ['job', 'status'] as const, 40) });
 
 export const router = createRouter({
-  routeTree: root.addChildren([dashboard, onus, onu, unconfigured, olts, oltNew, olt, templates, alarms, jobs, adminUsers, adminKeys, adminWebhooks, adminAudit, settingsAlarms, account, network, map, field]),
+  routeTree: root.addChildren([dashboard, onus, onu, unconfigured, olts, oltNew, olt, templates, alarms, jobs, adminUsers, adminKeys, adminWebhooks, adminAudit, settingsAlarms, account, network, map, field, stock]),
   defaultPreload: 'intent',
   scrollRestoration: true,
   // Every search value is a plain string: keep `?z=16` and `?q=12345` as typed

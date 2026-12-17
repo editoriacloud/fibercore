@@ -14,7 +14,8 @@ import { loadOnu } from '../inventory/index.ts';
 import { loadOlt } from '../inventory/olts.ts';
 import { assertTenantWide, canOnOlt, oltScope } from '../inventory/scope.ts';
 import { sendJob } from '../jobs/index.ts';
-import { ACTIONS, createProvision, normalizeSerial, type EngineDeps } from './engine.ts';
+import { normalizeSerial } from '../inventory/index.ts';
+import { ACTIONS, createProvision, type EngineDeps } from './engine.ts';
 
 const WAIT = { wait: { type: 'integer', minimum: 0, maximum: 60, default: 0 } } as const;
 const LOCATION = { type: 'object', additionalProperties: false, required: ['lat', 'lng'], properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 } } } as const;

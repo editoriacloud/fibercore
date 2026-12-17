@@ -13,7 +13,8 @@ import { catalogRoutes } from './catalog.ts';
 import { deleteOnu, discover, onuAction, provisionOnu } from './engine.ts';
 import { provisioningRoutes } from './routes.ts';
 
-export { createProvision, normalizeSerial, applyDiscovery } from './engine.ts';
+export { createProvision, applyDiscovery } from './engine.ts';
+export { normalizeSerial } from '../inventory/index.ts';
 export { resolveTemplate } from './catalog.ts';
 
 export const provisioningModule: FcModule = {

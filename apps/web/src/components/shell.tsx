@@ -70,6 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
       { to: '/network', label: tk('Fibre network'), icon: 'tree', perm: 'odn:read' },
       { to: '/map', label: tk('Map'), icon: 'map', perm: 'onu:read' },
       { to: '/field', label: tk('Field'), icon: 'phone', perm: 'onu:read' },
+      { to: '/stock', label: tk('Stock'), icon: 'box', perm: 'stock:read' },
     ] },
     { label: tk('Service'), items: [
       { to: '/templates', label: tk('Service templates'), icon: 'template', perm: 'template:read' },

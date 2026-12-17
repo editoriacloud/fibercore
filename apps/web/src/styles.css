@@ -337,9 +337,26 @@ dialog .dh { padding: 16px 18px 6px; } dialog .db { padding: 6px 18px 12px; colo
 .errbox p { margin: 4px 0 0; color: var(--text); }
 .errbox-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
 .errbox-foot:empty { display: none; }
-.table-scroll { overflow-x: auto; }
+.table-scroll { overflow-x: auto; position: relative; }
 .t tr.clickable { cursor: pointer; }
 .t tr.clickable:hover td { background: var(--surface-hover); }
+.timeline { list-style: none; margin: 0; padding: 0; border-inline-start: 2px solid var(--border); }
+.timeline li { position: relative; padding: 0 0 14px 14px; padding-inline-start: 14px; font-size: 13.5px; }
+.timeline li::before { content: ''; position: absolute; inset-inline-start: -8px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--primary); }
+.timeline time { font-size: 12px; }
+.input.sm { height: 28px; font-size: 12.5px; }
+.panel-h { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.port-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.port { all: unset; box-sizing: border-box; cursor: pointer; border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px; font-size: 12px; min-height: 48px; display: flex; flex-direction: column; gap: 2px; }
+.port[data-status="used"] { background: var(--surface-hover); border-color: var(--primary); }
+.port[data-status="damaged"] { border-style: dashed; border-color: var(--danger); }
+.port[data-status="reserved"] { border-style: dashed; }
+.port:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.port .pn { font-weight: 600; }
+.port .pl { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trace { list-style: none; margin: 0; padding: 0; }
+.trace li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.trace .k { min-width: 74px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; color: var(--text-2); }
 .linkish { all: unset; color: var(--primary); cursor: pointer; }
 .linkish:hover { text-decoration: underline; }
 .linkish:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }

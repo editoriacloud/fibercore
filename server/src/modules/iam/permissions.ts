@@ -35,7 +35,9 @@ export const PERMISSIONS = {
   'discovery:read': 'View unconfigured ONUs', 'discovery:authorize': 'Authorise or ignore discovered ONUs',
   'template:read': 'View service templates and profiles', 'template:write': 'Change service templates and profiles',
   // ODN (later module)
-  'odn:read': 'View the fibre network map', 'odn:write': 'Edit the fibre network map',
+  'odn:read': 'View the fibre network map, ODF ports and splices', 'odn:write': 'Edit the fibre network map, ODF ports and splices',
+  // Stock (Phase 10, D146: granted tenant-wide)
+  'stock:read': 'View warehouses, technicians, stock items and movements', 'stock:write': 'Receive, move, install and scrap stock; manage warehouses and technicians',
   // Faults
   'alarm:read': 'View alarms and incidents', 'alarm:ack': 'Acknowledge alarms and incidents', 'alarm:clear': 'Clear alarms',
   // Jobs
@@ -67,7 +69,7 @@ export const BUILTIN_ROLES: readonly { key: string; name: string; description: s
   { key: 'network_engineer', name: 'Network engineer', description: 'OLTs, profiles, templates, configuration, ODN and the ONU lifecycle.', permissions: [
     ...reads, 'site:write', 'olt:write', 'olt:sync', 'olt:cli', 'olt:backup', 'config:restore',
     'onu:provision', 'onu:update', 'onu:delete', 'onu:reboot', 'onu:suspend', 'onu:factory_reset', 'onu:diagnose',
-    'discovery:authorize', 'template:write', 'odn:write', 'alarm:ack', 'alarm:clear', 'job:cancel'] },
+    'discovery:authorize', 'template:write', 'odn:write', 'stock:write', 'alarm:ack', 'alarm:clear', 'job:cancel'] },
   { key: 'noc_operator', name: 'NOC operator', description: 'Read everything; act on alarms and incidents; diagnostics; ONU reboot.', permissions: [
     ...reads, 'alarm:ack', 'alarm:clear', 'onu:diagnose', 'onu:reboot', 'olt:sync'] },
   { key: 'provisioning_agent', name: 'Provisioning agent', description: 'Discover, authorise and manage ONUs; read inventory.', permissions: [
@@ -75,9 +77,11 @@ export const BUILTIN_ROLES: readonly { key: string; name: string; description: s
     'onu:provision', 'onu:update', 'onu:reboot', 'onu:suspend', 'onu:diagnose'] },
   { key: 'field_technician', name: 'Field technician', description: 'ONU read and authorise within scope; ODN edit.', permissions: [
     'site:read', 'olt:read', 'onu:read', 'onu:diagnose', 'onu:reboot', 'discovery:read', 'discovery:authorize', 'onu:provision',
-    'template:read', 'odn:read', 'odn:write', 'alarm:read', 'job:read'] },
+    'template:read', 'odn:read', 'odn:write', 'stock:read', 'alarm:read', 'job:read'] },
+  { key: 'storekeeper', name: 'Storekeeper', description: 'Warehouses, technicians and stock movements.', permissions: [
+    'site:read', 'olt:read', 'onu:read', 'odn:read', 'stock:read', 'stock:write'] },
   { key: 'planner', name: 'Planner', description: 'ODN/GIS editing and reports.', permissions: [
-    'site:read', 'olt:read', 'onu:read', 'odn:read', 'odn:write', 'report:read', 'report:write', 'alarm:read'] },
+    'site:read', 'olt:read', 'onu:read', 'odn:read', 'odn:write', 'stock:read', 'report:read', 'report:write', 'alarm:read'] },
   { key: 'auditor', name: 'Auditor', description: 'Read-only access plus the audit log.', permissions: [...reads, 'audit:read'] },
   { key: 'reseller', name: 'Reseller', description: 'ONU lifecycle within delegated resources.', permissions: [
     'onu:read', 'onu:provision', 'onu:update', 'onu:suspend', 'onu:reboot', 'onu:diagnose', 'discovery:read', 'discovery:authorize', 'template:read', 'job:read', 'alarm:read'] },

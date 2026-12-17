@@ -19,7 +19,7 @@ import {
   DriverError, KeyedMutex, PlanExecutor,
   type ActionRunner, type ExecutionStore, type OnuAction, type OnuConfigSnapshot, type OnuTarget, type Plan, type PlanAction, type PlanningContext, type ProvisionIntent, type ResourceUse, type StepRecord,
 } from '../drivers/sdk.ts';
-import { matchModel, setOnuOperState } from '../inventory/index.ts';
+import { linkStockBySerial, matchModel, normalizeSerial, setOnuOperState } from '../inventory/index.ts';
 import { globToRegExp } from '../inventory/models.ts';
 import { resolveTemplate, type ServiceIntent } from './catalog.ts';
 
@@ -28,16 +28,6 @@ export interface EngineDeps extends ServiceDeps { registry: DriverRegistry }
 // ---------------------------------------------------------------------------
 // Serials, positions, pools
 // ---------------------------------------------------------------------------
-
-/** GPON serial in vendor form (HWTC1A2B3C4D); the 16-hex form is converted. Null if not a GPON serial. */
-export function normalizeSerial(s: string): string | null {
-  const v = s.trim().toUpperCase().replace(/^([A-Z0-9]{4})-([0-9A-F]{8})$/, '$1$2');
-  if (/^[0-9A-F]{16}$/.test(v)) {
-    const vendor = Buffer.from(v.slice(0, 8), 'hex').toString('latin1');
-    return /^[A-Z0-9]{4}$/.test(vendor) ? vendor + v.slice(8) : null;
-  }
-  return /^[A-Z0-9]{4}[0-9A-F]{8}$/.test(v) ? v : null;
-}
 
 type PortRow = { id: string; shelf: number; slot: number; port: number; technology: string; name: string };
 const ponOf = (p: PortRow) => ({ frame: p.shelf, slot: p.slot, port: p.port });
@@ -205,6 +195,7 @@ export async function createProvision(tx: Tx, deps: EngineDeps, r: ProvisionRequ
     throw e;
   }
   await sql`UPDATE prov.resource_allocation SET onu_id = ${onuId} WHERE olt_id = ${r.oltId} AND resource_type = 'onu_id' AND scope_key = ${ponKey(port)} AND resource_value = ${index}`.execute(tx);
+  await linkStockBySerial(tx, r.tenantId, 'onu', serial, onuId, r.actor);
   await sql`INSERT INTO prov.onu_service_state (onu_id, tenant_id, template_version_id, intent, intent_hash) VALUES (${onuId}, ${r.tenantId}, ${intent.template_version_id}, ${JSON.stringify(intent)}::jsonb, ${hash})`.execute(tx);
   const job = await enqueue(tx, { ...base, kind: 'onu.provision', target: { type: 'onu', id: onuId }, maxAttempts: 2,
     input: { onu_id: onuId, unauthorized_onu_id: r.unauthorizedId ?? null, expected_onu_id: r.expectedId ?? null, warnings } });
