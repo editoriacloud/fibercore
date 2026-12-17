@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-003 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Proposed** (D148–D152) |
+| Status    | **Approved 2026-12-17** (D148–D152) |
 | Date      | 2026-12-17 |
 | Inputs    | Project brief (documentation list), all phase documents, the code as built at FC-P10-002 |
 | Artifacts | [`docs/guides/`](../guides/README.md): index, BRD, deployment guide, operations manual, administrator manual, user manual, security guide, developer guide, driver SDK guide, plugin and integration guide, testing guide, diagrams. Fix to [FC-P3-001](../phase-3/01-database-design.md) diagrams |

@@ -198,7 +198,7 @@ export async function createProvision(tx: Tx, deps: EngineDeps, r: ProvisionRequ
   await linkStockBySerial(tx, r.tenantId, 'onu', serial, onuId, r.actor);
   await sql`INSERT INTO prov.onu_service_state (onu_id, tenant_id, template_version_id, intent, intent_hash) VALUES (${onuId}, ${r.tenantId}, ${intent.template_version_id}, ${JSON.stringify(intent)}::jsonb, ${hash})`.execute(tx);
   const job = await enqueue(tx, { ...base, kind: 'onu.provision', target: { type: 'onu', id: onuId }, maxAttempts: 2,
-    input: { onu_id: onuId, unauthorized_onu_id: r.unauthorizedId ?? null, expected_onu_id: r.expectedId ?? null, warnings } });
+    input: { onu_id: onuId, unauthorized_onu_id: r.unauthorizedId ?? null, expected_onu_id: r.expectedId ?? null, index_requested: r.onuIndex !== undefined, warnings } });
   if (r.unauthorizedId) await sql`UPDATE prov.unauthorized_onu SET status = 'authorizing' WHERE id = ${r.unauthorizedId}`.execute(tx);
   if (r.expectedId) await sql`UPDATE prov.expected_onu SET status = 'matched', matched_onu_id = ${onuId}, matched_at = now(), job_id = ${job.id}, updated_at = now(), version = version + 1 WHERE id = ${r.expectedId}`.execute(tx);
   await emit(tx, { tenantId: r.tenantId, type: 'onu.provisioning_started', subjectType: 'onu', subjectId: onuId, data: { onu_id: onuId, olt_id: r.oltId, pon_port_id: port.id, onu_index: index, serial_number: serial, job_id: job.id, template_id: r.templateId, version_no: intent.version_no } });
@@ -249,6 +249,33 @@ function toProvisionIntent(intent: ServiceIntent, pon: { frame: number; slot: nu
  * for dry runs). Values the device reports as used (created outside FiberCore)
  * are never handed out.
  */
+/**
+ * D153: the ONU index reserved when the request arrived may already be taken on
+ * the device by an ONU FiberCore does not manage (configured on the CLI, not
+ * imported). Read the device at that index; a different serial there is a
+ * conflict. An index the operator chose is refused; an automatic one moves to
+ * the lowest index free both here and on the device. The ONU's own entry (a
+ * resumed job) is not a conflict.
+ */
+async function claimDeviceIndex(deps: EngineDeps, ctx: JobContext, conn: Connection, olt: { id: string; driver_settings: unknown }, onu: OnuRow, serial: string, requested: boolean): Promise<{ warning?: string }> {
+  const lc = conn.session!.lifecycle!;
+  const pon = ponOf(onu), scope = ponKey(onu), old = onu.onu_index;
+  const here = await lc.readOnuConfig({ pon, onu_id: old, serial });
+  if (!here.exists || !here.serial || normalizeSerial(here.serial) === normalizeSerial(serial)) return {};
+  if (requested) throw new Problem('resource_exhausted', `ONU index ${old} on PON ${scope} is used on the device by ${here.serial}, an ONU FiberCore does not manage. Choose another index, or import that ONU first.`);
+  const inv = conn.session!.inventory;
+  const used = inv?.readUsedResources ? (await inv.readUsedResources()).filter((u) => u.kind === 'onu_id' && u.scope_key === scope).map((u) => u.value) : [];
+  const pool = poolOf(deps.registry, conn.driver!.manifest.id, (olt.driver_settings ?? {}) as Record<string, unknown>, 'onu_id');
+  const next = await ctx.tx(async (tx) => {
+    const v = await allocate(tx, { tenantId: onu.tenant_id, oltId: onu.olt_id, kind: 'onu_id', scopeKey: scope, pool, onuId: onu.id, jobId: ctx.job.id, exclude: [...used, old] });
+    await sql`DELETE FROM prov.resource_allocation WHERE olt_id = ${onu.olt_id} AND resource_type = 'onu_id' AND scope_key = ${scope} AND resource_value = ${old} AND onu_id = ${onu.id}`.execute(tx);
+    await sql`UPDATE inv.onu SET onu_index = ${v}, updated_at = now(), version = version + 1 WHERE id = ${onu.id}`.execute(tx);
+    return v;
+  });
+  onu.onu_index = next;
+  return { warning: `ONU index ${old} on PON ${scope} is used on the device by ${here.serial}, which FiberCore does not manage; index ${next} was used instead. Import that ONU to manage it.` };
+}
+
 function planning(deps: EngineDeps, ctx: JobContext, olt: { id: string; driver_id: string | null; driver_settings: Record<string, unknown> }, fixed: Record<string, number>, onuId: string | null, conn?: Connection): PlanningContext {
   const taken = new Map<string, number[]>();
   let used: Promise<readonly ResourceUse[]> | null = null;
@@ -284,7 +311,7 @@ const asProblem = (e: unknown): unknown => (e instanceof DriverError ? driverPro
 // ---------------------------------------------------------------------------
 
 export async function provisionOnu(deps: EngineDeps, ctx: JobContext) {
-  const input = ctx.job.input as { onu_id?: string; unauthorized_onu_id: string | null; expected_onu_id: string | null; warnings?: string[]; dry?: { pon_port_id: string; serial: string; onu_index: number | null; description: string | null }; intent?: ServiceIntent };
+  const input = ctx.job.input as { onu_id?: string; unauthorized_onu_id: string | null; expected_onu_id: string | null; index_requested?: boolean; warnings?: string[]; dry?: { pon_port_id: string; serial: string; onu_index: number | null; description: string | null }; intent?: ServiceIntent };
   const ids = { unauthorized_onu_id: input.unauthorized_onu_id ?? null, expected_onu_id: input.expected_onu_id ?? null, job_id: ctx.job.id };
   // What to provision: the stored ONU, or (dry run) the request itself.
   let onu: OnuRow | undefined;
@@ -315,6 +342,13 @@ export async function provisionOnu(deps: EngineDeps, ctx: JobContext) {
     const lc = conn.session.lifecycle;
     if (!lc) { await fail('no lifecycle support'); throw new Problem('capability_not_supported', 'The OLT\'s driver cannot provision ONUs.'); }
     const serial = onu?.serial_number ?? input.dry!.serial;
+    const moved: string[] = [];
+    if (onu) {
+      try {
+        const r = await claimDeviceIndex(deps, ctx, conn, olt, onu, serial, input.index_requested === true);
+        if (r.warning) moved.push(r.warning);
+      } catch (e) { await fail((e as Error).message); throw asProblem(e); }
+    }
     const index = onu?.onu_index ?? input.dry?.onu_index ?? undefined;
     const pi = toProvisionIntent(intent, pon, serial, index, onu ? onu.description : input.dry!.description);
     let plan: Plan;
@@ -324,7 +358,7 @@ export async function provisionOnu(deps: EngineDeps, ctx: JobContext) {
     await ctx.progress(20);
     const target: OnuTarget = { pon, onu_id: index ?? plan.allocations.find((a) => a.kind === 'onu_id')?.value ?? 0, serial };
     const res = await runPlan(deps, ctx, conn, plan, () => lc.readOnuConfig(target));
-    const warnings = [...(input.warnings ?? []), ...res.warnings];
+    const warnings = [...(input.warnings ?? []), ...moved, ...res.warnings];
     if (res.status === 'dry_run') return { dry_run: true, onu_index: target.onu_id, plan: planView(plan), allocations: plan.allocations, intent, warnings };
 
     const result = { onu_id: onu!.id, onu_index: onu!.onu_index, steps: res.steps.map((s) => ({ id: s.step_id, status: s.status })), warnings };

@@ -125,6 +125,7 @@ Add the missing keys to each catalog. The web test suite fails if any catalog mi
 ```sh
 npm run build                          # web UI then server → server/dist/
 npm test                               # every package
+npm run typecheck                      # TypeScript, every package (server, web, sdk, driver-sdk, drivers)
 npm run verify                         # server/verify.sh: build, tests, end-to-end against the artefact, Docker if present
 (cd server/dist && zip -qr ../../deliverables/fibercore-<v>-release.zip .)
 git archive --format=zip --prefix=fibercore/ -o deliverables/fibercore-<v>-source.zip HEAD -- . ':(exclude)deliverables'

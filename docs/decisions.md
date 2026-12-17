@@ -151,8 +151,10 @@ Approved and proposed decisions. Any change to an approved decision needs a new 
 | D145 | 2026-12-17 | Provisioning or importing an ONU, or an OLT sync finding an SFP, installs the in-stock or issued item with that serial automatically; deleting an ONU does not return it. | P10-2 §8 | Approved |
 | D146 | 2026-12-17 | New permissions `stock:read`/`stock:write`, granted tenant-wide only for now; new Storekeeper role; engineers get `stock:write`, field technicians and planners `stock:read`. | P10-2 §8 | Approved |
 | D147 | 2026-12-17 | Fibre traces are computed on request through splices to panel ports or open ends, with a loss estimate using the optical-path constants. | P10-2 §8 | Approved |
-| D148 | 2026-12-17 | Manuals live in `docs/guides/` and describe the software as built; phase documents remain the design record; `docs/guides/README.md` maps the brief's documentation list. | P10-3 §4 | Proposed |
-| D149 | 2026-12-17 | Guides document only what is built and name designed-but-unbuilt features where readers look for them. | P10-3 §4 | Proposed |
-| D150 | 2026-12-17 | The plugin guide covers the real extension points (API, SDK, webhooks, realtime, drivers); no in-process loader for third-party code (D36). | P10-3 §4 | Proposed |
-| D151 | 2026-12-17 | A BRD derived from the brief, FC-P1-001 and SRS goals G1–G7, with each goal's current status stated honestly. | P10-3 §4 | Proposed |
-| D152 | 2026-12-17 | Mermaid diagrams are checked by rendering; the FC-P3-001 ER diagrams were reformatted to valid syntax, content unchanged. | P10-3 §4 | Proposed |
+| D148 | 2026-12-17 | Manuals live in `docs/guides/` and describe the software as built; phase documents remain the design record; `docs/guides/README.md` maps the brief's documentation list. | P10-3 §4 | Approved |
+| D149 | 2026-12-17 | Guides document only what is built and name designed-but-unbuilt features where readers look for them. | P10-3 §4 | Approved |
+| D150 | 2026-12-17 | The plugin guide covers the real extension points (API, SDK, webhooks, realtime, drivers); no in-process loader for third-party code (D36). | P10-3 §4 | Approved |
+| D151 | 2026-12-17 | A BRD derived from the brief, FC-P1-001 and SRS goals G1–G7, with each goal's current status stated honestly. | P10-3 §4 | Approved |
+| D152 | 2026-12-17 | Mermaid diagrams are checked by rendering; the FC-P3-001 ER diagrams were reformatted to valid syntax, content unchanged. | P10-3 §4 | Approved |
+| D153 | 2026-12-17 | Before planning, provisioning checks the reserved ONU index on the device; an unmanaged ONU there moves a system-chosen index to a free one with a warning, and refuses an operator-chosen index with `resource_exhausted`; drivers report used ONU ids per PON. | P10-4 §3 | Proposed |
+| D154 | 2026-12-17 | The OLT simulator keeps a persistent SSH host key per port in the data directory (0600), replaced only with `--new-host-key`. | P10-4 §3 | Proposed |

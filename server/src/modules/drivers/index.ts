@@ -3,13 +3,14 @@
  * Telnet / SNMP transports, managed sessions with device-command audit,
  * connection tests, OLT sync jobs and the scheduled sync.
  */
+import { dirname, join, resolve } from 'node:path';
 import type { FcModule } from '../../platform/modules.ts';
 import { enqueue } from '../../platform/jobs.ts';
 import { DriverRegistry } from './registry.ts';
 import { driverRoutes } from './routes.ts';
 import { scheduleSyncs, syncOlt, testConnection } from './service.ts';
 import { BUNDLED_DRIVERS, defaultHuaweiState, type HuaweiSimState } from './sdk.ts';
-import { startSimulator } from './simulator-server.ts';
+import { persistentHostKey, startSimulator } from './simulator-server.ts';
 
 export { DriverRegistry } from './registry.ts';
 export { connect, type Target } from './runtime.ts';
@@ -35,22 +36,25 @@ export const driversModule: FcModule = {
   commands: {
     'simulate-olt': {
       noDatabase: true,
-      help: 'Run a simulated Huawei MA5800 on SSH (and Telnet) for trying FiberCore without hardware: simulate-olt [--ssh-port 2222] [--telnet-port 2323] [--host 127.0.0.1] [--user admin] [--password admin] [--onus N] [--chaos]. --onus adds N ONUs (a few LOS, offline or weak) and 4 waiting for authorization; --chaos changes one ONU\'s state every 15 s.',
+      help: 'Run a simulated Huawei MA5800 on SSH (and Telnet) for trying FiberCore without hardware: simulate-olt [--ssh-port 2222] [--telnet-port 2323] [--host 127.0.0.1] [--user admin] [--password admin] [--onus N] [--chaos] [--key-dir DIR] [--new-host-key]. --onus adds N ONUs (a few LOS, offline or weak) and 4 waiting for authorization; --chaos changes one ONU\'s state every 15 s. The SSH host key is kept per port in FC_DATA_DIR/simulator (or --key-dir), so a restarted simulator is the same device; --new-host-key replaces it, as after a controller swap.',
       async run(_ctx, args) {
         const arg = (n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
         const state = defaultHuaweiState();
         const extra = Math.max(0, Math.min(4000, Number(arg('onus') ?? 0) || 0));
         if (extra) populate(state, extra);
+        const sshPort = Number(arg('ssh-port') ?? 2222);
+        const keyDir = arg('key-dir') ?? resolve(dirname(process.argv[1] ?? '.'), process.env.FC_DATA_DIR ?? 'data', 'simulator');
+        const key = persistentHostKey(join(keyDir, `ssh_host_rsa_${sshPort}.pem`), args.includes('--new-host-key'));
         const sim = await startSimulator({
-          host: arg('host') ?? '127.0.0.1', sshPort: Number(arg('ssh-port') ?? 2222), telnetPort: arg('telnet-port') ? Number(arg('telnet-port')) : null,
-          username: arg('user') ?? 'admin', password: arg('password') ?? 'admin', state,
+          host: arg('host') ?? '127.0.0.1', sshPort, telnetPort: arg('telnet-port') ? Number(arg('telnet-port')) : null,
+          username: arg('user') ?? 'admin', password: arg('password') ?? 'admin', state, hostKey: key.pem,
         });
         const chaos = args.includes('--chaos') && state.onus.length ? setInterval(() => {
           const o = state.onus[Math.floor(Math.random() * state.onus.length)]!;
           o.state = o.state === 'online' ? (Math.random() < 0.5 ? 'LOS' : 'offline') : 'online';
           if (o.state !== 'online') o.down_cause = o.state === 'LOS' ? 'LOS' : 'dying-gasp';
         }, 15_000) : null;
-        process.stdout.write(`simulated OLT ready: ssh port ${sim.sshPort}${sim.telnetPort ? `, telnet port ${sim.telnetPort}` : ''} (user ${arg('user') ?? 'admin'}). Ctrl-C to stop.\n`);
+        process.stdout.write(`simulated OLT ready: ssh port ${sim.sshPort}${sim.telnetPort ? `, telnet port ${sim.telnetPort}` : ''} (user ${arg('user') ?? 'admin'}), ${key.created ? 'new' : 'kept'} host key in ${keyDir}. Ctrl-C to stop.\n`);
         await new Promise<void>((r) => { process.once('SIGINT', r); process.once('SIGTERM', r); });
         if (chaos) clearInterval(chaos);
         await sim.close();

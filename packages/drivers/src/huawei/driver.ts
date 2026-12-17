@@ -151,7 +151,12 @@ export const huaweiDriver: Driver = {
         async readUsedResources() {
           let rows: ReturnType<typeof parseServicePorts> = [];
           try { rows = parseServicePorts(await cli.run(cmd`display service-port all`, P)); } catch (e) { if (!notThere(e, /no service|not exist/i)) throw e; }
-          return rows.map((r) => ({ kind: 'service_port', scope_key: 'olt', value: r.index }));
+          // ONU ids on every PON, including ONUs configured outside FiberCore, so a new ONU never takes one (D153).
+          const onus = await ontInfo();
+          return [
+            ...rows.map((r) => ({ kind: 'service_port', scope_key: 'olt', value: r.index })),
+            ...onus.map((o) => ({ kind: 'onu_id', scope_key: `${o.pon.frame}/${o.pon.slot}/${o.pon.port}`, value: o.onu_id })),
+          ];
         },
       },
       lifecycle: createHuaweiLifecycle(readOnuConfig),

@@ -49,6 +49,8 @@ Create test users with `must_change_password: false`, or every call answers "cha
 
 `node server/dist/server.js simulate-olt --ssh-port 2222 --onus 300 [--chaos]` runs a simulated Huawei MA5800 over SSH (and Telnet with `--telnet-port`). It has boards, PON ports, SFPs, profiles, 300 ONUs (some LOS, offline or weak), 4 ONUs waiting for authorization, and `--chaos` changes an ONU's state every 15 seconds. Add it in the UI as an OLT at `127.0.0.1:2222` with user `admin`, password `admin`. Tests use the same simulator in-process.
 
+The simulator keeps its SSH host key per port in `<data dir>/simulator/ssh_host_rsa_<port>.pem` (mode 0600; `--key-dir` to choose the folder), so restarting it does not trip FiberCore's pinned host key (D80, D154). `--new-host-key` makes a new one, as a replaced OLT would; clear the OLT's pinned key afterwards (`DELETE /olts/{id}/ssh-host-key`).
+
 ## 4. Browser checks
 
 Start a server with a database and an administrator, then:
@@ -63,10 +65,13 @@ Without flags it sweeps every page (light, dark, phone) for accessibility, conso
 
 Playwright with Chromium is needed (`require('playwright')`).
 
+The browser run leaves no test OLT behind (the wizard flow removes its OLT and imported ONUs through the API). When a check fails it reports what the page showed (alerts and form errors), the last browser console errors, and API requests of that step that failed or never finished, and with `--shots` saves `fail-<layout>-<check>.png`.
+
 ## 5. Full verification before a release
 
 ```sh
 npm test                                  # all packages
+npm run typecheck                         # TypeScript, every package, no emit
 cd docs/phase-4/openapi && npx -y @redocly/cli@1 lint fibercore-v1.yaml && cd -
 FC_VERIFY_DOCKER=0 npm run verify         # or with Docker available, drop FC_VERIFY_DOCKER=0
 ```
@@ -75,4 +80,4 @@ FC_VERIFY_DOCKER=0 npm run verify         # or with Docker available, drop FC_VE
 
 ## 6. Results of the current release
 
-The figures for each step are in its write-up (e.g. [FC-P10-002 §verification](../phase-10/02-physical-plant-and-stock.md)). At Phase 10 step 2: 158 server tests, 35 web tests, 6 SDK tests, the driver SDK and driver suites, contract test and lint clean, 128 browser checks (`--plant`) and 132 (`--field`), and `verify.sh` passing 14/14 end-to-end checks.
+The figures for each step are in its write-up, and the latest full run is in [PROGRESS.md](../../PROGRESS.md#3-verification). At Phase 10 step 4: 160 server tests, 37 driver SDK, 10 driver, 6 SDK and 35 web tests; `npm run typecheck` clean in all five packages; the API document lints clean; 157 browser checks with every flag (`--authorize --changes --wizard --admin --hook --field --plant`), twice in a row; and `verify.sh` passing 14/14 end-to-end checks.

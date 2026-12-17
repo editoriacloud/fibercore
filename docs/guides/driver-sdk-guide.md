@@ -98,7 +98,7 @@ A `Plan` has a `kind` (`onu.provision`, `onu.delete`, `onu.reboot` …), `olt_id
 
 Rules:
 
-- Allocate pool values (ONU ids, service-port indexes, gemports) with `ctx.allocate(kind, scopeKey, preferred?)`, never by guessing. Declare the pools in `manifest.resource_pools`. Report values already used on the device through `inventory.readUsedResources()` so allocation never collides with configuration made outside FiberCore.
+- Allocate pool values (ONU ids, service-port indexes, gemports) with `ctx.allocate(kind, scopeKey, preferred?)`, never by guessing. Declare the pools in `manifest.resource_pools`. Report values already used on the device through `inventory.readUsedResources()` so allocation never collides with configuration made outside FiberCore. Report ONU ids per PON (`kind: 'onu_id'`, `scope_key: 'frame/slot/port'`) as well as service-port indexes: before provisioning, the core reads the ONU at the reserved index and, if the device has a different, unmanaged ONU there, moves to a free index with a warning, or refuses with `resource_exhausted` when the operator chose that index (D153).
 - Every step that changes the device has a compensation that undoes it.
 - Throw `DriverError` with a precise code: `invalid_parameter`, `unsupported`, `resource_exhausted`, `command_rejected`, `verify_failed`, `device_unreachable`, `auth_failed`, `timeout`, `device_busy`, `parse_error`. The core maps them to API problems and decides about retries (`retryable`).
 - Planning must not change the device. Reading is allowed but should be avoided: `ctx.known` holds profiles and used ONU ids the core already knows.

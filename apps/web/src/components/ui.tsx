@@ -158,7 +158,13 @@ export function Drawer({ open, title, onClose, children, footer }: { open: boole
     if (!open) return;
     const root = document.getElementById('app-shell');
     root?.setAttribute('inert', '');
-    const t = setTimeout(() => ref.current?.querySelector<HTMLElement>('[autofocus], input, select, textarea, button:not(.drawer-x)')?.focus() ?? ref.current?.focus(), 30);
+    // Move focus in once the drawer has painted, unless the user is already in it:
+    // a quick click into a field must not be pulled back to the first field mid-typing.
+    const t = setTimeout(() => {
+      const d = ref.current;
+      if (!d || d.contains(document.activeElement)) return;
+      (d.querySelector<HTMLElement>('[autofocus], input, select, textarea, button:not(.drawer-x)') ?? d).focus();
+    }, 30);
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
     document.addEventListener('keydown', key);
     return () => { clearTimeout(t); root?.removeAttribute('inert'); document.removeEventListener('keydown', key); };
