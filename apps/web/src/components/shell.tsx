@@ -113,7 +113,7 @@ export function Shell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          <div className="sidebar-foot">{me?.tenant.name}</div>
+          <div className="sidebar-foot"><span>{me?.tenant.name}</span><a href="/api/docs/" target="_blank" rel="noopener">{t('API reference')}</a></div>
         </aside>
         <div className="main">
           <header className="topbar">

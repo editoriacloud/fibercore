@@ -114,7 +114,9 @@ h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--text-2); t
 .nav .count.alert { background: #8f2324; color: #fff; }
 .collapsed .brand span, .collapsed .nav-group > span, .collapsed .nav a span, .collapsed .nav .count { display: none; }
 .collapsed .nav a { justify-content: center; }
-.sidebar-foot { margin-top: auto; padding: 12px 18px; font-size: 11.5px; color: var(--sidebar-text-2); border-top: 1px solid rgba(255,255,255,.06); }
+.sidebar-foot { margin-top: auto; padding: 12px 18px; font-size: 11.5px; color: var(--sidebar-text-2); border-top: 1px solid rgba(255,255,255,.06); display: flex; justify-content: space-between; gap: 8px; }
+.sidebar-foot a { color: var(--sidebar-text-2); }
+.sidebar-foot a:hover { color: var(--sidebar-text, #fff); }
 .collapsed .sidebar-foot { display: none; }
 
 .main { min-width: 0; display: flex; flex-direction: column; }

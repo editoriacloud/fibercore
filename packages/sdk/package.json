@@ -1,0 +1,24 @@
+{
+  "name": "@fibercore/sdk",
+  "version": "0.9.0-dev",
+  "private": true,
+  "type": "module",
+  "description": "FiberCore API client for TypeScript and JavaScript: types generated from the OpenAPI document, a small fetch client with no runtime dependencies.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
+    "yaml": "^2.9.1"
+  }
+}

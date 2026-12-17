@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P9-004 |
 | Phase     | 9 — Web UI |
-| Status    | **Submitted for approval** (D131–D137) |
+| Status    | **Approved 2026-12-17** (D131–D137) |
 | Date      | 2026-12-17 |
 | Inputs    | FC-P9-001 to FC-P9-003 (approved), UI/UX design FC-P6-001, API FC-P4-001, ODN and reports FC-P8-008, telemetry FC-P8-007 |
 | Artifacts | [`network.tsx`](../../apps/web/src/routes/network.tsx), [`map.tsx`](../../apps/web/src/routes/map.tsx), [`field.tsx`](../../apps/web/src/routes/field.tsx), [`components/odn.tsx`](../../apps/web/src/components/odn.tsx), [`lib/odn.ts`](../../apps/web/src/lib/odn.ts), [`lib/geo.ts`](../../apps/web/src/lib/geo.ts), [`lib/views.ts`](../../apps/web/src/lib/views.ts), [`lib/i18n.ts`](../../apps/web/src/lib/i18n.ts), [`i18n/`](../../apps/web/src/i18n), [`public/sw.js`](../../apps/web/public/sw.js), [`public/manifest.webmanifest`](../../apps/web/public/manifest.webmanifest), [`routes-me.ts`](../../server/src/modules/iam/routes-me.ts), [`280_ui_views.sql`](../../server/migrations/280_ui_views.sql), [`test/field-network.test.ts`](../../apps/web/test/field-network.test.ts) |

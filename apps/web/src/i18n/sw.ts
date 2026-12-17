@@ -3,6 +3,7 @@ const messages: Record<string, string> = {
   ", press to pause": ", bonyeza kusitisha",
   ", press to resume": ", bonyeza kuendelea",
   "API keys": "Funguo za API",
+  "API reference": "Marejeo ya API",
   "Actions": "Vitendo",
   "Add OLT": "Ongeza OLT",
   "Add an OLT and run a sync to import its ONUs.": "Ongeza OLT kisha usawazishe ili kuleta ONU zake.",

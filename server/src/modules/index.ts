@@ -11,11 +11,13 @@ import { webhooksModule } from './webhooks/index.ts';
 import { odnModule } from './odn/index.ts';
 import { searchModule, reportsModule } from './reports/index.ts';
 import { collectorModule } from './collector/index.ts';
+import { apiDocsModule } from './apidocs/index.ts';
 /**
  * Installed modules, in dependency order. Phase 8 adds one at a time
  * (FC-P7-001 §15): iam, audit, inventory, jobs, drivers, provisioning,
- * faults, telemetry, config, webhooks, odn, search, reports, collector.
+ * faults, telemetry, config, webhooks, odn, search, reports, collector;
+ * then apidocs (the API document and Swagger UI, FC-P10-001).
  */
 import type { FcModule } from '../platform/modules.ts';
 
-export const MODULES: readonly FcModule[] = [iamModule, auditModule, inventoryModule, jobsModule, driversModule, provisioningModule, faultsModule, telemetryModule, configModule, webhooksModule, odnModule, searchModule, reportsModule, collectorModule];
+export const MODULES: readonly FcModule[] = [iamModule, auditModule, inventoryModule, jobsModule, driversModule, provisioningModule, faultsModule, telemetryModule, configModule, webhooksModule, odnModule, searchModule, reportsModule, collectorModule, apiDocsModule];

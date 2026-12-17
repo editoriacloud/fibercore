@@ -1,0 +1,5 @@
+body { margin: 0; font-family: system-ui, sans-serif; }
+.fc-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; padding: 12px 20px; border-bottom: 1px solid #d9dee5; background: #f6f8fa; color: #1f2328; font-size: 14px; }
+.fc-head span { color: #4b5563; }
+.fc-head a { margin-inline-start: auto; color: #1a56b0; }
+.swagger-ui .information-container { padding-top: 8px; }
