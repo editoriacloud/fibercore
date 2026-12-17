@@ -29,6 +29,7 @@ const PATHS: Record<string, string> = {
   audit: 'M9 4h6v3H9zM6 6h12v15H6zM9 12h6M9 16h4',
   settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 13.7H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   template: 'M4 4h16v4H4zM4 12h7v8H4zM15 12h5M15 16h5M15 20h3',
+  key: 'M15 7a4 4 0 1 1-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0 1 15 7zM16 10h.01',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
 };
 
@@ -145,20 +146,24 @@ export function Drawer({ open, title, onClose, children, footer }: { open: boole
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
   useFocusReturn(open);
+  // Callers pass inline arrows; keep the latest in a ref so a parent re-render
+  // (a background refetch) never re-runs the effect and steals focus mid-typing.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!open) return;
     const root = document.getElementById('app-shell');
     root?.setAttribute('inert', '');
     const t = setTimeout(() => ref.current?.querySelector<HTMLElement>('[autofocus], input, select, textarea, button:not(.drawer-x)')?.focus() ?? ref.current?.focus(), 30);
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
     document.addEventListener('keydown', key);
     return () => { clearTimeout(t); root?.removeAttribute('inert'); document.removeEventListener('keydown', key); };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   // Portalled to <body>: the shell behind it is made inert, the drawer must not be inside it.
   return createPortal(
     <>
-      <div className="scrim on" onClick={onClose} />
+      <div className="scrim on" onClick={() => close.current()} />
       <div className="drawer on" role="dialog" aria-modal="true" aria-labelledby={id} ref={ref} tabIndex={-1}>
         <div className="drawer-head">
           <h2 id={id}>{title}</h2>

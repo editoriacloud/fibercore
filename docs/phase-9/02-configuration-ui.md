@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P9-002 |
 | Phase     | 9 — Web UI |
-| Status    | Draft for approval (D118–D123) |
+| Status    | **Approved 2026-12-17** (D118–D123) |
 | Date      | 2026-12-17 |
 | Inputs    | FC-P9-001 (increment 1, approved), UI/UX design FC-P6-001, API FC-P4-001, backend modules FC-P8-002 (inventory, drivers), FC-P8-003 (provisioning), FC-P8-004 (config backups) |
 | Artifacts | [`olt-wizard.tsx`](../../apps/web/src/routes/olt-wizard.tsx), [`templates.tsx`](../../apps/web/src/routes/templates.tsx), [`olt-backups.tsx`](../../apps/web/src/routes/olt-backups.tsx), [`onus.tsx`](../../apps/web/src/routes/onus.tsx) (bulk), [`onu-detail.tsx`](../../apps/web/src/routes/onu-detail.tsx) (edit), [`lib/rules.ts`](../../apps/web/src/lib/rules.ts), [`lib/bulk.ts`](../../apps/web/src/lib/bulk.ts), [`test/config.test.ts`](../../apps/web/test/config.test.ts), [`test/e2e.mjs`](../../apps/web/test/e2e.mjs) |

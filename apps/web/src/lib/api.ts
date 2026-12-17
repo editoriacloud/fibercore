@@ -93,6 +93,8 @@ export const api = {
   patch: <T>(path: string, body: unknown, version?: number) => request<T>('PATCH', path, { body, headers: version !== undefined ? { 'if-match': `"${version}"` } : {} }),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, { body }),
   del: <T>(path: string, query?: Query) => request<T>('DELETE', path, { query }),
+  /** DELETE with a JSON body (used where the server asks for the password again). */
+  delWith: <T>(path: string, body: unknown) => request<T>('DELETE', path, { body }),
 };
 
 /** Friendly text for a problem `code` (FC-P6-001 §8.4); the server's detail stays the specific part. */
