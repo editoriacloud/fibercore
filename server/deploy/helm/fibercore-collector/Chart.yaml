@@ -1,0 +1,10 @@
+apiVersion: v2
+name: fibercore-collector
+description: FiberCore remote collector - runs next to the OLTs, reaches the core outbound only, relays device sessions and forwards SNMP traps.
+type: application
+version: 0.9.0-dev
+appVersion: 0.9.0-dev
+kubeVersion: ">=1.29.0-0"
+keywords: [gpon, epon, olt, snmp, collector]
+annotations:
+  fibercore/design: "FC-P10-008, FC-P10-009, FC-P10-010"

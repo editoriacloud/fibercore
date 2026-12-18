@@ -27,6 +27,7 @@ FiberCore holds the keys to your access network: OLT credentials and the power t
 | 10 | Run `node server.js audit-verify` on a schedule and alert on failure | Detects tampering with the audit log |
 | 11 | Back up, and practise restores ([Operations manual](operations-manual.md) §3–4) | Ransomware and mistakes |
 | 12 | Update FiberCore and Node.js regularly | Bundled dependencies are fixed by new releases |
+| 13 | On Kubernetes, keep the Helm chart's defaults: non-root, read-only root file system, no capabilities, no service-account token, secrets as files. Give the master key through `secrets.existingSecret` (External Secrets, Vault), and enable `networkPolicy` | A compromised pod then has little to use, and the master key never sits in Helm values or release history |
 
 ## 2. How FiberCore protects data
 

@@ -1,0 +1,11 @@
+FiberCore collector {{ include "collector.fullname" . }} reports to {{ .Values.coreUrl }}.
+
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "collector.fullname" . }}
+
+In the core, Administration -> Collectors shows it online within a minute.
+Then choose it under "Reach it through" on each OLT it should reach.
+{{- if .Values.traps.enabled }}
+
+Point the OLTs' SNMP trap target at the traps Service:
+  kubectl -n {{ .Release.Namespace }} get svc {{ include "collector.fullname" . }}-traps
+{{- end }}

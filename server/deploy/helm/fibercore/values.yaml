@@ -1,0 +1,174 @@
+# FiberCore Helm chart (FC-P10-010). PostgreSQL 15+ is external: an operator
+# such as CloudNativePG, a managed service, or a VM. The app's database role
+# must NOT be a superuser (row-level security).
+
+image:
+  # Build it from a clone: docker build -f server/deploy/Dockerfile -t <registry>/fibercore:<tag> .
+  repository: fibercore
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# ---------------------------------------------------------------- configuration
+# The address users and webhooks see (https in production), e.g. https://noc.example.net
+publicUrl: ""
+# small | standard | large: pool sizes and defaults (deployment guide §1).
+tier: standard
+# Trust X-Forwarded-* from the ingress controller.
+trustProxy: true
+logLevel: info
+# Extra non-secret environment for every FiberCore container, e.g. FC_CONFIG_BACKUP_HOURS: "12".
+env: {}
+
+# ---------------------------------------------------------------- secrets
+# Mounted as files and passed as *_FILE variables. Give either existingSecret
+# (recommended: created by you, External Secrets, Vault ...) or the values
+# below, which the chart puts in a Secret it keeps on uninstall.
+# The chart never generates FC_MASTER_KEY: losing it loses every stored OLT
+# credential. Create one with: docker run --rm fibercore node server.js keygen
+secrets:
+  existingSecret: ""
+  # Key names inside the Secret. Leave an optional one empty when it is not there.
+  keys:
+    databaseUrl: DATABASE_URL
+    masterKey: FC_MASTER_KEY
+    databaseSessionUrl: ""     # set when DATABASE_URL goes through PgBouncer in transaction mode
+    metricsToken: ""           # bearer token for /metrics
+  # Used only without existingSecret.
+  databaseUrl: ""              # postgres://fibercore:<password>@<host>:5432/fibercore
+  masterKey: ""
+  databaseSessionUrl: ""
+  metricsToken: ""
+
+# ---------------------------------------------------------------- migrations
+migrations:
+  # job:   a Helm hook Job runs `node server.js migrate` before install and
+  #        upgrade; pods wait until the schema matches their version.
+  # start: every pod migrates when it starts (advisory lock), for tools that
+  #        do not run Helm hooks.
+  mode: job
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+  resources:
+    requests: { cpu: 100m, memory: 160Mi }
+    limits: { memory: 384Mi }
+
+# ---------------------------------------------------------------- workloads
+# One Deployment per entry. Roles: api, worker, poller, scheduler (the
+# scheduler elects one leader in PostgreSQL, so several replicas are safe).
+# Split further by adding entries, e.g. a separate `poller` for SNMP traps.
+workloads:
+  api:
+    enabled: true
+    roles: [api]
+    replicas: 2
+    # API processes per pod (FC_API_PROCESSES); give the pod that many CPUs.
+    apiProcesses: 1
+    resources:
+      requests: { cpu: 250m, memory: 256Mi }
+      limits: { memory: 768Mi }
+    env: {}
+    podAnnotations: {}
+    podLabels: {}
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+    topologySpreadConstraints: []
+    # FC_DATA_DIR volume (any volume source); default an emptyDir.
+    dataVolume: {}
+  jobs:
+    enabled: true
+    roles: [worker, poller, scheduler]
+    replicas: 2
+    # FC_WORKER_CONCURRENCY; empty = the tier default.
+    workerConcurrency: ""
+    resources:
+      requests: { cpu: 250m, memory: 256Mi }
+      limits: { memory: 1Gi }
+    env: {}
+    podAnnotations: {}
+    podLabels: {}
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+    topologySpreadConstraints: []
+    dataVolume: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+# Longer than FC_SHUTDOWN_TIMEOUT_MS (30 s) plus the preStop pause.
+terminationGracePeriodSeconds: 45
+# Pause before SIGTERM so the endpoint is removed from Services first.
+preStopSleepSeconds: 5
+
+probes:
+  startup: { periodSeconds: 5, failureThreshold: 120 }   # up to 10 min while a migration Job runs
+  readiness: { periodSeconds: 10, timeoutSeconds: 3, failureThreshold: 3 }
+  liveness: { periodSeconds: 15, timeoutSeconds: 3, failureThreshold: 4 }
+
+# ---------------------------------------------------------------- networking
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  # With more than one api pod, clients that fall back to long-polling need
+  # session affinity at the ingress, e.g. for ingress-nginx:
+  #   nginx.ingress.kubernetes.io/affinity: cookie
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  annotations: {}
+  hosts:
+    - host: noc.example.net
+      paths: [{ path: /, pathType: Prefix }]
+  tls: []
+  #  - secretName: noc-tls
+  #    hosts: [noc.example.net]
+
+# SNMP traps from OLTs (UDP). Received by the workload with the poller role.
+# Behind NAT or on another network, use a remote collector instead.
+traps:
+  enabled: false
+  workload: jobs
+  type: LoadBalancer
+  port: 162
+  externalTrafficPolicy: Local    # keeps the OLT's source address
+  annotations: {}
+
+networkPolicy:
+  enabled: false
+  # Who may reach the api pods; empty = anyone (the ingress controller must be allowed).
+  apiFrom: []
+  #  - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }
+
+# ---------------------------------------------------------------- operations
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+autoscaling:
+  api:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}

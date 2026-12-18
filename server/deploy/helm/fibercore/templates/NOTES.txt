@@ -1,0 +1,21 @@
+FiberCore {{ .Chart.AppVersion }} is installed as release {{ .Release.Name }}.
+
+{{- if eq .Values.migrations.mode "job" }}
+Migrations ran in the Job {{ include "fibercore.fullname" . }}-migrate before the pods started.
+{{- end }}
+
+Check it:
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+First sign-in: create the first administrator with the one-time setup token:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "fibercore.fullname" . }}-api -- node server.js setup-token
+then open {{ default "the ingress address" .Values.publicUrl }} and follow the setup page.
+{{- if not .Values.publicUrl }}
+
+Set publicUrl (https://...) so links in e-mails, webhooks and the API document are right.
+{{- end }}
+{{- if and (gt (int .Values.workloads.api.replicas) 1) .Values.ingress.enabled (not .Values.ingress.annotations) }}
+
+More than one api pod: enable session affinity on the ingress for clients that fall back to long-polling (see values.yaml, ingress.annotations).
+{{- end }}

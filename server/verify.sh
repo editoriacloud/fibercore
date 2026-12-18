@@ -4,11 +4,13 @@
 #   2. copy dist/ to an empty folder (no node_modules anywhere) and run the
 #      end-to-end checks against a real PostgreSQL as a NON-superuser
 #   3. if Docker is available: build the image, run the compose stack, probe it
+#   4. if helm is available: lint both charts, validate them with kubeconform
+#      (when installed), and run what the charts render (deploy/helm/verify-chart.mjs)
 #
 # Needs: Node 22+, and FC_VERIFY_ADMIN_URL (a role that may create databases
 # and roles, e.g. postgres://postgres@/postgres via a local socket) or a local
 # PostgreSQL reachable with `sudo -u postgres psql`. Set FC_VERIFY_DOCKER=0 to skip Docker,
-# FC_VERIFY_PG_CLIENT= to build the image without the PostgreSQL client (no Alpine mirror).
+# FC_VERIFY_HELM=0 to skip the charts (HELM=/path/to/helm if not on PATH), FC_VERIFY_PG_CLIENT= to build the image without the PostgreSQL client (no Alpine mirror).
 set -euo pipefail
 cd "$(dirname "$0")"
 REPO_ROOT=$(cd .. && pwd)
@@ -73,6 +75,25 @@ if [[ "${FC_VERIFY_DOCKER:-1}" == 1 ]] && docker info >/dev/null 2>&1; then
   echo "PASS compose: app healthy behind docker HEALTHCHECK, graceful stop exit 0"
 else
   echo "== 3. skipped (Docker not available or FC_VERIFY_DOCKER=0)"
+fi
+HELM=${HELM:-helm}
+if [[ "${FC_VERIFY_HELM:-1}" == 1 ]] && "$HELM" version >/dev/null 2>&1; then
+  echo "== 4. Helm charts"
+  "$HELM" lint deploy/helm/fibercore --set secrets.databaseUrl=postgres://x@db/x --set secrets.masterKey=x
+  "$HELM" lint deploy/helm/fibercore-collector --set coreUrl=https://noc.example.net --set token.value=x
+  if kubeconform -v >/dev/null 2>&1; then
+    { "$HELM" template fc deploy/helm/fibercore --kube-version 1.29.0 --set secrets.existingSecret=s --set secrets.keys.metricsToken=m \
+        --set ingress.enabled=true --set traps.enabled=true --set networkPolicy.enabled=true --set autoscaling.api.enabled=true --set serviceMonitor.enabled=true
+      echo "---"
+      "$HELM" template c deploy/helm/fibercore-collector --kube-version 1.29.0 --set coreUrl=https://noc.example.net --set token.existingSecret=t --set networkPolicy.enabled=true
+    } | kubeconform -strict -summary -kubernetes-version 1.29.0 -schema-location default \
+        -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+  else echo "  kubeconform not installed: schema validation skipped"; fi
+  admin_psql -c "DROP DATABASE IF EXISTS fc_verify_chart" -c "CREATE DATABASE fc_verify_chart OWNER fc_verify"
+  HELM="$HELM" node deploy/helm/verify-chart.mjs "$WORK/app" "postgres://fc_verify:$PW@localhost/fc_verify_chart"
+  admin_psql -c "DROP DATABASE fc_verify_chart"
+else
+  echo "== 4. skipped (helm not available or FC_VERIFY_HELM=0)"
 fi
 admin_psql -c "DROP DATABASE fc_verify_unit" -c "DROP DATABASE fc_verify_e2e" -c "DROP ROLE fc_verify"
 echo "== ALL CHECKS PASSED"

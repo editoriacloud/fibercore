@@ -1,0 +1,13 @@
+apiVersion: v2
+name: fibercore
+description: FiberCore OSS, vendor-neutral GPON/EPON network management (API, workers, scheduler). PostgreSQL is external.
+type: application
+version: 0.9.0-dev
+appVersion: "0.9.0-dev"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/editoriacloud/fibercore
+sources:
+  - https://github.com/editoriacloud/fibercore
+keywords: [gpon, epon, olt, onu, nms, fibre]
+annotations:
+  fibercore/design: "FC-P7-001 §7.5, FC-P10-010"

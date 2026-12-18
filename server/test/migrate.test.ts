@@ -9,7 +9,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
-import { migrate, readMigrations, checkServer, type MigrationFile } from '../src/platform/migrate.ts';
+import { migrate, readMigrations, checkServer, pendingMigrations, type MigrationFile } from '../src/platform/migrate.ts';
 
 const url = process.env.FC_TEST_DATABASE_URL;
 const opts = { skip: url ? false : 'FC_TEST_DATABASE_URL not set' };
@@ -45,8 +45,11 @@ test('all migrations apply as a non-superuser, then is a no-op', opts, async () 
   const N = files.length;
   const c = await client();
   try {
+    assert.equal((await pendingMigrations(c, files)).length, N, 'everything is pending before the first run');
     const first = await migrate(c, files, quiet, { appVersion: 'test' });
     assert.equal(first.applied.length, N);
+    assert.deepEqual(await pendingMigrations(c, files), []);
+    assert.deepEqual(await pendingMigrations(c, [...files, { ...files[0]!, version: '999', name: '999_next.sql' }]), ['999_next.sql']);
     const second = await migrate(c, files, quiet);
     assert.equal(second.applied.length, 0);
     assert.equal(second.alreadyApplied, N);

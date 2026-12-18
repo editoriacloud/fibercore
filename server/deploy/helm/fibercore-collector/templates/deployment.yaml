@@ -1,0 +1,96 @@
+{{- include "collector.check" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "collector.fullname" . }}
+  labels:
+    {{- include "collector.labels" . | nindent 4 }}
+spec:
+  # One process per token (values.yaml): never two pods at once, even during an upgrade.
+  replicas: 1
+  strategy: { type: Recreate }
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "collector.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "collector.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      annotations:
+        checksum/token: {{ printf "%s/%s/%s" .Values.token.existingSecret .Values.token.key .Values.token.value | sha256sum }}
+        {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{ toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      containers:
+        - name: collector
+          image: {{ printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["node", "server.js"]
+          securityContext: {{ toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - { name: NODE_ENV, value: production }
+            - { name: PORT, value: "3000" }
+            - { name: FC_ROLE, value: collector }
+            - { name: LOG_LEVEL, value: {{ .Values.logLevel | quote }} }
+            - { name: FC_COLLECTOR_CORE_URL, value: {{ .Values.coreUrl | quote }} }
+            - { name: FC_COLLECTOR_TOKEN_FILE, value: /var/run/secrets/fibercore/FC_COLLECTOR_TOKEN }
+            - { name: FC_DATA_DIR, value: /var/lib/fibercore }
+            - { name: FC_SNMP_TRAP_PORT, value: "1162" }
+            {{- range $k, $v := .Values.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          ports:
+            - { name: http, containerPort: 3000, protocol: TCP }
+            - { name: traps, containerPort: 1162, protocol: UDP }
+          startupProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          resources: {{ toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: token, mountPath: /var/run/secrets/fibercore, readOnly: true }
+            - { name: data, mountPath: /var/lib/fibercore }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: token
+          secret:
+            secretName: {{ include "collector.secretName" . }}
+            defaultMode: 0440
+            items:
+              - { key: {{ .Values.token.key }}, path: FC_COLLECTOR_TOKEN }
+        - name: data
+          {{- if .Values.dataVolume }}
+          {{- toYaml .Values.dataVolume | nindent 10 }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 64Mi }
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{ toYaml . | nindent 8 }}
+      {{- end }}

@@ -123,7 +123,7 @@ The database still restores, and everything works except what was encrypted: OLT
 
 Migrations only add (expand/contract), so the previous version still runs on the new schema: rolling restarts are safe, and **rolling back means deploying the previous release** — the schema is never rolled back. A migration that was already applied must never be edited; the server refuses to start if a checksum changes.
 
-For split roles, run `node server.js migrate` once from the pipeline, with `FC_MIGRATE_ON_START=false` on the services.
+For split roles, run `node server.js migrate` once from the pipeline, with `FC_MIGRATE_ON_START=false` on the services. They wait (up to 10 minutes) until the schema they need is there, so the order does not matter. On Kubernetes the Helm chart does this for you: `helm upgrade` runs the migration Job first (deployment guide §8).
 
 ## 6. Data retention
 

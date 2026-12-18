@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-009 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Proposed** (D177–D183) |
+| Status    | **Approved 2026-12-18** (D177–D183) |
 | Date      | 2026-12-18 |
 | Inputs    | FC-P7-001 §8 (collector design), FC-P8-008 (collector registration and traps), D106 (polling deferred) |
 | Artifacts | [`server/src/modules/collector/relay.ts`](../../server/src/modules/collector/relay.ts), [`executor.ts`](../../server/src/modules/collector/executor.ts), [`wire.ts`](../../server/src/modules/collector/wire.ts), [`agent.ts`](../../server/src/modules/collector/agent.ts), [`drivers/runtime.ts`](../../server/src/modules/drivers/runtime.ts), [`platform/listen.ts`](../../server/src/platform/listen.ts), migration [`330_collector_calls.sql`](../../server/migrations/330_collector_calls.sql), the web page [`admin-collectors.tsx`](../../apps/web/src/routes/admin-collectors.tsx), tests in [`module8.test.ts`](../../server/test/module8.test.ts) and [`crypto.test.ts`](../../server/test/crypto.test.ts), the release check in [`verify/e2e.mjs`](../../server/verify/e2e.mjs) |

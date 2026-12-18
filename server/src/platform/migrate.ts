@@ -93,6 +93,15 @@ export async function migrate(client: Client, files: readonly MigrationFile[], l
   }
 }
 
+/** Migrations of this build that the database does not have yet (all of them before the first run). */
+export async function pendingMigrations(client: Client, files: readonly MigrationFile[]): Promise<string[]> {
+  const { rows: t } = await client.query<{ ok: boolean }>(`SELECT to_regclass('public.fc_schema_migrations') IS NOT NULL AS ok`);
+  if (!t[0]!.ok) return files.map((f) => f.name);
+  const { rows } = await client.query<{ version: string }>('SELECT version FROM public.fc_schema_migrations');
+  const applied = new Set(rows.map((r) => r.version));
+  return files.filter((f) => !applied.has(f.version)).map((f) => f.name);
+}
+
 export interface ServerCheck { readonly version: number; readonly superuser: boolean; readonly problems: readonly string[] }
 
 /**

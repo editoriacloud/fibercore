@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["image", "coreUrl", "token"],
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": ["repository"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "coreUrl": { "type": "string", "pattern": "^(|https?://[^/\\s]+.*)$" },
+    "logLevel": { "enum": ["fatal", "error", "warn", "info", "debug", "trace"] },
+    "env": {
+      "type": "object",
+      "additionalProperties": { "type": ["string", "number", "boolean"] },
+      "propertyNames": { "not": { "enum": ["FC_ROLE", "FC_COLLECTOR_CORE_URL", "FC_COLLECTOR_TOKEN", "FC_COLLECTOR_TOKEN_FILE", "FC_DATA_DIR", "FC_SNMP_TRAP_PORT", "PORT", "DATABASE_URL", "FC_MASTER_KEY"] } }
+    },
+    "token": {
+      "type": "object",
+      "required": ["key"],
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "key": { "type": "string", "minLength": 1 },
+        "value": { "type": "string" }
+      }
+    },
+    "traps": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "type": { "enum": ["LoadBalancer", "NodePort", "ClusterIP"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "externalTrafficPolicy": { "enum": ["Local", "Cluster"] }
+      }
+    },
+    "terminationGracePeriodSeconds": { "type": "integer", "minimum": 35 }
+  }
+}

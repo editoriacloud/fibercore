@@ -1,0 +1,40 @@
+{{/* Names and labels (the core chart's conventions, FC-P10-010 D191). */}}
+{{- define "collector.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "collector.fullname" -}}
+{{- if .Values.fullnameOverride -}}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default .Chart.Name .Values.nameOverride -}}
+{{- if contains $name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "collector.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "collector.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- define "collector.labels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{ include "collector.selectorLabels" . }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/part-of: fibercore
+app.kubernetes.io/component: collector
+{{- end -}}
+
+{{- define "collector.secretName" -}}
+{{- default (printf "%s-token" (include "collector.fullname" .)) .Values.token.existingSecret -}}
+{{- end -}}
+
+{{- define "collector.check" -}}
+{{- if not .Values.coreUrl }}{{ fail "coreUrl is required: the core's address, e.g. https://noc.example.net" }}{{ end -}}
+{{- if and (not .Values.token.existingSecret) (not .Values.token.value) }}{{ fail "set token.existingSecret, or token.value (the token shown when the collector was registered)" }}{{ end -}}
+{{- end -}}

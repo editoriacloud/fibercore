@@ -21,7 +21,7 @@ fibercore/
 │   │                       faults, telemetry, config, webhooks, odn, reports, collector, apidocs
 │   ├── migrations/         forward-only SQL migrations (000_… to 290_…)
 │   ├── test/               node:test suites (+ helpers/)
-│   ├── deploy/             Dockerfile, compose, systemd, proxies, env.example
+│   ├── deploy/             Dockerfile, compose, systemd, proxies, Helm charts, env.example
 │   ├── build.mjs           esbuild → dist/server.js, dist/apidocs/openapi.json, migrations, public/
 │   └── verify.sh           full verification of the built artefact
 ├── apps/web/               React 19 + Vite + TanStack Router/Query single-page app

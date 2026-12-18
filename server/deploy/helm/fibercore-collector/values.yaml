@@ -1,0 +1,75 @@
+# FiberCore remote collector chart (FC-P10-010). Install one release per
+# collector token, in the cluster (or namespace) next to the OLTs. The pod
+# connects out to the core; nothing needs to reach it except SNMP traps.
+#
+# Always ONE pod: the core relays a device session to the process that
+# registered the session key, and two pods with one token would race for
+# calls and replace each other's key. The Deployment uses Recreate.
+
+image:
+  # The same image as the core.
+  repository: fibercore
+  # Defaults to the chart's appVersion; keep it at the core's version.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# The core's public address, e.g. https://noc.example.net (required).
+coreUrl: ""
+logLevel: info
+# Extra non-secret environment, e.g. FC_DEVICE_HOST_ALLOW: "127.0.0.1".
+env: {}
+
+# The collector token shown once when the collector was registered in the
+# core (Administration -> Collectors). Mounted as a file (FC_COLLECTOR_TOKEN_FILE).
+token:
+  existingSecret: ""     # recommended
+  key: FC_COLLECTOR_TOKEN
+  value: ""              # used only without existingSecret; the chart keeps its Secret on uninstall
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 512Mi }
+
+# FC_DATA_DIR holds the session key (collector-key.json). An emptyDir is
+# enough: a new pod makes a new key and announces it with its next heartbeat.
+dataVolume: {}
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: [ALL] }
+
+terminationGracePeriodSeconds: 45
+probes:
+  startup: { periodSeconds: 5, failureThreshold: 24 }
+  readiness: { periodSeconds: 10, timeoutSeconds: 3, failureThreshold: 3 }
+  liveness: { periodSeconds: 15, timeoutSeconds: 3, failureThreshold: 4 }
+
+# SNMP traps from the OLTs (UDP 162 -> container 1162).
+traps:
+  enabled: true
+  type: LoadBalancer      # or NodePort, or ClusterIP behind your own UDP path
+  port: 162
+  externalTrafficPolicy: Local    # keeps the OLT's source address, which names the OLT
+  annotations: {}
+
+networkPolicy:
+  enabled: false
+  # Who may send traps; empty = anyone (OLTs usually come through a LoadBalancer).
+  trapsFrom: []

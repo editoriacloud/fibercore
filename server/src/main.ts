@@ -36,7 +36,7 @@ import { PgListener } from './platform/listen.ts';
 import { EventListener, OutboxDispatcher, type OutboxSink } from './platform/outbox.ts';
 import { RealtimeGateway, REALTIME_PATH, type RealtimeAuthorize } from './platform/realtime.ts';
 import { ClusterChild, childSpec, runPrimary } from './platform/cluster.ts';
-import { readMigrations, migrate, checkServer } from './platform/migrate.ts';
+import { readMigrations, migrate, checkServer, pendingMigrations } from './platform/migrate.ts';
 import { LeaderElector } from './platform/leader.ts';
 import { seal, open, keyId, hashPassword, verifyPassword } from './platform/crypto.ts';
 
@@ -123,10 +123,22 @@ async function start(cfg: Config) {
     const res = await runMigrations(cfg);
     state.migrations = `ok (${res.alreadyApplied + res.applied.length} applied, ${res.applied.length} this start)`;
   } else {
-    state.migrations = 'skipped';
+    // Someone else migrates (a Kubernetes Job, CI): never serve an older schema than this build needs.
     const c = new pg.Client({ connectionString: cfg.databaseSessionUrl!, application_name: 'fibercore-preflight' });
     await c.connect();
-    try { await preflight(c, cfg); } finally { await c.end(); }
+    try {
+      await preflight(c, cfg);
+      const files = readMigrations(resolve(APP_DIR, 'migrations'));
+      const until = Date.now() + 600_000;
+      for (let logged = false; ;) {
+        const pending = await pendingMigrations(c, files);
+        if (!pending.length) break;
+        if (Date.now() > until) { log('error', { pending }, 'migrations still missing after 10 minutes; run `node server.js migrate`'); process.exit(1); }
+        if (!logged) { log('info', { pending: pending.length, first: pending[0] }, 'FC_MIGRATE_ON_START=false: waiting for the migrations to be applied'); logged = true; }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    } finally { await c.end(); }
+    state.migrations = 'ok (applied elsewhere)';
   }
 
   const db = cfg.databaseUrl && !cfg.roles.has('collector')

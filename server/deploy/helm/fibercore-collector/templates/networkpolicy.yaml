@@ -1,0 +1,25 @@
+{{- if .Values.networkPolicy.enabled }}
+# Ingress only: the collector needs egress to the core and to every OLT, which
+# differ per site; restrict egress with your own policy if you need to.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "collector.fullname" . }}
+  labels:
+    {{- include "collector.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "collector.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    {{- if .Values.traps.enabled }}
+    - ports: [{ port: 1162, protocol: UDP }]
+      {{- with .Values.networkPolicy.trapsFrom }}
+      from: {{ toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    # Health probes come from the kubelet, which NetworkPolicy does not block on most CNIs.
+    - ports: [{ port: 3000, protocol: TCP }]
+      from: [{ podSelector: {} }]
+{{- end }}
