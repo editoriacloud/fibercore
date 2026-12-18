@@ -93,7 +93,7 @@ Drivers run inside the FiberCore process with full trust. This release only load
 |---|---|
 | No in-place master-key rotation | Protect the key file; on suspected compromise, set a new key and re-enter device credentials ([Operations manual](operations-manual.md) §4.4) |
 | No SSO (OIDC/SAML) yet | Two-step sign-in; short access tokens |
-| The collector token is a bearer token (no mutual TLS yet) | Keep it in a file, revoke it in the core if a collector is lost |
+| The collector token is a bearer token (no mutual TLS yet); whoever holds it can register a key and receive the credentials of the OLTs assigned to that collector | Keep it in a file readable only by the collector; if a collector is lost, revoke it in the core (Administration → Collectors) and change the passwords of its OLTs |
 | SNMP v2c communities are clear text on the wire | Use SNMPv3 where the OLT supports it; keep management traffic in a management VLAN |
 
 ## 5. Reporting a vulnerability

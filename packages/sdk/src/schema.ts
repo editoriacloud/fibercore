@@ -1778,6 +1778,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/collector/calls/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Long poll: device calls queued for this collector (Authorization: Bearer fcc_…)
+         * @description Returns up to `max` queued calls as soon as there is one, or an empty list after `wait_ms`.
+         *     Each call is one raw channel operation of a device session the core opened for an OLT reached
+         *     through this collector (FC-P10-009): `open` (credentials sealed to the collector's key), `cli.ready`,
+         *     `cli.run`, `snmp.get`, `snmp.walk`, `snmp.set` or `close`. Calls of one session must run in order.
+         */
+        post: operations["collectorNextCalls"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collector/calls/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Results of device calls (up to 100 per request)
+         * @description A result for a call that is not waiting for this collector (it timed out, or was never sent to it) is ignored; `accepted` counts the others.
+         */
+        post: operations["collectorCallResults"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/collector/traps": {
         parameters: {
             query?: never;
@@ -3524,6 +3567,7 @@ export interface components {
             /** @description Pin a driver. Omit for auto-detection. */
             driver_id?: string;
             driver_settings?: Record<string, never>;
+            /** @description Test through this remote collector instead of from the server (the OLT is on a network only the collector reaches). */
             collector_id?: string;
         };
         OltCreate: {
@@ -3547,7 +3591,10 @@ export interface components {
             snmp_credential_id?: string | null;
             /** Format: uuid */
             netconf_credential_id?: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The remote collector that reaches this OLT; every poll, sync, backup and provisioning command then runs through it. Null to connect from the server.
+             */
             collector_id?: string | null;
             /** @enum {string} */
             lifecycle?: "planned" | "staging" | "active" | "maintenance" | "decommissioned";
@@ -3578,7 +3625,10 @@ export interface components {
             snmp_credential_id?: string | null;
             /** Format: uuid */
             netconf_credential_id?: string | null;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The remote collector that reaches this OLT; every poll, sync, backup and provisioning command then runs through it. Null to connect from the server.
+             */
             collector_id?: string | null;
             /** @enum {string} */
             lifecycle?: "planned" | "staging" | "active" | "maintenance" | "decommissioned";
@@ -8752,7 +8802,10 @@ export interface operations {
                     version?: string;
                     hostname?: string;
                     stats?: Record<string, never>;
+                    /** @description What the collector does, e.g. { "traps": true, "polling": true }. Only a collector reporting polling gets OLTs to poll. */
                     capabilities?: Record<string, never>;
+                    /** @description The collector's X25519 public key (base64 SPKI DER); device credentials are sealed to it for each session. */
+                    public_key?: string;
                 };
             };
         };
@@ -8763,6 +8816,85 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    collectorNextCalls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @default 20 */
+                    max?: number;
+                    /** @default 20000 */
+                    wait_ms?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Calls to run, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        calls: {
+                            id: string;
+                            /** Format: uuid */
+                            session: string;
+                            /** @enum {string} */
+                            op: "open" | "cli.ready" | "cli.run" | "snmp.get" | "snmp.walk" | "snmp.set" | "close";
+                            args: Record<string, never>;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    collectorCallResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    results: {
+                        id: string;
+                        ok: boolean;
+                        /** @description The operation's result when ok. */
+                        result?: unknown;
+                        error?: {
+                            /** @description A driver error code. */
+                            code: string;
+                            message: string;
+                            detail?: Record<string, never>;
+                        };
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description { accepted } */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accepted: number;
+                    };
+                };
             };
             401: components["responses"]["Unauthorized"];
         };

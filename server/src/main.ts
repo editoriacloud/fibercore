@@ -32,6 +32,7 @@ import { Database } from './platform/db.ts';
 import { JobRunner, newNodeId, type JobHandler } from './platform/jobs.ts';
 import { takeLease } from './platform/lease.ts';
 import { NodeRegistry } from './platform/nodes.ts';
+import { PgListener } from './platform/listen.ts';
 import { EventListener, OutboxDispatcher, type OutboxSink } from './platform/outbox.ts';
 import { RealtimeGateway, REALTIME_PATH, type RealtimeAuthorize } from './platform/realtime.ts';
 import { ClusterChild, childSpec, runPrimary } from './platform/cluster.ts';
@@ -156,12 +157,15 @@ async function start(cfg: Config) {
     checks: () => ({
       migrations: state.migrations,
       ...(cfg.roles.has('scheduler') ? { scheduler: state.leader ? 'leader' : 'standby' } : {}),
-      ...(listener ? { events: listener.connected ? 'ok' : 'reconnecting' } : {}),
+      ...(pgListener?.channels.length ? { events: pgListener.connected ? 'ok' : 'reconnecting' } : {}),
     }),
     metrics: metricSources,
     ...(child ? { cluster: child } : {}),
   });
   const mlog = { info: (o: object, m?: string) => app.log.info(o, m), warn: (o: object, m?: string) => app.log.warn(o, m), error: (o: object, m?: string) => app.log.error(o, m) };
+
+  // One LISTEN connection per process for every channel its modules need (FC-P10-009).
+  const pgListener = db ? new PgListener(cfg.databaseSessionUrl!, mlog) : null;
 
   const modules = cfg.testRoutes ? [...MODULES, testingModule] : MODULES;
   if (db) {
@@ -176,6 +180,7 @@ async function start(cfg: Config) {
         metrics: (fn) => { metricSources.push(fn); },
         periodic: (name, everyMs, fn) => { periodics.push({ name, everyMs, fn }); },
         service: (role, name, start) => { if (cfg.roles.has(role)) services.push({ name, start }); },
+        listen: (channel, fn, resync) => { pgListener!.on(channel, fn); if (resync) pgListener!.onReconnect(resync); },
       });
       app.log.info({ module: mod.name }, 'module registered');
     }
@@ -185,14 +190,13 @@ async function start(cfg: Config) {
 
   // ---- Realtime (api role) ----
   let gateway: RealtimeGateway | null = null;
-  let listener: EventListener | null = null;
   if (cfg.roles.has('api') && db) {
     gateway = new RealtimeGateway(app.server, child?.index != null ? { idPrefix: `${child.index}.` } : {});
     for (const a of realtimeAuths) gateway.addAuthorizer(a);
     await child?.routeRealtime(app.server, REALTIME_PATH);
-    listener = new EventListener(cfg.databaseSessionUrl!, db, installationId, (ev) => gateway!.publish(ev), mlog);
-    await listener.start();
+    new EventListener(pgListener!, db, installationId, (ev) => gateway!.publish(ev), mlog);
   }
+  await pgListener?.start();
 
   // ---- Worker role: jobs and the outbox ----
   let runner: JobRunner | null = null;
@@ -274,7 +278,7 @@ async function start(cfg: Config) {
     // Running jobs get most of the budget; unfinished ones are retried elsewhere after their lease expires.
     await runner?.stop(Math.max(1000, cfg.shutdownTimeoutMs - 5000));
     await dispatcher?.stop();
-    await listener?.stop();
+    await pgListener?.stop();
     gateway?.close();
     const reap = setInterval(() => app.server.closeIdleConnections(), 250);
     await app.close();
@@ -304,7 +308,7 @@ async function main() {
   if (standalone) {
     // Needs neither configuration nor a database (e.g. simulate-olt).
     const noop = () => undefined;
-    process.exit(await standalone.run({ cfg: null as never, roles: new Set(), db: null as never, log: { info: noop, warn: noop, error: noop }, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop, service: noop }, process.argv.slice(3)));
+    process.exit(await standalone.run({ cfg: null as never, roles: new Set(), db: null as never, log: { info: noop, warn: noop, error: noop }, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop, service: noop, listen: noop }, process.argv.slice(3)));
   }
   const cfg = config();
   if (cmd === 'config') { process.stdout.write(JSON.stringify(redacted(cfg), null, 2) + '\n'); return; }
@@ -345,7 +349,7 @@ async function runModuleCommand(cfg: Config, cmd: string, args: string[]): Promi
   const db = new Database({ connectionString: cfg.databaseUrl, max: 2, applicationName: `fibercore-cli-${cmd}` });
   const quiet = { info: () => undefined, warn: (o: object, m?: string) => log('warn', o, m ?? ''), error: (o: object, m?: string) => log('error', o, m ?? '') };
   try {
-    return await mod.commands![cmd]!.run({ cfg, roles: cfg.roles, db, log: quiet, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop, service: noop }, args);
+    return await mod.commands![cmd]!.run({ cfg, roles: cfg.roles, db, log: quiet, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop, service: noop, listen: noop }, args);
   } finally { await db.close(); }
 }
 

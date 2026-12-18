@@ -28,12 +28,12 @@ export function driverProblem(e: unknown): unknown {
 type OltRow = {
   id: string; tenant_id: string; name: string; mgmt_host: string; transports: string[]; ssh_port: number; telnet_port: number; snmp_port: number;
   cli_credential_id: string | null; snmp_credential_id: string | null; driver_id: string | null; driver_mode: string; driver_settings: Record<string, unknown>;
-  reachability: string; ssh_host_key: string | null; lifecycle: string;
+  reachability: string; ssh_host_key: string | null; lifecycle: string; collector_id: string | null;
 };
 
 export async function oltTarget(tx: Tx, master: Buffer, oltId: string, jobId: string | null): Promise<{ olt: OltRow; target: Target }> {
   const olt = (await sql<OltRow>`SELECT id, tenant_id, name, mgmt_host, transports, ssh_port, telnet_port, snmp_port, cli_credential_id, snmp_credential_id,
-      driver_id, driver_mode, driver_settings, reachability, ssh_host_key, lifecycle FROM inv.olt WHERE id = ${oltId} AND deleted_at IS NULL`.execute(tx)).rows[0];
+      driver_id, driver_mode, driver_settings, reachability, ssh_host_key, lifecycle, collector_id FROM inv.olt WHERE id = ${oltId} AND deleted_at IS NULL`.execute(tx)).rows[0];
   if (!olt) throw new Problem('not_found', 'The OLT no longer exists.');
   const cli = olt.cli_credential_id ? await openCredential(tx, master, olt.cli_credential_id) : null;
   const snmp = olt.snmp_credential_id ? await openCredential(tx, master, olt.snmp_credential_id) : null;
@@ -42,7 +42,7 @@ export async function oltTarget(tx: Tx, master: Buffer, oltId: string, jobId: st
     target: {
       tenantId: olt.tenant_id, oltId: olt.id, jobId, host: olt.mgmt_host, transports: olt.transports,
       sshPort: olt.ssh_port, telnetPort: olt.telnet_port, snmpPort: olt.snmp_port, cli, snmp,
-      driverId: olt.driver_mode === 'pinned' ? olt.driver_id : null, settings: olt.driver_settings ?? {}, pinnedHostKey: olt.ssh_host_key,
+      driverId: olt.driver_mode === 'pinned' ? olt.driver_id : null, settings: olt.driver_settings ?? {}, pinnedHostKey: olt.ssh_host_key, collectorId: olt.collector_id,
     },
   };
 }
@@ -169,7 +169,7 @@ export interface TestSecrets { cli?: OpenedCredential; snmp?: OpenedCredential }
 export const TEST_CONTEXT = 'ops.job:olt.test_connection';
 
 export async function testConnection(deps: ServiceDeps, ctx: JobContext) {
-  const input = ctx.job.input as { params: { mgmt_host: string; transports?: string[]; ssh_port?: number; telnet_port?: number; snmp_port?: number; driver_id?: string; driver_settings?: Record<string, unknown> }; sealed?: Sealed; cli_credential_set_id?: string; snmp_credential_set_id?: string };
+  const input = ctx.job.input as { params: { mgmt_host: string; transports?: string[]; ssh_port?: number; telnet_port?: number; snmp_port?: number; driver_id?: string; driver_settings?: Record<string, unknown>; collector_id?: string }; sealed?: Sealed; cli_credential_set_id?: string; snmp_credential_set_id?: string };
   try {
     const secrets: TestSecrets = input.sealed ? JSON.parse(open(new Map([[keyId(deps.master), deps.master]]), input.sealed, TEST_CONTEXT)) : {};
     const creds = await ctx.tx(async (tx) => ({
@@ -180,7 +180,7 @@ export async function testConnection(deps: ServiceDeps, ctx: JobContext) {
     const conn = await connect(deps, {
       tenantId: ctx.job.tenant_id, oltId: null, jobId: ctx.job.id, host: p.mgmt_host, transports: p.transports ?? ['ssh', 'snmp'],
       sshPort: p.ssh_port ?? 22, telnetPort: p.telnet_port ?? 23, snmpPort: p.snmp_port ?? 161, cli: creds.cli, snmp: creds.snmp,
-      driverId: p.driver_id ?? null, settings: p.driver_settings ?? {}, pinnedHostKey: null,
+      driverId: p.driver_id ?? null, settings: p.driver_settings ?? {}, pinnedHostKey: null, collectorId: p.collector_id ?? null,
     }, ctx.signal);
     try {
       return {

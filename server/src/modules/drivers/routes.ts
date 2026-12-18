@@ -62,9 +62,10 @@ export function driverRoutes(db: Database, master: Buffer, registry: DriverRegis
       const inline = (c: CredIn) => ({ id: 'inline', kind: c.kind as 'ssh', params: c.params ?? {}, secret: c.secret ?? {} });
       if (b.cli_credentials) secrets.cli = inline(b.cli_credentials);
       if (b.snmp_credentials) secrets.snmp = inline(b.snmp_credentials);
-      const params = Object.fromEntries(['mgmt_host', 'transports', 'ssh_port', 'telnet_port', 'snmp_port', 'driver_id', 'driver_settings'].filter((k) => k in b).map((k) => [k, b[k]]));
+      const params = Object.fromEntries(['mgmt_host', 'transports', 'ssh_port', 'telnet_port', 'snmp_port', 'driver_id', 'driver_settings', 'collector_id'].filter((k) => k in b).map((k) => [k, b[k]]));
       const job = await db.tenant(p.tenantId, async (tx) => {
         for (const id of [b.cli_credential_set_id, b.snmp_credential_set_id]) if (id && !(await sql`SELECT 1 FROM inv.credential_set WHERE id = ${id}`.execute(tx)).rows.length) throw new Problem('validation_failed', 'No such credential set.', { errors: [{ path: id === b.cli_credential_set_id ? '/cli_credential_set_id' : '/snmp_credential_set_id', code: 'unknown_credential_set', message: 'no such credential set' }] });
+        if (b.collector_id && !(await sql`SELECT 1 FROM ops.collector WHERE id = ${b.collector_id} AND revoked_at IS NULL`.execute(tx)).rows.length) throw new Problem('validation_failed', 'No such collector.', { errors: [{ path: '/collector_id', code: 'unknown_collector', message: 'no such collector' }] });
         const j = await enqueue(tx, {
           tenantId: p.tenantId, kind: 'olt.test_connection', priority: 2, maxAttempts: 1, requestedBy: { type: p.type, id: p.id }, requestId: String(req.id),
           input: { params, ...(b.cli_credential_set_id ? { cli_credential_set_id: b.cli_credential_set_id } : {}), ...(b.snmp_credential_set_id ? { snmp_credential_set_id: b.snmp_credential_set_id } : {}),

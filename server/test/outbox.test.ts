@@ -1,4 +1,5 @@
 import { test, before, after, beforeEach } from 'node:test';
+import { PgListener } from '../src/platform/listen.ts';
 import assert from 'node:assert/strict';
 import { needsDb, resetDatabase, openDb, createTenant, truncateWork, quietLog, until, TEST_URL } from './helpers/db.ts';
 import { emit, OutboxDispatcher, EventListener, toCloudEvent, type CloudEvent, type OutboxSink } from '../src/platform/outbox.ts';
@@ -65,7 +66,8 @@ test('two dispatchers never publish the same event twice', needsDb, async () => 
 
 test('listeners in other processes receive published events via NOTIFY', needsDb, async () => {
   const received: CloudEvent[] = [];
-  const l = new EventListener(TEST_URL!, db, 'i', (e) => received.push(...e), quietLog);
+  const l = new PgListener(TEST_URL!, quietLog);
+  new EventListener(l, db, 'i', (e) => received.push(...e), quietLog);
   await l.start();
   try {
     await db.tenant(A, (tx) => emit(tx, ev('onu.offline')));

@@ -51,6 +51,7 @@ Metrics exported in this release:
 | `fc_http_requests_total` | Requests served |
 | `fc_db_pool_connections{state}` | Pool total / idle / waiting. "waiting" above 0 for long means the pool is too small (`DATABASE_POOL_MAX`) or queries are slow |
 | `fc_db_prepared_statements`, `fc_db_parameterised_queries_total{prepared}` | Prepared statements in use (at most 500 per process) and parameterised queries run prepared or not. Most should run prepared; a high `prepared="false"` share means `DATABASE_PREPARE` is off or many one-off queries |
+| `fc_collector_relay_calls_total`, `fc_collector_relay_failures_total`, `fc_collector_relay_timeouts_total`, `fc_collector_relay_sessions_total`, `fc_collector_calls_served_total`, `fc_collector_long_polls` | Device commands sent through remote collectors (in the worker), how many failed or timed out, the sessions opened, the calls handed to collectors and the collectors waiting (in the API). Timeouts rising mean a collector is overloaded or its link is poor |
 | `fc_cluster_processes`, `fc_cluster_restarts_total` | With `FC_API_PROCESSES` above 1: the processes the supervisor runs, and how often one died and was restarted. Every other metric then carries a `process` label (`api:0`, `api:1`, …, `jobs`, `supervisor`). Restarts that keep rising mean a process is crashing: check the log for its `child` |
 | `fc_snmp_traps_total{outcome}` | Traps received, by outcome |
 | `fc_webhook_attempts_total` | Webhook deliveries |
@@ -148,6 +149,7 @@ The values are in `ops.partition_policy`. Inventory, the audit log, jobs and con
 | CPU of one process high; many OLTs | Move from `small` to `standard` (`FC_TIER`), give the database more memory |
 | Polling falls behind (sample gaps on charts), or jobs wait long in the Jobs page | Polls are jobs. Raise `FC_WORKER_CONCURRENCY` (jobs at once per worker; default 2 / 8 / 32 by tier), then run more processes with `FC_ROLE=worker`. `fc_jobs_running` at the limit for long means the workers are full |
 | SNMP traps from many OLTs | A process with `FC_ROLE=poller` receives traps (or a collector next to the OLTs) |
+| OLTs on networks the core cannot reach | Run a collector there and pick it on those OLTs (deployment guide §9). One collector runs up to 64 device commands at once; split very large sites over several collectors |
 | API slow while polling, `fc_db_pool_connections{state="waiting"}` above 0 | Run the API in its own process (`FC_ROLE=api`) and the workers in another, as at 500 OLTs ([FC-P10-006](../phase-10/06-load-test.md)) |
 | Many API users | Run more `FC_ROLE=api` behind the proxy |
 
@@ -165,6 +167,8 @@ Several processes need no extra infrastructure: jobs and poll assignments are le
 | Polling stops at night on cPanel | Passenger idle shutdown | Add the keep-alive cron (deployment guide §5) |
 | OLT "unreachable" | Firewall, wrong credentials, SSH host key changed | Jobs page → the failed sync job shows the error. For `host_key_mismatch`, confirm the OLT really changed (e.g. a board swap), then clear the stored key (`DELETE /api/v1/olts/{id}/ssh-host-key`) and sync again |
 | No traps arrive | UDP 162 not open, wrong trap destination on the OLT, cPanel | Check `fc_snmp_traps_total`; set `FC_SNMP_TRAP_PORT`; use a collector |
+| Jobs of an OLT fail with "Collector … is offline" | The OLT is reached through a collector that has not called in for 3 minutes | Administration → Collectors shows when it was last heard from. Check the collector's log and its outbound HTTPS to the core. "cannot poll OLTs" means it runs an older release: upgrade it |
+| "The collector did not answer in time" | Collector overloaded or its link to the core is slow | `fc_collector_relay_timeouts_total`; the collector's `calls_failed` in its heartbeat statistics |
 | Webhook endpoint disabled | Receiver failed for 24 h | Fix the receiver, then re-enable the endpoint in Administration → Webhooks (an event `webhook.disabled` was sent) |
 | A user is locked out | 5 wrong passwords in a row | The lock lasts 1 minute, doubling with each further wrong password up to 60 minutes. To unlock at once, `node server.js reset-password <email>` (sets a temporary password) |
 | Nobody can sign in as administrator | Forgotten password | `node server.js reset-password <email>` on the server |

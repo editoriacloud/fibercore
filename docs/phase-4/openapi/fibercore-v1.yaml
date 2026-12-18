@@ -66,7 +66,7 @@ tags:
   - name: Reports
     description: Read-only aggregates in JSON or CSV.
   - name: Collectors
-    description: Remote collectors inside the ISP network (trap forwarding).
+    description: 'Remote collectors inside the ISP network: trap forwarding, and polling OLTs the core cannot reach (device calls relayed over an outbound long poll).'
 
 paths:
   # ---------------------------------------------------------------- Auth
@@ -4018,8 +4018,95 @@ paths:
                 capabilities:
                   type: object
                   maxProperties: 30
+                  description: 'What the collector does, e.g. { "traps": true, "polling": true }. Only a collector reporting polling gets OLTs to poll.'
+                public_key:
+                  type: string
+                  pattern: '^[A-Za-z0-9+/=]{40,200}$'
+                  description: The collector's X25519 public key (base64 SPKI DER); device credentials are sealed to it for each session.
       responses:
         '200': { description: OK. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /collector/calls/next:
+    post:
+      tags: [Collectors]
+      operationId: collectorNextCalls
+      summary: 'Long poll: device calls queued for this collector (Authorization: Bearer fcc_…)'
+      description: |
+        Returns up to `max` queued calls as soon as there is one, or an empty list after `wait_ms`.
+        Each call is one raw channel operation of a device session the core opened for an OLT reached
+        through this collector (FC-P10-009): `open` (credentials sealed to the collector's key), `cli.ready`,
+        `cli.run`, `snmp.get`, `snmp.walk`, `snmp.set` or `close`. Calls of one session must run in order.
+      x-permission: public
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                max: { type: integer, minimum: 1, maximum: 100, default: 20 }
+                wait_ms: { type: integer, minimum: 0, maximum: 25000, default: 20000 }
+      responses:
+        '200':
+          description: Calls to run, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [calls]
+                properties:
+                  calls:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, session, op, args]
+                      properties:
+                        id: { type: string, pattern: '^[0-9]+$' }
+                        session: { type: string, format: uuid }
+                        op: { type: string, enum: [open, cli.ready, cli.run, snmp.get, snmp.walk, snmp.set, close] }
+                        args: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /collector/calls/results:
+    post:
+      tags: [Collectors]
+      operationId: collectorCallResults
+      summary: Results of device calls (up to 100 per request)
+      description: A result for a call that is not waiting for this collector (it timed out, or was never sent to it) is ignored; `accepted` counts the others.
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [results]
+              properties:
+                results:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, ok]
+                    properties:
+                      id: { type: string, pattern: '^[0-9]{1,19}$' }
+                      ok: { type: boolean }
+                      result: { description: The operation's result when ok. }
+                      error:
+                        type: object
+                        required: [code, message]
+                        properties:
+                          code: { type: string, maxLength: 50, description: A driver error code. }
+                          message: { type: string, maxLength: 4000 }
+                          detail: { type: object }
+      responses:
+        '200':
+          description: '{ accepted }'
+          content:
+            application/json:
+              schema: { type: object, required: [accepted], properties: { accepted: { type: integer } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /collector/traps:
     post:
@@ -7633,6 +7720,7 @@ components:
         collector_id:
           type: string
           pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+          description: Test through this remote collector instead of from the server (the OLT is on a network only the collector reaches).
     OltCreate:
       type: object
       additionalProperties: false
@@ -7721,6 +7809,7 @@ components:
             - string
             - 'null'
           format: uuid
+          description: The remote collector that reaches this OLT; every poll, sync, backup and provisioning command then runs through it. Null to connect from the server.
         lifecycle:
           type: string
           enum:
@@ -7843,6 +7932,7 @@ components:
             - string
             - 'null'
           format: uuid
+          description: The remote collector that reaches this OLT; every poll, sync, backup and provisioning command then runs through it. Null to connect from the server.
         lifecycle:
           type: string
           enum:

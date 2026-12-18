@@ -90,22 +90,30 @@ Webhooks push events (ONU online/offline, signal low, provisioning finished, ala
 - Failed deliveries are retried with back-off for 24 hours; then the endpoint is **disabled** and a `webhook.disabled` event is sent. Fix the receiver and **Resume**.
 - **Rotate signing secret** keeps the old one valid for 24 hours so receivers can switch without losing events.
 
-## 6. Alarm settings and maintenance
+## 6. Remote collectors
+
+**Administration → Collectors** lists the collectors: small FiberCore installations inside your network that forward SNMP traps and reach OLTs the server cannot (they connect out to the server; nothing needs to reach them). It shows whether each is connected, what it can do (traps, polling), its host and version, and when it was last heard from.
+
+- **New collector:** a name (where it runs). The **token** is shown once, with how to start the collector; the server operator installs it ([Deployment guide](deployment-guide.md) §9).
+- **New token** replaces the token (the old one stops at once); on a revoked collector the same button is **Enable** and issues a token. **Revoke** stops it at once.
+- To manage an OLT through a collector, choose it under **Reach it through** when adding the OLT, or with **Collector** on the OLT's page. Polls, syncs, backups and provisioning of that OLT then run through it; the commands still appear in the audit log. If the collector is offline or revoked, that OLT's jobs fail at once and say why.
+
+## 7. Alarm settings and maintenance
 
 **Administration → Alarm settings.**
 
 - **Optical thresholds:** built-in defaults, your network-wide values, and per-OLT overrides, each with warning, critical and hysteresis (so an ONU at the edge does not flap). The page explains the order of precedence.
 - **Maintenance windows:** choose OLTs and a time range, optionally silence notifications and webhooks. Cancel a planned window or end a running one early.
 
-## 7. Audit log
+## 8. Audit log
 
 **Administration → Audit log.** Every change and every device command, with who, when, from where and what changed. Filter by action (`onu.*`), outcome, actor type and dates. Each entry shows its place in a **hash chain**: **Verify chain** proves nothing was altered or removed. **Export CSV/JSON** exports exactly what the filters show. Auditors can read it but not change anything.
 
-## 8. Configuration backups of OLTs
+## 9. Configuration backups of OLTs
 
 FiberCore backs up each OLT's running configuration every 24 hours by default (the server operator sets the interval) and whenever you press **Back up config**. OLT → **Config backups** compares snapshots and shows what changed and when. Restoring a configuration to the device is not offered in this release; use the downloaded `.cfg` with the vendor's tools if needed.
 
-## 9. When something goes wrong
+## 10. When something goes wrong
 
 | Problem | Where to look |
 |---|---|

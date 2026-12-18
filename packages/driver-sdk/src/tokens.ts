@@ -125,6 +125,17 @@ export function cmd(strings: TemplateStringsArray, ...values: readonly (SafeToke
   return Object.freeze({ [COMMAND]: true, text }) as unknown as SafeCommand;
 }
 
+/**
+ * Rebuilds a SafeCommand that was built with `cmd` in another process and
+ * carried here as text (a remote collector runs commands the core built,
+ * FC-P10-009). The one-line rule is checked again; nothing else can be.
+ */
+export function relayedCommand(text: string): SafeCommand {
+  if (typeof text !== 'string' || text.length === 0 || text.length > 4096) reject('relayed command', text, 'length must be 1..4096');
+  if (/[\r\n\x00-\x08\x0b-\x1f\x7f]/.test(text)) reject('relayed command', text, 'command contains a line break or control character');
+  return Object.freeze({ [COMMAND]: true, text }) as unknown as SafeCommand;
+}
+
 /** Redacts secret-bearing commands for logs and audit records. */
 export function redact(command: SafeCommand, secrets: readonly SafeToken[]): string {
   let out = command.text;

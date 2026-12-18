@@ -39,6 +39,12 @@ export interface ModuleContext {
   service(role: Role, name: string, start: () => Promise<{ stop(): Promise<void> }>): void;
   /** Extra Prometheus lines for /metrics. */
   metrics(fn: () => string[]): void;
+  /**
+   * Receive NOTIFY payloads on a channel through the process's single LISTEN
+   * connection. NOTIFY is lost while disconnected, so `resync` (called after
+   * every reconnect) must look for anything missed.
+   */
+  listen(channel: string, fn: (payload: string) => void, resync?: () => void): void;
 }
 
 export interface FcModule {
