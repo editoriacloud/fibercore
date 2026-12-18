@@ -14,6 +14,7 @@
  * process roles and registers the installed modules (src/modules/index.ts).
  */
 
+import cluster from 'node:cluster';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +33,8 @@ import { JobRunner, newNodeId, type JobHandler } from './platform/jobs.ts';
 import { takeLease } from './platform/lease.ts';
 import { NodeRegistry } from './platform/nodes.ts';
 import { EventListener, OutboxDispatcher, type OutboxSink } from './platform/outbox.ts';
-import { RealtimeGateway, type RealtimeAuthorize } from './platform/realtime.ts';
+import { RealtimeGateway, REALTIME_PATH, type RealtimeAuthorize } from './platform/realtime.ts';
+import { ClusterChild, childSpec, runPrimary } from './platform/cluster.ts';
 import { readMigrations, migrate, checkServer } from './platform/migrate.ts';
 import { LeaderElector } from './platform/leader.ts';
 import { seal, open, keyId, hashPassword, verifyPassword } from './platform/crypto.ts';
@@ -109,6 +111,9 @@ async function selftest() {
 async function start(cfg: Config) {
   mkdirSync(cfg.dataDir, { recursive: true });
   const state = { ready: false, draining: false, migrations: 'pending', leader: false, fencing: null as string | null };
+  // A child of the supervisor (FC_API_PROCESSES > 1): an API process, or the one with the other roles, which does not listen.
+  const spec = childSpec();
+  const child = spec ? new ClusterChild(spec) : null;
 
   if (cfg.roles.has('collector')) {
     // No database: the agent (trap forwarding) starts once the process listens (health endpoints only).
@@ -154,6 +159,7 @@ async function start(cfg: Config) {
       ...(listener ? { events: listener.connected ? 'ok' : 'reconnecting' } : {}),
     }),
     metrics: metricSources,
+    ...(child ? { cluster: child } : {}),
   });
   const mlog = { info: (o: object, m?: string) => app.log.info(o, m), warn: (o: object, m?: string) => app.log.warn(o, m), error: (o: object, m?: string) => app.log.error(o, m) };
 
@@ -181,8 +187,9 @@ async function start(cfg: Config) {
   let gateway: RealtimeGateway | null = null;
   let listener: EventListener | null = null;
   if (cfg.roles.has('api') && db) {
-    gateway = new RealtimeGateway(app.server);
+    gateway = new RealtimeGateway(app.server, child?.index != null ? { idPrefix: `${child.index}.` } : {});
     for (const a of realtimeAuths) gateway.addAuthorizer(a);
+    await child?.routeRealtime(app.server, REALTIME_PATH);
     listener = new EventListener(cfg.databaseSessionUrl!, db, installationId, (ev) => gateway!.publish(ev), mlog);
     await listener.start();
   }
@@ -242,16 +249,17 @@ async function start(cfg: Config) {
 
   // ---- Listen ----
   // Passenger replaces listen() with its own socket; elsewhere PORT/HOST apply.
-  if (cfg.listen.path) await app.listen({ path: cfg.listen.path });
+  if (spec?.kind === 'jobs') await app.ready();
+  else if (cfg.listen.path) await app.listen({ path: cfg.listen.path });
   else await app.listen({ port: cfg.listen.port!, host: cfg.listen.host });
   state.ready = true;
-  app.log.info({ version: VERSION, node_id: nodeId, modules: modules.map((m) => m.name), config: redacted(cfg) }, 'FiberCore started');
+  app.log.info({ version: VERSION, node_id: nodeId, ...(spec ? { cluster_child: spec.kind === 'api' ? `api:${spec.index}` : 'jobs' } : {}), modules: modules.map((m) => m.name), config: redacted(cfg) }, 'FiberCore started');
   for (const s of services) {
     try { running.push({ name: s.name, h: await s.start() }); app.log.info({ service: s.name }, 'service started'); }
     catch (e) { app.log.error({ service: s.name, err: (e as Error).message }, 'service failed to start'); }
   }
   if (cfg.roles.has('collector')) running.push({ name: 'collector', h: await startCollectorAgent(cfg, mlog, VERSION) });
-  if (db && cfg.roles.has('api')) for (const m of modules) await Promise.resolve(m.started?.()).catch((e) => app.log.warn({ module: m.name, err: (e as Error).message }, 'module start-up notice failed'));
+  if (db && cfg.roles.has('api') && (child?.index ?? 0) === 0) for (const m of modules) await Promise.resolve(m.started?.()).catch((e) => app.log.warn({ module: m.name, err: (e as Error).message }, 'module start-up notice failed'));
 
   // ---- Graceful shutdown (NFR-AVL-002, FC-P7-001 §7.4) ----
   const shutdown = async (signal: string) => {
@@ -307,7 +315,25 @@ async function main() {
     const known = ['start', 'migrate', 'config', 'keygen', 'selftest', 'health', ...MODULES.flatMap((m) => Object.keys(m.commands ?? {}))];
     process.stderr.write(`unknown command "${cmd}" (commands: ${known.join(', ')})\n`); process.exit(64);
   }
+  if (cfg.apiProcesses > 1 && cfg.roles.has('api') && cluster.isPrimary) {
+    // Passenger (cPanel) starts and balances its own processes (PassengerMinInstances, sticky sessions there).
+    if (underPassenger) log('warn', { FC_API_PROCESSES: cfg.apiProcesses }, 'FC_API_PROCESSES is ignored under Passenger, which runs its own processes');
+    else { await supervise(cfg); return; }
+  }
   await start(cfg);
+}
+
+/** FC_API_PROCESSES > 1: migrate once, then run the API processes and one process with the other roles (FC-P10-008). */
+async function supervise(cfg: Config) {
+  mkdirSync(cfg.dataDir, { recursive: true });
+  if (cfg.migrateOnStart) await runMigrations(cfg);
+  runPrimary({
+    apiProcesses: cfg.apiProcesses,
+    poolMax: cfg.databasePoolMax,
+    otherRoles: [...cfg.roles].filter((r) => r !== 'api'),
+    shutdownTimeoutMs: cfg.shutdownTimeoutMs,
+    log: plainLog,
+  });
 }
 
 /** Module CLI commands (`node server.js <command> [args]`), run with a database but no HTTP. */

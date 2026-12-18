@@ -8,6 +8,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import http from 'node:http';
 import { io as ioClient } from 'socket.io-client';
 import assert from 'node:assert/strict';
 
@@ -148,6 +149,50 @@ try {
     const rss = Number(/process_resident_memory_bytes (\d+)/.exec((await get(3713, '/metrics')).body)[1]);
     p.kill('SIGTERM'); await p.exited;
     return `ready in ${startMs} ms; idle RSS ${(rss / 1048576).toFixed(0)} MiB`;
+  });
+
+  // 5c. Several API processes on one port (FC-P10-008): connections spread
+  //     over the processes, long-polling sessions reach the process that
+  //     holds them, the login limit counts for the whole set, /metrics
+  //     covers every process, and SIGTERM stops them all.
+  await check('FC_API_PROCESSES=3: one port, long-polling across processes, shared login limit, merged metrics', async () => {
+    const PORT = 3720;
+    const p = startApp(PORT, { FC_API_PROCESSES: '3', FC_LOGIN_RATE_PER_MINUTE: '5' });
+    await waitReady(PORT);
+    // A new connection per request, so the cluster hands each to the next process.
+    const fresh = (method, path, body) => new Promise((resolve, reject) => {
+      const r = http.request({ host: '127.0.0.1', port: PORT, method, path, agent: false, headers: { 'content-type': 'application/json' } }, (res) => {
+        let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => resolve({ status: res.statusCode, body: b ? JSON.parse(b) : null }));
+      });
+      r.on('error', reject); r.end(body ? JSON.stringify(body) : undefined);
+    });
+    const pids = new Set();
+    assert.ok(await waitFor(async () => { pids.add((await fresh('GET', '/health/ready')).body.pid); return pids.size === 3; }, 15_000), `only ${pids.size} API processes answered`);
+    const tenant = (await fresh('POST', '/api/v1/__test/tenants', { slug: `cl-${Date.now()}` })).body.id;
+    const clients = await Promise.all(Array.from({ length: 6 }, async () => {
+      const c = ioClient(`http://127.0.0.1:${PORT}`, { path: '/api/v1/realtime', transports: ['polling'], reconnection: false, agent: false, auth: { test_tenant: tenant } });
+      c.events = []; c.on('cloudevent', (e) => c.events.push(e.type));
+      await new Promise((res, rej) => { c.on('connect', res); c.on('connect_error', rej); });
+      await new Promise((res) => c.emit('subscribe', { topics: ['job.*'] }, res));
+      return c;
+    }));
+    const owners = new Set(clients.map((c) => c.io.engine.id.split('.')[0]));
+    const job = await fresh('POST', '/api/v1/__test/jobs', { tenant_id: tenant, ms: 20 });
+    assert.equal(job.status, 202);
+    assert.ok(await waitFor(() => clients.every((c) => c.events.includes('job.succeeded')), 10_000), 'every long-polling client gets the event');
+    for (const c of clients) c.close();
+    assert.ok(owners.size >= 2, 'sessions are held by more than one process');
+    const codes = [];
+    for (let i = 0; i < 7; i++) codes.push((await fresh('POST', '/api/v1/auth/login', { email: 'nobody@example.net', password: 'x' })).status);
+    assert.deepEqual(codes.slice(0, 5), [401, 401, 401, 401, 401]);
+    assert.deepEqual(codes.slice(5), [429, 429], 'the 6th attempt is refused whichever process takes it');
+    const m = (await get(PORT, '/metrics')).body;
+    for (const proc of ['supervisor', 'api:0', 'api:1', 'api:2', 'jobs']) assert.match(m, new RegExp(`process="${proc}"`));
+    assert.equal(m.match(/^# TYPE fc_http_requests_total /gm).length, 1, 'one TYPE line per metric');
+    assert.match(m, /fc_jobs_total\{process="jobs",outcome="succeeded"\} 1/);
+    p.kill('SIGTERM');
+    assert.equal((await p.exited).code, 0);
+    return `3 API processes (pids ${[...pids].join(', ')}) and a jobs process; 6 long-polling sessions held by ${owners.size} processes all got the event; login refused from the 6th attempt`;
   });
 
   // 5b. Split roles: a job enqueued through an api-only process runs in a

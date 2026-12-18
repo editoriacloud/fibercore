@@ -1,7 +1,7 @@
 /** Shared HTTP helpers for the IAM routes. */
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Problem } from '../../platform/errors.ts';
-import type { RateLimiter } from '../../platform/ratelimit.ts';
+import type { Limiter } from '../../platform/ratelimit.ts';
 import type { ClientMeta, Tokens } from './auth.ts';
 
 export const UUID = { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' } as const;
@@ -32,8 +32,8 @@ export function clearCookie(reply: FastifyReply, secure: boolean) {
   reply.header('set-cookie', `${COOKIE}=; Path=/api/v1/auth; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`);
 }
 
-export function limit(rl: RateLimiter, key: string, reply: FastifyReply) {
-  const wait = rl.hit(key);
+export async function limit(rl: Limiter, key: string, reply: FastifyReply) {
+  const wait = await rl.hit(key);
   if (wait !== null) { reply.header('retry-after', String(wait)); throw new Problem('rate_limited', `Too many attempts. Try again in ${wait} s.`, { retry_after: wait }); }
 }
 

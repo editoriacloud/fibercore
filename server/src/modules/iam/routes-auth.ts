@@ -2,7 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
 import { Problem } from '../../platform/errors.ts';
-import { RateLimiter } from '../../platform/ratelimit.ts';
+import { limiter } from '../../platform/ratelimit.ts';
 import type { IamDeps } from './deps.ts';
 import { principalOf } from './guard.ts';
 import { assertPasswordOk } from './passwords.ts';
@@ -11,9 +11,9 @@ import { sha256, AuthService } from './auth.ts';
 import { clearCookie, COOKIE, idParams, isBrowser, limit, meta, readCookie, sendTokens } from './http.ts';
 
 export function authRoutes(d: IamDeps) {
-  const perIp = new RateLimiter(d.limits.loginPerMinute, 60_000);
-  const perAccount = new RateLimiter(d.limits.loginPerMinute, 60_000);
-  const refreshPerIp = new RateLimiter(d.limits.loginPerMinute * 6, 60_000);
+  const perIp = limiter('login-ip', d.limits.loginPerMinute, 60_000);
+  const perAccount = limiter('login-account', d.limits.loginPerMinute, 60_000);
+  const refreshPerIp = limiter('refresh-ip', d.limits.loginPerMinute * 6, 60_000);
   const cookieAge = d.auth.refreshTtlDays * 86_400;
 
   return async (api: FastifyInstance) => {
@@ -22,8 +22,8 @@ export function authRoutes(d: IamDeps) {
       schema: { body: { type: 'object', additionalProperties: false, required: ['email', 'password'], properties: { email: { type: 'string', minLength: 3, maxLength: 254 }, password: { type: 'string', minLength: 1, maxLength: 1024 } } } },
     }, async (req, reply) => {
       const b = req.body as { email: string; password: string };
-      limit(perIp, `ip:${req.ip}`, reply);
-      limit(perAccount, `acct:${b.email.toLowerCase()}`, reply);
+      await limit(perIp, `ip:${req.ip}`, reply);
+      await limit(perAccount, `acct:${b.email.toLowerCase()}`, reply);
       const r = await d.auth.login(b.email, b.password, meta(req));
       return r.status === 'mfa_required' ? r : sendTokens(req, reply, r, d.secureCookies, cookieAge);
     });
@@ -32,7 +32,7 @@ export function authRoutes(d: IamDeps) {
       config: { audit: false, permission: 'public' },
       schema: { body: { type: 'object', additionalProperties: false, required: ['challenge_token', 'code'], properties: { challenge_token: { type: 'string', maxLength: 100 }, code: { type: 'string', pattern: '^[0-9]{6}$|^[A-Za-z0-9-]{10,20}$' } } } },
     }, async (req, reply) => {
-      limit(perIp, `ip:${req.ip}`, reply);
+      await limit(perIp, `ip:${req.ip}`, reply);
       const b = req.body as { challenge_token: string; code: string };
       return sendTokens(req, reply, await d.auth.verifyMfa(b.challenge_token, b.code, meta(req)), d.secureCookies, cookieAge);
     });
@@ -41,7 +41,7 @@ export function authRoutes(d: IamDeps) {
       config: { audit: false, permission: 'public' },
       schema: { body: { anyOf: [{ type: 'null' }, { type: 'object', additionalProperties: false, properties: { refresh_token: { type: 'string', maxLength: 100 } } }] } },
     }, async (req, reply) => {
-      limit(refreshPerIp, `ip:${req.ip}`, reply);
+      await limit(refreshPerIp, `ip:${req.ip}`, reply);
       const fromBody = (req.body as { refresh_token?: string } | null)?.refresh_token;
       let token = fromBody ?? null;
       if (!token) {
@@ -100,7 +100,7 @@ export function authRoutes(d: IamDeps) {
       schema: { body: { type: 'object', additionalProperties: false, required: ['current_password', 'new_password'], properties: { current_password: { type: 'string', maxLength: 1024 }, new_password: { type: 'string', maxLength: 1024 } } } },
     }, async (req, reply) => {
       const p = userOnly(principalOf(req));
-      limit(perAccount, `pw:${p.id}`, reply);
+      await limit(perAccount, `pw:${p.id}`, reply);
       const b = req.body as { current_password: string; new_password: string };
       const u = await d.db.tenant(p.tenantId, async (tx) => (await sql<{ email: string; password_hash: string | null }>`SELECT email, password_hash FROM iam.user WHERE id = ${p.id}`.execute(tx)).rows[0]!);
       if (!(await d.hasher.verify(b.current_password, u.password_hash))) throw new Problem('unauthenticated', 'The current password is not correct.');
@@ -135,7 +135,7 @@ export function authRoutes(d: IamDeps) {
       schema: { body: { type: 'object', additionalProperties: false, required: ['code'], properties: { code: { type: 'string', pattern: '^[0-9]{6}$' } } } },
     }, async (req, reply) => {
       const p = userOnly(principalOf(req));
-      limit(perAccount, `totp:${p.id}`, reply);
+      await limit(perAccount, `totp:${p.id}`, reply);
       const code = (req.body as { code: string }).code;
       const codes = newRecoveryCodes();
       await d.db.tenant(p.tenantId, async (tx) => {
@@ -156,7 +156,7 @@ export function authRoutes(d: IamDeps) {
       schema: { body: { type: 'object', additionalProperties: false, required: ['password'], properties: { password: { type: 'string', maxLength: 1024 } } } },
     }, async (req, reply) => {
       const p = userOnly(principalOf(req));
-      limit(perAccount, `pw:${p.id}`, reply);
+      await limit(perAccount, `pw:${p.id}`, reply);
       const u = await d.db.tenant(p.tenantId, async (tx) => (await sql<{ password_hash: string | null; mfa_required: boolean }>`SELECT password_hash, mfa_required FROM iam.user WHERE id = ${p.id}`.execute(tx)).rows[0]!);
       if (!(await d.hasher.verify((req.body as { password: string }).password, u.password_hash))) throw new Problem('unauthenticated', 'The password is not correct.');
       if (u.mfa_required) throw new Problem('conflict', 'Your administrator requires two-step verification for your account.');

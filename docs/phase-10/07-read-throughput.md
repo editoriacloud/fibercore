@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-007 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Proposed 2026-12-17** (D167–D170) |
+| Status    | **Approved 2026-12-17** (D167–D170) |
 | Date      | 2026-12-17 |
 | Inputs    | NFR-PERF-002 (not met in [FC-P10-006](06-load-test.md)); the load database from step 6 (500 OLTs, 100,005 ONUs, 4.3 million optical rows) |
 | Artifacts | [`server/src/platform/prepared.ts`](../../server/src/platform/prepared.ts), [`server/src/platform/shared.ts`](../../server/src/platform/shared.ts), migration [`310_olt_counts.sql`](../../server/migrations/310_olt_counts.sql), [`server/test/readpath.test.ts`](../../server/test/readpath.test.ts) |
