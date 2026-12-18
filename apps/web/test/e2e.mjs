@@ -26,10 +26,16 @@
 // receiving scanned serials and a quantity, issuing and the item history, then
 // patch-panel ports, a splice in a closure and the fibre trace (it seeds its
 // own ODF, closure and cables through the API).
+// --sso runs the Phase 10 single sign-on flows (FC-P10-011) against a test
+// OpenID Connect provider it starts itself (the server needs FC_PUBLIC_URL set
+// to the address it is reached at): add the provider on the admin page and
+// test it, sign in with its button and by email (a new user is created), see a
+// refused sign-in explained, then delete the provider.
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateKeyPairSync } from 'node:crypto';
+import { startIdp } from '../../../server/test/helpers/oidc-idp.mjs';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -70,7 +76,7 @@ const onu = (await api('/onus?limit=1', login.access_token)).data?.[0];
 const olt = (await api('/olts?limit=1', login.access_token)).data?.[0];
 const placedOnu = (await api('/odn/mismatches', login.access_token)).data?.[0]?.onu_id;
 const routes = ['/', '/onus', '/onus?cols=customer,status,rx,olt_rx,distance,tags', '/onus?oper_state=los,offline,dying_gasp,power_off', ...(onu ? [`/onus/${onu.id}`, `/onus/${onu.id}?tab=details`] : []),
-  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/admin/users', '/admin/users?tab=roles', '/admin/api-keys', '/admin/webhooks', '/admin/collectors', '/admin/audit', '/settings/alarms', '/account', '/alarms', '/alarms?tab=incidents', '/jobs',
+  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/admin/users', '/admin/users?tab=roles', '/admin/api-keys', '/admin/webhooks', '/admin/collectors', '/admin/sso', '/admin/audit', '/settings/alarms', '/account', '/alarms', '/alarms?tab=incidents', '/jobs',
   '/network', '/network?tab=mismatches', '/network?tab=plant', '/stock', '/stock?tab=movements', '/stock?tab=warehouses', '/stock?tab=technicians', '/stock?tab=sfp', '/map', '/map?list=1', '/field', '/field?q=HWTC', ...(placedOnu ? [`/field?onu=${placedOnu}`, `/onus/${placedOnu}?tab=path`] : []), '/no-such-page'];
 
 const browser = await chromium.launch();
@@ -190,6 +196,7 @@ for (const l of layouts) {
     if (process.argv.includes('--admin')) await admin(page);
     if (process.argv.includes('--field')) await field(page);
     if (process.argv.includes('--plant')) await plant(page);
+    if (process.argv.includes('--sso')) await sso(browser);
   }
   await ctx.close();
 }
@@ -655,6 +662,78 @@ async function field(page) {
     const reg = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? r.scope : null; });
     if (!reg) throw new Error('no service worker registered');
   });
+}
+
+async function sso(browser) {
+  const stamp = Date.now().toString(36);
+  const idp = await startIdp({ clientId: `fc-e2e-${stamp}`, clientSecret: `secret-${stamp}` });
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await ctx.newPage();
+  watch(page, 'sso');
+  const name = `E2E SSO ${stamp}`;
+  const domain = `e2e-${stamp}.test`;
+  try {
+    await step('single sign-on: add a provider with a default role, then test it', async () => {
+      await signIn(page);
+      await page.goto(`${BASE}/admin/sso`); await settle(page);
+      await page.getByRole('button', { name: 'Add provider' }).click();
+      await page.locator('#idp-name').fill(name);
+      await page.locator('#idp-key').fill(`e2e-${stamp}`);
+      await page.locator('#idp-issuer').fill(idp.issuer);
+      await page.locator('#idp-client').fill(`fc-e2e-${stamp}`);
+      await page.locator('#idp-secret').fill(`secret-${stamp}`);
+      await page.locator('#idp-domains').fill(domain);
+      await page.getByLabel('Create a user at the first sign-in').check();
+      await page.locator('#idp-default').selectOption({ label: 'NOC operator' });
+      if (shots) await page.screenshot({ path: join(shots, 'sso-provider.png') });
+      await page.locator('.drawer-foot').getByRole('button', { name: 'Add provider' }).click();
+      await page.getByRole('row', { name: new RegExp(`${name}.*${domain}.*Creates users`) }).waitFor({ timeout: 5000 });
+      await page.getByRole('button', { name: `Test ${name}` }).click();
+      await page.getByText(new RegExp(`reached ${idp.issuer.replace(/[.]/g, '\\.')}, 1 signing key`)).waitFor({ timeout: 5000 });
+    });
+    const anon = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+    const p2 = await anon.newPage();
+    watch(p2, 'sso');
+    await step('single sign-on: the button on the sign-in page signs a new user in (axe clean)', async () => {
+      idp.always({ sub: `e2e-${stamp}`, email: `person@${domain}`, email_verified: true, name: `SSO Person ${stamp}` });
+      await p2.goto(`${BASE}/onus`);
+      const btn = p2.getByRole('link', { name: `Sign in with ${name}` });
+      await btn.waitFor({ timeout: 5000 });
+      const res = await p2.evaluate(async (src) => { if (!window.axe) (0, eval)(src); const out = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }); return out.violations.map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`); }, axe);
+      if (res.length) throw new Error(`axe: ${res.join(' | ')}`);
+      if (shots) await p2.screenshot({ path: join(shots, 'sso-sign-in.png') });
+      await btn.click();
+      await p2.locator('#main.content').waitFor({ timeout: 10_000 });
+      if (new URL(p2.url()).pathname !== '/onus') throw new Error(`landed on ${p2.url()}, not where the sign-in started`);
+      await p2.getByText(`SSO Person ${stamp}`).first().waitFor({ timeout: 5000 });
+    });
+    await step('single sign-on: by email (home-realm discovery), after signing out', async () => {
+      await anon.clearCookies();
+      await p2.goto(`${BASE}/`);
+      await p2.getByRole('button', { name: 'Use single sign-on' }).click();
+      await p2.locator('#sso-email').fill(`person@${domain}`);
+      await p2.getByRole('button', { name: 'Continue' }).click();
+      await p2.locator('#main.content').waitFor({ timeout: 10_000 });
+      if (!idp.log.some((l) => l.startsWith('POST /token'))) throw new Error('the provider was never asked for a token');
+    });
+    await step('single sign-on: a refused sign-in is explained and leaves a clean address', async () => {
+      await anon.clearCookies();
+      idp.always({ error: 'access_denied' });
+      await p2.goto(`${BASE}/`);
+      await p2.getByRole('link', { name: `Sign in with ${name}` }).click();
+      await p2.getByText('The sign-in was cancelled at the identity provider.').waitFor({ timeout: 10_000 });
+      if (new URL(p2.url()).search) throw new Error(`address still has ${new URL(p2.url()).search}`);
+    });
+    await anon.close();
+    await step('single sign-on: delete the provider (type its short name)', async () => {
+      await page.goto(`${BASE}/admin/sso`); await settle(page);
+      await page.getByRole('row', { name: new RegExp(`${name}.*\\b1\\b`) }).waitFor({ timeout: 5000 });
+      await page.getByRole('button', { name: `Delete ${name}` }).click();
+      await page.getByRole('dialog').getByRole('textbox').fill(`e2e-${stamp}`);
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+      await page.getByText('Identity provider deleted.').waitFor({ timeout: 5000 });
+    });
+  } finally { await ctx.close(); await idp.stop(); }
 }
 
 async function del(path) {

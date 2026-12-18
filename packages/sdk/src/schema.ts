@@ -1709,6 +1709,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/sso/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Providers shown as buttons on the sign-in page */
+        get: operations["listSsoProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sso/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The provider for an email's domain (home-realm discovery) */
+        post: operations["discoverSsoProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sso/{key}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start a sign-in at the provider (browser navigation)
+         * @description Redirects to the provider's authorization endpoint with `state`, `nonce` and a PKCE S256 challenge,
+         *     and sets a short `fc_sso` cookie that binds the sign-in to this browser. On failure it redirects to
+         *     `/?sso_error=<code>` instead.
+         */
+        get: operations["startSso"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sso/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The provider's answer (the redirect URI to register at every provider)
+         * @description Exchanges the code, verifies the ID token, finds, links or creates the user, sets roles from the provider's
+         *     groups, and redirects: to `return_to` with the refresh-token cookie set; to `/#sso_mfa=<challenge_token>` when
+         *     the second step is needed (complete it with `POST /auth/mfa/verify`); or to `/?sso_error=<code>`, with code one of
+         *     `provider_unavailable`, `provider_error`, `access_denied`, `login_expired`, `invalid_token`, `email_missing`,
+         *     `email_unverified`, `email_conflict`, `no_account`, `no_role`, `account_disabled`. Details are in the audit log
+         *     (`auth.sso.login`).
+         */
+        get: operations["ssoCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tenant's identity providers */
+        get: operations["listIdentityProviders"];
+        put?: never;
+        /** Add an OpenID Connect provider */
+        post: operations["createIdentityProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity-providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One identity provider */
+        get: operations["getIdentityProvider"];
+        put?: never;
+        post?: never;
+        /** Remove an identity provider; its users are unlinked and keep their accounts */
+        delete: operations["deleteIdentityProvider"];
+        options?: never;
+        head?: never;
+        /** Change an identity provider (`client_secret` null removes it; absent keeps it) */
+        patch: operations["updateIdentityProvider"];
+        trace?: never;
+    };
+    "/identity-providers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetch the provider's discovery document and signing keys now */
+        post: operations["testIdentityProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/collectors": {
         parameters: {
             query?: never;
@@ -3041,6 +3178,100 @@ export interface components {
             hysteresis: number;
             min_duration_s: number;
             enabled: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            version: number;
+        };
+        IdentityProviderInput: {
+            /** @description In the sign-in URL; unique across tenants. */
+            key?: string;
+            /** @description Shown on the sign-in button. */
+            name?: string;
+            /** @description https:// (http:// only for localhost). Its /.well-known/openid-configuration is used. */
+            issuer?: string;
+            client_id?: string;
+            /** @description Stored sealed with the master key; never returned. Null for a public client (PKCE only). */
+            client_secret?: string | null;
+            /** @description Default openid, email, profile; openid is always sent. */
+            scopes?: string[];
+            /** @description Emails in these domains are sent here by home-realm discovery; a domain belongs to one provider. */
+            email_domains?: string[];
+            /** @default true */
+            show_on_login: boolean;
+            /**
+             * @description Create a user at the first sign-in; needs a default role or group mappings.
+             * @default false
+             */
+            auto_create: boolean;
+            /**
+             * Format: uuid
+             * @description Role for created users when there are no group mappings.
+             */
+            default_role_id?: string | null;
+            /**
+             * @description Claim with the groups; a dotted path reaches nested claims (Keycloak: realm_access.roles).
+             * @default groups
+             */
+            groups_claim: string;
+            /** @description When not empty, the provider decides the roles at every sign-in: the user gets the roles of the groups they are in, and is refused when none match. Give role_id or role_key. */
+            role_mappings?: {
+                group: string;
+                /** Format: uuid */
+                role_id?: string;
+                role_key?: string;
+                /**
+                 * @default tenant
+                 * @enum {string}
+                 */
+                scope_type: "tenant" | "site" | "olt";
+                /** Format: uuid */
+                scope_id?: string;
+            }[];
+            /**
+             * @description Link existing users by email even without email_verified (Microsoft Entra ID does not send it).
+             * @default false
+             */
+            trust_email: boolean;
+            /**
+             * @description Linked users cannot sign in with a password while the provider is enabled.
+             * @default false
+             */
+            enforce: boolean;
+            /** @default true */
+            enabled: boolean;
+        };
+        IdentityProvider: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            issuer: string;
+            client_id: string;
+            has_client_secret: boolean;
+            scopes: string[];
+            email_domains: string[];
+            show_on_login: boolean;
+            auto_create: boolean;
+            /** Format: uuid */
+            default_role_id: string | null;
+            groups_claim: string;
+            role_mappings: {
+                group: string;
+                /** Format: uuid */
+                role_id: string;
+                scope_type: string;
+                /** Format: uuid */
+                scope_id: string | null;
+            }[];
+            trust_email: boolean;
+            enforce: boolean;
+            enabled: boolean;
+            linked_users: number;
+            login_url: string;
+            /** @description Register this at the provider. */
+            redirect_uri: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -8702,6 +8933,281 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    listSsoProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            key: string;
+                            name: string;
+                            login_url: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    discoverSsoProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The provider to use; `login_url` carries the email as `login_hint`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key: string;
+                        name: string;
+                        login_url: string;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    startSso: {
+        parameters: {
+            query?: {
+                /** @description A path in FiberCore to open after sign-in (anything else is ignored). */
+                return_to?: string;
+                login_hint?: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the provider, or back to the sign-in page with `sso_error`. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    ssoCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+                error_description?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed in, second step, or an error code for the sign-in page. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listIdentityProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. `redirect_uri` is null until FC_PUBLIC_URL is set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IdentityProvider"][];
+                        redirect_uri: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": WithRequired<components["schemas"]["IdentityProviderInput"], "key" | "name" | "issuer" | "client_id">;
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProvider"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string;
+            };
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityProviderInput"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProvider"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    testIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `ok` with the endpoints and the number of usable signing keys, or `ok: false` with the error. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        error?: string;
+                        issuer?: string;
+                        authorization_endpoint?: string;
+                        token_endpoint?: string;
+                        userinfo_endpoint?: string | null;
+                        signing_keys?: number;
+                        redirect_uri: string | null;
+                        warning?: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     listCollectors: {
         parameters: {
             query?: never;
@@ -11231,3 +11737,6 @@ export interface operations {
         };
     };
 }
+type WithRequired<T, K extends keyof T> = T & {
+    [P in K]-?: T[P];
+};

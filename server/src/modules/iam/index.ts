@@ -20,6 +20,8 @@ import { authRoutes, jwksRoute } from './routes-auth.ts';
 import { meRoutes } from './routes-me.ts';
 import { deriveSetupToken, needsSetup, setupRoutes } from './setup.ts';
 import { SigningKeys } from './tokens.ts';
+import { SsoService } from './sso.ts';
+import { ssoRoutes } from './routes-sso.ts';
 import { recordAudit } from '../audit/service.ts';
 
 export interface IamOptions { reuseGraceS?: number; loginPerMinute?: number; accessTtlSeconds?: number }
@@ -49,10 +51,11 @@ export function createIamModule(o: IamOptions = {}): FcModule {
     const keys = new SigningKeys(ctx.db, master, { issuer, ttlSeconds: o.accessTtlSeconds ?? 900 });
     const hasher = new Hasher();
     let token: string | null = null;
+    const auth = new AuthService(ctx.db, keys, hasher, master, { reuseGraceS: o.reuseGraceS ?? 10 });
+    const authn = new Authenticator(ctx.db, keys);
     return {
-      db: ctx.db, keys, hasher, master,
-      auth: new AuthService(ctx.db, keys, hasher, master, { reuseGraceS: o.reuseGraceS ?? 10 }),
-      authn: new Authenticator(ctx.db, keys),
+      db: ctx.db, keys, hasher, master, auth, authn,
+      sso: new SsoService({ db: ctx.db, auth, master, publicUrl: ctx.cfg.publicUrl ?? null, onRolesChanged: (id) => authn.invalidateUser(id) }),
       cursors: new Cursors(master),
       secureCookies: (ctx.cfg.publicUrl ?? '').startsWith('https://'),
       issuerName: issuer,
@@ -75,6 +78,14 @@ export function createIamModule(o: IamOptions = {}): FcModule {
       ctx.routes(adminRoutes(d));
       ctx.routes(meRoutes(d, ctx.cfg));
       ctx.routes(setupRoutes(d));
+      ctx.routes(ssoRoutes(d));
+      // Sign-ins that were started and never finished, and stale second-factor steps.
+      ctx.periodic('iam.purge', 60 * 60_000, async () => {
+        await ctx.db.system(async (tx) => {
+          await sql`DELETE FROM iam.sso_login WHERE expires_at < now()`.execute(tx);
+          await sql`DELETE FROM iam.mfa_challenge WHERE expires_at < now() - interval '1 day'`.execute(tx);
+        });
+      });
       ctx.routes(jwksRoute(d), { root: true });
       ctx.realtimeAuth(async (h) => {
         const cred = typeof h.auth.token === 'string' ? h.auth.token : null;
@@ -97,6 +108,21 @@ export function createIamModule(o: IamOptions = {}): FcModule {
           const d = build(ctx);
           process.stdout.write(`${await d.setupToken()}\n`);
           if (!(await needsSetup(ctx.db))) process.stderr.write('note: setup was already completed\n');
+          return 0;
+        },
+      },
+      'sso-disable': {
+        help: 'sso-disable <key>: turn off a single sign-on provider (when it is broken and enforced, so passwords work again).',
+        async run(ctx, args) {
+          const key = args[0];
+          if (!key) { process.stderr.write('usage: sso-disable <key>\n'); return 64; }
+          const r = await ctx.db.system(async (tx) => {
+            const p = (await sql<{ id: string; tenant_id: string }>`UPDATE iam.identity_provider SET enabled = false WHERE key = ${key} RETURNING id, tenant_id`.execute(tx)).rows[0];
+            if (p) await recordAudit(tx, { tenantId: p.tenant_id, actor: { type: 'system', id: null, label: 'cli' }, action: 'identity_provider.disable', targetType: 'identity_provider', targetId: p.id, metadata: { via: 'cli' } });
+            return p;
+          });
+          if (!r) { process.stderr.write(`no identity provider with key ${key}\n`); return 1; }
+          process.stdout.write(`identity provider ${key} disabled: its users sign in with a password (reset-password <email> if they have none)\n`);
           return 0;
         },
       },

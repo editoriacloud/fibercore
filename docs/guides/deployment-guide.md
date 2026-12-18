@@ -61,7 +61,7 @@ Copy [`env.example`](../../server/deploy/env.example) to `.env` next to `server.
 |---|---|---|
 | `DATABASE_URL` | yes | `postgres://user:password@host:5432/db` |
 | `FC_MASTER_KEY` | yes | 32 random bytes, base64. Create with `node server.js keygen`. **Back it up separately from the database**: without it, stored OLT passwords and webhook secrets cannot be read |
-| `FC_PUBLIC_URL` | production | The https address users open. `http://` is refused in production except for localhost |
+| `FC_PUBLIC_URL` | production | The https address users open. `http://` is refused in production except for localhost. Single sign-on needs it: the callback to register at the identity provider is `<FC_PUBLIC_URL>/api/v1/auth/sso/callback` |
 | `PORT`, `HOST` | no | Default `3000`, `0.0.0.0`. `PORT` may be a socket path |
 | `FC_ROLE` | no | `all` (default), or a comma list of `api`, `worker`, `poller`, `scheduler`; or `collector` alone |
 | `FC_TIER` | no | `small` (default), `standard`, `large` |

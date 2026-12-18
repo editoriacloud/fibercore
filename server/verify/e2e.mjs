@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import { io as ioClient } from 'socket.io-client';
+import { startIdp } from '../test/helpers/oidc-idp.mjs';
 import assert from 'node:assert/strict';
 
 const [APP, DB] = process.argv.slice(2);
@@ -295,11 +296,11 @@ try {
   });
 
   // 8. Selftest needs no configuration.
-  await check('IAM + audit + inventory + drivers + a remote collector: setup token from the CLI, first admin, signed-in API call, JWKS, sync direct and through a collector process, sealed and verified audit chain', async () => {
+  await check('IAM + audit + inventory + drivers + a remote collector + single sign-on: setup token from the CLI, first admin, signed-in API call, JWKS, sync direct and through a collector process, an OIDC sign-in and sso-disable, sealed and verified audit chain', async () => {
     const tok = spawnSync(process.execPath, ['server.js', 'setup-token'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
     assert.equal(tok.status, 0, tok.stderr);
     const setupToken = tok.stdout.trim();
-    const p = startApp(3714, { FC_DEVICE_HOST_ALLOW: '127.0.0.1' });
+    const p = startApp(3714, { FC_DEVICE_HOST_ALLOW: '127.0.0.1', FC_PUBLIC_URL: 'http://127.0.0.1:3714' });
     await waitReady(3714);
     assert.ok(p.logs.some((l) => l.setup_token === setupToken), 'setup token logged at start');
     const post = (path, body, token) => fetch(`http://127.0.0.1:3714/api/v1${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
@@ -350,6 +351,27 @@ try {
       assert.match(m, /^fc_collector_relay_calls_total [1-9]/m, 'calls went through the relay');
     } finally { cp.kill('SIGTERM'); await cp.exited; rmSync(collDir, { recursive: true, force: true }); }
     sim.kill('SIGTERM'); await sim.exited;
+    // Single sign-on (FC-P10-011): a test OpenID Connect provider, a browser-like round trip, then the break-glass CLI.
+    const idp = await startIdp({ clientId: 'fc-e2e', clientSecret: 'e2e-client-secret' });
+    try {
+      const prov = await post('/identity-providers', { key: 'e2e-sso', name: 'E2E SSO', issuer: idp.issuer, client_id: 'fc-e2e', client_secret: 'e2e-client-secret', auto_create: true, role_mappings: [{ group: 'noc', role_key: 'noc_operator' }] }, access_token);
+      assert.equal(prov.status, 201, await prov.clone().text());
+      idp.next({ sub: 'e2e-sso-1', email: 'sso@e2e.test', email_verified: true, name: 'SSO User', groups: ['noc'] });
+      const start = await fetch('http://127.0.0.1:3714/api/v1/auth/sso/e2e-sso/start?return_to=/alarms', { redirect: 'manual' });
+      assert.equal(start.status, 302);
+      const bind = /fc_sso=([^;]+)/.exec(start.headers.get('set-cookie') ?? '')?.[1];
+      const back = await fetch(start.headers.get('location'), { redirect: 'manual' });
+      const cb = await fetch(back.headers.get('location'), { redirect: 'manual', headers: { cookie: `fc_sso=${bind}` } });
+      assert.equal(cb.headers.get('location'), '/alarms', `callback went to ${cb.headers.get('location')}`);
+      const refresh = /fc_refresh=([^;]+)/.exec(cb.headers.getSetCookie().join('\n'))?.[1];
+      const rt = await (await fetch('http://127.0.0.1:3714/api/v1/auth/refresh', { method: 'POST', headers: { cookie: `fc_refresh=${refresh}`, 'x-requested-with': 'fibercore' } })).json();
+      const me = await (await fetch('http://127.0.0.1:3714/api/v1/auth/me', { headers: { authorization: `Bearer ${rt.access_token}` } })).json();
+      assert.equal(me.email, 'sso@e2e.test', JSON.stringify(me));
+      assert.ok(me.permissions.some((x) => x.permission === 'alarm:ack'), 'role from the group');
+      const off = spawnSync(process.execPath, ['server.js', 'sso-disable', 'e2e-sso'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
+      assert.equal(off.status, 0, off.stderr);
+      assert.deepEqual((await (await fetch('http://127.0.0.1:3714/api/v1/auth/sso/providers')).json()).data, [], 'disabled by the CLI');
+    } finally { await idp.stop(); }
     // Audit: the leader seals the chain in the background; the CLI verifies it.
     const nu = await post('/users', { email: 'noc@e2e.test', display_name: 'NOC', password: 'end to end passphrase 2' }, access_token);
     assert.equal(nu.status, 201, await nu.clone().text());

@@ -334,6 +334,7 @@ const messages: Record<string, string> = {
   "Sign out": "Toka",
   "Signal": "Ishara",
   "Since": "Tangu",
+  "Single sign-on": "Kuingia mara moja",
   "Site": "Kituo",
   "Sites": "Vituo",
   "Skip to content": "Ruka hadi maudhui",

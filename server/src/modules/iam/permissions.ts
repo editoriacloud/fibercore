@@ -21,6 +21,7 @@ export const PERMISSIONS = {
   'api_key:read': 'List API keys',
   'api_key:create': 'Create API keys',
   'api_key:revoke': 'Revoke API keys',
+  'sso:manage': 'Configure single sign-on (identity providers)',
   // Audit (module 3)
   'audit:read': 'Read the audit log',
   // Inventory (module 4)

@@ -23,9 +23,20 @@ export function readCookie(req: FastifyRequest, name: string): string | null {
 export function sendTokens(req: FastifyRequest, reply: FastifyReply, t: Tokens, secure: boolean, maxAgeS: number) {
   const { session_id: _sid, ...body } = t;
   if (!isBrowser(req)) return body;
-  reply.header('set-cookie', `${COOKIE}=${encodeURIComponent(t.refresh_token)}; Path=/api/v1/auth; HttpOnly; SameSite=Strict; Max-Age=${maxAgeS}${secure ? '; Secure' : ''}`);
+  setRefreshCookie(reply, t.refresh_token, secure, maxAgeS);
   const { refresh_token: _r, ...rest } = body;
   return rest;
+}
+
+/** The browser's refresh token: only sent to /api/v1/auth, never readable by scripts. */
+export function setRefreshCookie(reply: FastifyReply, token: string, secure: boolean, maxAgeS: number) {
+  appendCookie(reply, `${COOKIE}=${encodeURIComponent(token)}; Path=/api/v1/auth; HttpOnly; SameSite=Strict; Max-Age=${maxAgeS}${secure ? '; Secure' : ''}`);
+}
+
+/** Adds a Set-Cookie header without replacing earlier ones. */
+export function appendCookie(reply: FastifyReply, cookie: string) {
+  const cur = reply.getHeader('set-cookie');
+  reply.header('set-cookie', cur === undefined ? cookie : [...(Array.isArray(cur) ? cur : [String(cur)]), cookie]);
 }
 
 export function clearCookie(reply: FastifyReply, secure: boolean) {

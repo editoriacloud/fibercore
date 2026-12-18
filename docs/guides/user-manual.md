@@ -17,6 +17,8 @@ FiberCore shows you only what your role allows. If a menu item or a button descr
 
 Open the address your administrator gave you, enter your email and password, and, if two-step sign-in is on, the 6-digit code from your authenticator app. The first time, you may be asked to **choose your own password** (at least 12 characters, not a common password, not containing your email name) and to **set up two-step sign-in**.
 
+If your organisation uses **single sign-on**, choose **Sign in with …** (or **Use single sign-on** and enter your work email): you sign in at your organisation's page and come back signed in, on the page you were opening. FiberCore may still ask for the code of its own authenticator app if you set one up.
+
 After 5 wrong passwords in a row the account is locked for a short time (1 minute, doubling up to 60 minutes). Ask an administrator if you are locked out.
 
 ### 1.2 The screen
