@@ -61,7 +61,7 @@ The server runs TypeScript directly in tests (Node's type stripping); `npm run b
 ## 3. Architecture in one page
 
 - **One artefact, many roles.** `FC_ROLE` chooses which parts run: `api`, `worker` (jobs), `poller` (telemetry), `scheduler` (single leader), or `collector`. Coordination uses PostgreSQL only: job leases with `FOR UPDATE SKIP LOCKED`, advisory-lock leadership, an outbox for events.
-- **Modules** (`FcModule`, `server/src/platform/modules.ts`) register routes, jobs, periodic tasks, metrics and CLI commands through a `ModuleContext`. They are listed in dependency order in `server/src/modules/index.ts`. A module only uses another module through what its `index.ts` exports.
+- **Modules** (`FcModule`, `server/src/platform/modules.ts`) register routes, jobs, periodic tasks, metrics, NOTIFY channels (`ctx.listen`, all on the process's one LISTEN connection) and CLI commands through a `ModuleContext`. They are listed in dependency order in `server/src/modules/index.ts`. A module only uses another module through what its `index.ts` exports.
 - **Tenancy:** every request runs in `db.tenant(tenantId, tx => …)`, which sets the tenant for row-level security. `db.system(…)` is for platform tasks only.
 - **Device work** always goes through jobs: a driver turns an intent into a **plan**; the core's `PlanExecutor` runs it with one writer per OLT, persists each step, verifies, and rolls back.
 - **Events:** state changes are written to the outbox in the same transaction (`emit`), then fan out to webhooks and Socket.IO realtime.

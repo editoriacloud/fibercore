@@ -57,6 +57,7 @@ const messages: Record<string, string> = {
   "Cleared": "تمت المعالجة",
   "Close": "إغلاق",
   "Collapse navigation": "طي القائمة",
+  "Collectors": "المجمِّعات",
   "Columns": "الأعمدة",
   "Connected to": "متصل بـ",
   "Connecting": "جارٍ الاتصال",

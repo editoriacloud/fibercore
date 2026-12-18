@@ -68,7 +68,7 @@ Copy [`env.example`](../../server/deploy/env.example) to `.env` next to `server.
 | `FC_MIGRATE_ON_START` | no | `true` by default. Safe with several processes (advisory lock) |
 | `FC_TRUST_PROXY` | no | `true` behind a reverse proxy |
 | `FC_METRICS_TOKEN` | no | Bearer token for `/metrics` |
-| `FC_DATA_DIR` | no | `data` (relative to `server.js`): database backups, collector buffer |
+| `FC_DATA_DIR` | no | `data` (relative to `server.js`): database backups; on a collector, its key pair (`collector-key.json`, mode 0600) |
 | `FC_SNMP_TRAP_PORT`, `FC_SNMP_TRAP_HOST` | no | SNMP trap receiver; `0` = off |
 | `FC_CONFIG_BACKUP_HOURS` | no | OLT configuration backup interval, default 24; `0` = off |
 | `FC_DB_BACKUP_HOURS`, `FC_DB_BACKUP_KEEP` | no | Scheduled encrypted database dumps (needs `pg_dump`); default off / keep 14 |
@@ -181,19 +181,21 @@ There is no Helm chart yet (planned). The building blocks are ready, and a manua
 | Database | An external or operator-managed PostgreSQL 15+; the app role must not be a superuser |
 | Traps | A Service of type LoadBalancer/NodePort for UDP on the poller, or a collector |
 
-## 9. Remote collector (traps from a private network)
+## 9. Remote collector (OLTs and traps on a private network)
 
-When the core cannot receive traps (cPanel, cloud hosting), run a collector inside the ISP network. It is the same release with `FC_ROLE=collector`, needs no database and connects **outbound only**.
+When the core cannot reach the OLTs (they are on a private management network) or cannot receive traps (cPanel, cloud hosting), run a collector inside the ISP network. It is the same release with `FC_ROLE=collector`, needs no database and connects **outbound only** (HTTPS to the core); nothing has to reach it.
 
-1. Register a collector with `POST /api/v1/collectors` (permission `collector:manage`; there is no web page for it yet). The token in the answer is shown **once**.
+1. Register a collector in **Administration → Collectors** (or `POST /api/v1/collectors`, permission `collector:manage`). The token is shown **once**.
 2. On a small Linux box in the network:
    ```sh
    FC_ROLE=collector FC_COLLECTOR_CORE_URL=https://noc.example.net \
    FC_COLLECTOR_TOKEN_FILE=/etc/fibercore/collector.token node server.js
    ```
+   It applies the same address guard as the core (private addresses are fine; loopback, link-local and multicast are refused unless listed in `FC_DEVICE_HOST_ALLOW`).
 3. Point the OLTs' trap destination at the box (UDP 1162 by default; redirect 162 to it).
+4. For each OLT the core cannot reach, choose the collector under **Reach it through** (Add OLT wizard, or the **Collector** button on the OLT's page; API: `collector_id`). Every poll, sync, backup, discovery and provisioning command of that OLT then runs through the collector.
 
-In this release a collector forwards **SNMP traps** and heartbeats. Polling through a collector is planned (decision D106).
+What stays in the core: the drivers' logic, the decision which commands to run, and the device-command audit. What the collector does: opens SNMP and SSH/Telnet to the OLT and runs the commands it is sent, over a long poll it keeps open to the core ([FC-P10-009](../phase-10/09-remote-collector-polling.md)). The OLT's credentials are sent for each session sealed to the collector's own key, which it creates on first start in `FC_DATA_DIR`; it never stores them. Keep the collector on the same release as the core: it runs its own copy of the drivers' CLI rules. A collector that is offline for 3 minutes, revoked or too old to poll makes the OLT's jobs fail at once with that reason.
 
 ## 10. After deployment
 

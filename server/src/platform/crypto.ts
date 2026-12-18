@@ -8,7 +8,7 @@
  * (FR-SYS-007), so ciphertexts never need re-encrypting.
  */
 
-import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb, timingSafeEqual, createHash, generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scrypt = promisify(scryptCb) as (pw: string | Buffer, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
@@ -72,4 +72,47 @@ export async function verifyPassword(pw: string, stored: string): Promise<boolea
   const expected = Buffer.from(hash, 'base64');
   const h = await scrypt(pw.normalize('NFKC'), Buffer.from(salt, 'base64'), expected.length, { N: 2 ** Number(n), r: Number(r), p: Number(p), maxmem: SCRYPT.maxmem });
   return timingSafeEqual(h, expected);
+}
+
+// ---------------------------------------------------------------------------
+// Sealing to a public key (FC-P10-009): device credentials for a job that runs
+// through a remote collector are encrypted to that collector's X25519 key, so
+// they are readable only there: not in the call queue, not by a proxy that
+// ends TLS. A fresh ephemeral key per value; HKDF-SHA256; AES-256-GCM with the
+// caller's context as associated data.
+// ---------------------------------------------------------------------------
+
+export interface SealedTo { v: 1; epk: string; iv: string; tag: string; ct: string }
+
+/** A new X25519 key pair: the public key as base64 SPKI DER, the private key as base64 PKCS#8 DER. */
+export function newBoxKeyPair(): { publicKey: string; privateKey: string } {
+  const k = generateKeyPairSync('x25519');
+  return { publicKey: k.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'), privateKey: k.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') };
+}
+
+const boxKey = (shared: Buffer, epk: Buffer, context: string) => Buffer.from(hkdfSync('sha256', shared, epk, `fibercore sealed-to v1 ${context}`, 32));
+
+/** Encrypt to the holder of the private key matching `publicKey` (base64 SPKI). */
+export function sealTo(publicKey: string, plaintext: string, context: string): SealedTo {
+  const pub = createPublicKey({ key: Buffer.from(publicKey, 'base64'), format: 'der', type: 'spki' });
+  if (pub.asymmetricKeyType !== 'x25519') throw new Error('not an X25519 public key');
+  const eph = generateKeyPairSync('x25519');
+  const epk = eph.publicKey.export({ type: 'spki', format: 'der' });
+  const key = boxKey(diffieHellman({ privateKey: eph.privateKey, publicKey: pub }), epk, context);
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  c.setAAD(Buffer.from(context));
+  const ct = Buffer.concat([c.update(plaintext, 'utf8'), c.final()]);
+  return { v: 1, epk: epk.toString('base64'), iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+}
+
+/** Decrypt a value sealed with sealTo; throws if the key or context is wrong or it was changed. */
+export function openFrom(privateKey: string, s: SealedTo, context: string): string {
+  const priv = createPrivateKey({ key: Buffer.from(privateKey, 'base64'), format: 'der', type: 'pkcs8' });
+  const epk = Buffer.from(s.epk, 'base64');
+  const key = boxKey(diffieHellman({ privateKey: priv, publicKey: createPublicKey({ key: epk, format: 'der', type: 'spki' }) }), epk, context);
+  const d = createDecipheriv('aes-256-gcm', key, Buffer.from(s.iv, 'base64'));
+  d.setAAD(Buffer.from(context));
+  d.setAuthTag(Buffer.from(s.tag, 'base64'));
+  return Buffer.concat([d.update(Buffer.from(s.ct, 'base64')), d.final()]).toString('utf8');
 }

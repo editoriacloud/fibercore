@@ -5,7 +5,8 @@ import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { api, type Page } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
 import { ago, dateTime, num, type Level } from '../lib/format.ts';
-import type { Job, Olt, Report } from '../lib/types.ts';
+import type { Collector, Job, Olt, Report } from '../lib/types.ts';
+import { useCollectors } from '../lib/collectors.ts';
 import { Badge, Button, Card, Drawer, Empty, ErrorBox, Icon, KV, Loading, PageHead, toast } from '../components/ui.tsx';
 import { JobProgress } from '../components/job.tsx';
 import { HBars } from '../components/charts.tsx';
@@ -61,6 +62,8 @@ export function OltDetail() {
   const drivers = useQuery({ queryKey: ['drivers'], staleTime: Infinity, queryFn: () => api.get<{ data: DriverInfo[] }>('/drivers') });
   const [jobId, setJobId] = useState<string | null>(null);
   const [editSettings, setEditSettings] = useState(false);
+  const [editVia, setEditVia] = useState(false);
+  const collectors = useCollectors(canAny('platform:status'));
   if (olt.isPending) return <Loading />;
   if (olt.isError) return <><PageHead title="OLT" crumbs={<Link to="/olts">OLTs</Link>} /><ErrorBox error={olt.error} retry={() => void olt.refetch()} /></>;
   const o = olt.data;
@@ -79,6 +82,7 @@ export function OltDetail() {
           {canAny('olt:sync') && <Button onClick={() => void start('Sync', 'sync', { import_onus: true })}>Sync</Button>}
           {canAny('olt:sync') && <Button onClick={() => void start('Discovery', 'discover')} reason={caps.data && !has('onu.discover') ? 'capability onu.discover: not supported by this driver' : null}>Discover ONUs</Button>}
           {canAny('olt:write') && settingsFields.length > 0 && <Button onClick={() => setEditSettings(true)}>Driver settings</Button>}
+          {canAny('olt:write') && (o.collector_id || (collectors.data?.data ?? []).some((c) => c.status !== 'revoked')) && <Button onClick={() => setEditVia(true)}>Collector</Button>}
           {canAny('olt:backup') && tab !== 'backups' && <Button onClick={() => void start('Backup', 'backups')} reason={caps.data && !has('config.backup') ? 'capability config.backup: not supported by this driver' : null}>Back up config</Button>}
         </>} />
       <div className="tabs" role="tablist" aria-label="OLT sections" style={{ marginBottom: 16 }}>
@@ -90,7 +94,8 @@ export function OltDetail() {
       <div className="grid g-2" style={{ marginBottom: 16 }}>
         <Card title="Device">
           <KV items={[
-            ['Management address', <span className="mono">{o.mgmt_host}</span>], ['Vendor · model', [o.vendor, o.model].filter(Boolean).join(' · ') || null], ['Firmware', o.firmware_version],
+            ['Management address', <span className="mono">{o.mgmt_host}</span>],
+            ['Reached through', o.collector_id ? `${collectors.data?.data.find((c) => c.id === o.collector_id)?.name ?? 'a collector'} (collector)` : 'this server'], ['Vendor · model', [o.vendor, o.model].filter(Boolean).join(' · ') || null], ['Firmware', o.firmware_version],
             ['Driver', caps.data?.driver_id ? `${caps.data.driver_id} ${caps.data.driver_version ?? ''}` : null], ['Technologies', o.pon_technologies.join(', ').toUpperCase() || null],
             ['ONUs', num(o.onu_count)], ['PON ports', num(o.pon_port_count)], ['Lifecycle', o.lifecycle], ['Last seen', dateTime(o.last_seen_at)],
             ['Last inventory sync', dateTime(o.last_inventory_sync_at)], ['Last config backup', dateTime(o.last_backup_at)],
@@ -114,7 +119,37 @@ export function OltDetail() {
       </Card>
       </>}
       {editSettings && <DriverSettings olt={o} fields={settingsFields} onClose={() => setEditSettings(false)} />}
+      {editVia && <ReachThrough olt={o} collectors={collectors.data?.data ?? []} onClose={() => setEditVia(false)} />}
     </>
+  );
+}
+
+/** Which collector, if any, reaches the OLT (FC-P10-009). */
+function ReachThrough({ olt, collectors, onClose }: { olt: Olt; collectors: Collector[]; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [value, setValue] = useState(olt.collector_id ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      await api.patch(`/olts/${olt.id}`, { collector_id: value || null }, olt.version);
+      void qc.invalidateQueries({ queryKey: ['olt', olt.id] });
+      toast('good', value ? `${olt.name} is now reached through ${collectors.find((c) => c.id === value)?.name ?? 'the collector'}.` : `${olt.name} is now reached directly.`); onClose();
+    } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Drawer open title={`Collector · ${olt.name}`} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" form="reach-through" busy={busy}>Save</Button></>}>
+      <form id="reach-through" onSubmit={submit}>
+        <div className="field"><label htmlFor="rt-via">Reach it through</label><span className="hint" id="rt-via-h">A collector inside the OLT’s network connects to it and runs every poll, sync and provisioning command; the server keeps the driver and the audit log. Credentials are sent sealed to the collector for each session and never stored there.</span>
+          <select id="rt-via" className="input" aria-describedby="rt-via-h" value={value} onChange={(e) => setValue(e.target.value)}>
+            <option value="">This server (direct)</option>
+            {collectors.filter((c) => c.status !== 'revoked' || c.id === olt.collector_id).map((c) => <option key={c.id} value={c.id} disabled={!c.capabilities?.polling && c.id !== olt.collector_id}>{c.name}{c.status === 'revoked' ? ' (revoked)' : c.status !== 'connected' ? ' (not connected)' : !c.capabilities?.polling ? ' (upgrade needed)' : ''}</option>)}
+          </select></div>
+        {err != null && <ErrorBox error={err} />}
+      </form>
+    </Drawer>
   );
 }
 

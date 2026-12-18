@@ -4,7 +4,7 @@
 |-----------|-------|
 | Document  | FC-P10-008 |
 | Phase     | 10 — Completing the platform against the brief and the SRS |
-| Status    | **Proposed 2026-12-17** (D171–D176) |
+| Status    | **Approved 2026-12-18** (D171–D176) |
 | Date      | 2026-12-17 |
 | Inputs    | NFR-PERF-002; D170 (one API process is bound by one core) |
 | Artifacts | [`server/src/platform/cluster.ts`](../../server/src/platform/cluster.ts), migration [`320_live_state_versions.sql`](../../server/migrations/320_live_state_versions.sql), [`server/test/cluster.test.ts`](../../server/test/cluster.test.ts), [`server/test/versions.test.ts`](../../server/test/versions.test.ts), the release check in [`server/verify/e2e.mjs`](../../server/verify/e2e.mjs), the run report [`load-test/g6-multi-process.md`](load-test/g6-multi-process.md) |

@@ -6,6 +6,15 @@ export interface Olt {
   reachability_changed_at: string | null; last_seen_at: string | null; last_inventory_sync_at: string | null; last_backup_at: string | null;
   pon_technologies: string[]; site: { id: string; name: string } | null; onu_count: number; pon_port_count: number; tags: string[]; version: number;
   driver_settings: Record<string, unknown>;
+  /** The remote collector that reaches this OLT, or null for the core itself (FC-P10-009). */
+  collector_id: string | null;
+}
+
+/** A remote collector (GET /collectors). */
+export interface Collector {
+  id: string; name: string; site_id: string | null; status: 'pending_enrollment' | 'connected' | 'disconnected' | 'revoked';
+  software_version: string | null; hostname: string | null; last_ip: string | null; last_seen_at: string | null;
+  capabilities: { traps?: boolean; polling?: boolean }; stats: Record<string, unknown>; created_at: string; revoked_at: string | null;
 }
 
 export interface OnuLatest { onu_rx_dbm?: number | null; olt_rx_dbm?: number | null; onu_tx_dbm?: number | null; temperature_c?: number | null; distance_m?: number | null; signal_level?: string | null; measured_at?: string | null }

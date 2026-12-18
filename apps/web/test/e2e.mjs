@@ -14,7 +14,7 @@
 // back up an OLT and compare snapshots. --wizard host:port adds an OLT through
 // the wizard (use a simulator: node server.js simulate-olt --ssh-port 2223).
 // --admin runs the increment-3 flows (FC-P9-003): users (and a forced password
-// change as that user), roles, API keys, webhooks (--hook <url> of a receiver
+// change as that user), roles, API keys, collectors, webhooks (--hook <url> of a receiver
 // for the test delivery), audit verify and export, thresholds, maintenance,
 // two-step sign-in set-up and removal on My account.
 // --field runs the increment-4 flows (FC-P9-004) on a documented PON (see the
@@ -29,6 +29,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { generateKeyPairSync } from 'node:crypto';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -69,7 +70,7 @@ const onu = (await api('/onus?limit=1', login.access_token)).data?.[0];
 const olt = (await api('/olts?limit=1', login.access_token)).data?.[0];
 const placedOnu = (await api('/odn/mismatches', login.access_token)).data?.[0]?.onu_id;
 const routes = ['/', '/onus', '/onus?cols=customer,status,rx,olt_rx,distance,tags', '/onus?oper_state=los,offline,dying_gasp,power_off', ...(onu ? [`/onus/${onu.id}`, `/onus/${onu.id}?tab=details`] : []),
-  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/admin/users', '/admin/users?tab=roles', '/admin/api-keys', '/admin/webhooks', '/admin/audit', '/settings/alarms', '/account', '/alarms', '/alarms?tab=incidents', '/jobs',
+  '/unconfigured', '/olts', '/olts/new', ...(olt ? [`/olts/${olt.id}`, `/olts/${olt.id}?tab=backups`] : []), '/templates', '/templates?tab=rules', '/admin/users', '/admin/users?tab=roles', '/admin/api-keys', '/admin/webhooks', '/admin/collectors', '/admin/audit', '/settings/alarms', '/account', '/alarms', '/alarms?tab=incidents', '/jobs',
   '/network', '/network?tab=mismatches', '/network?tab=plant', '/stock', '/stock?tab=movements', '/stock?tab=warehouses', '/stock?tab=technicians', '/stock?tab=sfp', '/map', '/map?list=1', '/field', '/field?q=HWTC', ...(placedOnu ? [`/field?onu=${placedOnu}`, `/onus/${placedOnu}?tab=path`] : []), '/no-such-page'];
 
 const browser = await chromium.launch();
@@ -353,6 +354,37 @@ async function admin(page) {
     await page.waitForTimeout(800);
     const r2 = await fetch(`${BASE}/api/v1/olts?limit=1`, { headers: { authorization: `Bearer ${secret}` } });
     if (r2.status !== 401) throw new Error(`revoked key still answers ${r2.status}`);
+  });
+  await step('collectors: create with the token shown once, it calls in, offered on the OLT page, then revoke', async () => {
+    await page.goto(`${BASE}/admin/collectors`); await settle(page);
+    await page.getByRole('button', { name: 'New collector' }).click();
+    await page.locator('#c-name').fill(`E2E edge ${stamp}`);
+    await page.locator('.drawer-foot').getByRole('button', { name: 'Create collector' }).click();
+    const token = await page.locator('.secret-row code').textContent({ timeout: 5000 });
+    if (!/^fcc_[0-9a-f-]{36}\./.test(token ?? '')) throw new Error(`token ${token}`);
+    if (shots) await page.screenshot({ path: join(shots, 'collector-token.png') });
+    await page.getByRole('button', { name: 'Done' }).click();
+    // A collector calling in with its key and the polling capability.
+    const publicKey = generateKeyPairSync('x25519').publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+    const hb = await fetch(`${BASE}/api/v1/collector/heartbeat`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ version: 'e2e', hostname: 'edge-box', capabilities: { traps: true, polling: true }, public_key: publicKey }) });
+    if (hb.status !== 200) throw new Error(`heartbeat ${hb.status}`);
+    await page.reload(); await settle(page);
+    await page.getByRole('row', { name: new RegExp(`E2E edge ${stamp}.*Connected.*traps, polling.*edge-box`) }).waitFor({ timeout: 5000 });
+    if (olt) {
+      await page.goto(`${BASE}/olts/${olt.id}`); await settle(page);
+      await page.getByRole('button', { name: 'Collector', exact: true }).click();
+      const opts = await page.locator('#rt-via option').allTextContents();
+      if (!opts.includes('This server (direct)') || !opts.includes(`E2E edge ${stamp}`)) throw new Error(`options ${JSON.stringify(opts)}`);
+      if (shots) await page.screenshot({ path: join(shots, 'olt-collector.png') });
+      await page.locator('.drawer-foot').getByRole('button', { name: 'Cancel' }).click();
+    }
+    await page.goto(`${BASE}/admin/collectors`); await settle(page);
+    await page.getByRole('button', { name: `Revoke E2E edge ${stamp}` }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill(`E2E edge ${stamp}`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click();
+    await page.waitForTimeout(800);
+    const hb2 = await fetch(`${BASE}/api/v1/collector/heartbeat`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
+    if (hb2.status !== 401) throw new Error(`revoked collector still answers ${hb2.status}`);
   });
   await step('drawer: typing straight into a later field keeps focus there', async () => {
     await page.goto(`${BASE}/admin/webhooks`); await settle(page);

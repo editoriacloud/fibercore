@@ -89,7 +89,7 @@ fibercore/
 
 **Where the project stands, what is verified and what comes next: [PROGRESS.md](PROGRESS.md).**
 
-Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–7 are approved; step 8 is proposed.
+Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–8 are approved; step 9 is proposed.
 
 - Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(approved)*
 - Phase 2 — [Software Requirements Specification](docs/phase-2/01-software-requirements-specification.md) *(approved)*
@@ -118,5 +118,6 @@ Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–7 are appr
 - Phase 10 step 5 — [ZTE ZXA10 driver](docs/phase-10/05-zte-driver.md) *(approved)*: C300/C320 and C600 over SSH or Telnet, side by side with Huawei; ONU types from the model catalogue; driver settings validated against the driver's schema and edited from the OLT page; a ZTE simulator
 - Phase 10 step 6 — [Load test at the G6 size](docs/phase-10/06-load-test.md) *(approved)*: 500 simulated OLTs and 100,000 ONUs measured against the SRS targets with a reusable harness (`server/load/`); fixes for device connection latency, concurrent ONU import, poll scheduling, set-based telemetry writes and the alarm list; `FC_WORKER_CONCURRENCY`
 - Phase 10 step 7 — [Read throughput](docs/phase-10/07-read-throughput.md) *(approved)*: prepared statements (`DATABASE_PREPARE`), per-OLT ONU and port counts kept by triggers, dashboard reports shared for a few seconds per scope (`FC_REPORT_CACHE_SECONDS`); mixed reads 543 → 710 req/s per API process, dashboard reports 34 → 3,114 req/s
-- Phase 10 step 8 — [Several API processes on one port](docs/phase-10/08-multi-process-api.md) *(proposed)*: `FC_API_PROCESSES=N` or `auto` runs N API processes and one jobs process under a supervisor, with long-polling routed to the process holding the session, shared login limits, merged `/metrics` and a split connection pool; mixed reads 747 → 1,248 req/s with 4 processes (NFR-PERF-002 met); polls and ONU state changes no longer change the edit version (no false 412s)
+- Phase 10 step 8 — [Several API processes on one port](docs/phase-10/08-multi-process-api.md) *(approved)*: `FC_API_PROCESSES=N` or `auto` runs N API processes and one jobs process under a supervisor, with long-polling routed to the process holding the session, shared login limits, merged `/metrics` and a split connection pool; mixed reads 747 → 1,248 req/s with 4 processes (NFR-PERF-002 met); polls and ONU state changes no longer change the edit version (no false 412s)
+- Phase 10 step 9 — [Polling OLTs through remote collectors](docs/phase-10/09-remote-collector-polling.md) *(proposed)*: an OLT on a private network is polled, synced, backed up and provisioned through a collector that connects out only; drivers, plans and the audit stay in the core, the collector runs the device channels; credentials travel sealed to the collector's own key per session; Administration → Collectors page and a "Reach it through" choice for OLTs
 - [Architecture decision log](docs/decisions.md)

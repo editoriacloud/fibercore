@@ -9,6 +9,7 @@ import type { Database } from '../../src/platform/db.ts';
 import type { FcModule } from '../../src/platform/modules.ts';
 import type { JobHandler } from '../../src/platform/jobs.ts';
 import { deriveSetupToken } from '../../src/modules/iam/setup.ts';
+import { PgListener } from '../../src/platform/listen.ts';
 import { TEST_URL, quietLog } from './db.ts';
 
 export const MASTER = randomBytes(32);
@@ -21,7 +22,11 @@ export async function buildTestApp(db: Database, modules: FcModule[], jobs?: Map
   if (onRoute) app.addHook('onRoute', onRoute);
   const routes: { p: (api: FastifyInstance) => Promise<void> | void; root: boolean }[] = [];
   const hooks: ((app: FastifyInstance) => void)[] = [];
-  for (const m of modules) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job(k, h) { jobs?.set(k, h); }, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {}, service() {} });
+  // A real LISTEN connection, as main.ts gives each process (closed with the app).
+  const listener = new PgListener(TEST_URL ?? 'postgres://x@y/z', quietLog);
+  for (const m of modules) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job(k, h) { jobs?.set(k, h); }, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {}, service() {},
+    listen: (ch, fn, resync) => { listener.on(ch, fn); if (resync) listener.onReconnect(resync); } });
+  if (listener.channels.length) { await listener.start(); app.addHook('onClose', async () => { await listener.stop(); }); }
   for (const h of hooks) h(app);
   for (const r of routes) await app.register(async (api) => { await r.p(api); }, r.root ? {} : { prefix: '/api/v1' });
   await app.ready();

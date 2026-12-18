@@ -57,6 +57,7 @@ const messages: Record<string, string> = {
   "Cleared": "Résolue",
   "Close": "Fermer",
   "Collapse navigation": "Réduire la navigation",
+  "Collectors": "Collecteurs",
   "Columns": "Colonnes",
   "Connected to": "Raccordé à",
   "Connecting": "Connexion",

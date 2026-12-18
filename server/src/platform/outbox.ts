@@ -9,7 +9,7 @@
  * order by sequence (P4 §10.1).
  */
 import { sql } from 'kysely';
-import pg from 'pg';
+import type { PgListener } from './listen.ts';
 import type { Database, Tx } from './db.ts';
 
 export interface NewEvent {
@@ -159,53 +159,24 @@ export class OutboxDispatcher {
 }
 
 /**
- * Receives published events in an API process (LISTEN on a session
- * connection, DATABASE_SESSION_URL) and hands them to a callback, e.g. the
- * realtime gateway. Best effort: after a reconnect clients reconcile through
- * the REST API, using `sequence` to spot gaps.
+ * Receives published events in an API process through the process's
+ * PgListener and hands them to a callback, e.g. the realtime gateway. Best
+ * effort: after a reconnect clients reconcile through the REST API, using
+ * `sequence` to spot gaps.
  */
 export class EventListener {
-  private client: pg.Client | null = null;
-  private stopped = false;
-  private retry: NodeJS.Timeout | null = null;
-  connected = false;
-
-  private readonly sessionUrl: string;
+  private readonly listener: PgListener;
   private readonly db: Database;
   private readonly installationId: string;
   private readonly onEvents: (events: CloudEvent[]) => void;
   private readonly log: Log;
 
-  constructor(sessionUrl: string, db: Database, installationId: string, onEvents: (events: CloudEvent[]) => void, log: Log) {
-    this.sessionUrl = sessionUrl; this.db = db; this.installationId = installationId; this.onEvents = onEvents; this.log = log;
+  constructor(listener: PgListener, db: Database, installationId: string, onEvents: (events: CloudEvent[]) => void, log: Log) {
+    this.listener = listener; this.db = db; this.installationId = installationId; this.onEvents = onEvents; this.log = log;
+    listener.on(NOTIFY_CHANNEL, (payload) => { if (payload) void this.fetch(payload); });
   }
 
-  async start(): Promise<void> {
-    if (this.stopped) return;
-    const c = new pg.Client({ connectionString: this.sessionUrl, application_name: 'fibercore-events' });
-    c.on('error', () => this.reconnect());
-    c.on('end', () => this.reconnect());
-    c.on('notification', (n) => { if (n.channel === NOTIFY_CHANNEL && n.payload) void this.fetch(n.payload); });
-    try {
-      await c.connect();
-      await c.query(`LISTEN ${NOTIFY_CHANNEL}`);
-      this.client = c;
-      this.connected = true;
-    } catch (err) {
-      this.log.warn({ err: (err as Error).message }, 'event listener connect failed; retrying');
-      c.end().catch(() => undefined);
-      this.reconnect();
-    }
-  }
-
-  private reconnect() {
-    this.connected = false;
-    if (this.stopped || this.retry) return;
-    const c = this.client; this.client = null;
-    c?.removeAllListeners(); c?.end().catch(() => undefined);
-    this.retry = setTimeout(() => { this.retry = null; void this.start(); }, 2000);
-    this.retry.unref();
-  }
+  get connected() { return this.listener.connected; }
 
   private async fetch(payload: string) {
     try {
@@ -217,12 +188,5 @@ export class EventListener {
     } catch (err) {
       this.log.warn({ err: (err as Error).message }, 'could not load announced events');
     }
-  }
-
-  async stop() {
-    this.stopped = true;
-    if (this.retry) clearTimeout(this.retry);
-    const c = this.client; this.client = null; this.connected = false;
-    if (c) { c.removeAllListeners(); await c.end().catch(() => undefined); }
   }
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cmd, description, ident, int, isSafeCommand, oneOf, redact, secret, serial, vlan } from '../src/tokens.ts';
+import { cmd, description, ident, int, isSafeCommand, oneOf, redact, relayedCommand, secret, serial, vlan } from '../src/tokens.ts';
 import { DriverError } from '../src/types.ts';
 
 const rejects = (fn: () => unknown, re?: RegExp) =>
@@ -54,4 +54,11 @@ test('redact hides secrets in logged commands', () => {
   const pw = secret('S3cret!');
   const c = cmd`ont add 1 2 password-auth ${pw}`;
   assert.equal(redact(c, [pw]), 'ont add 1 2 password-auth ******');
+});
+
+test('relayedCommand: one line rebuilt from text, still checked', () => {
+  const c = relayedCommand('display ont info 0 1 2 all');
+  assert.ok(isSafeCommand(c));
+  assert.equal(c.text, 'display ont info 0 1 2 all');
+  for (const bad of ['quit\nreboot', 'a\rb', '\x03', '', 'x'.repeat(4097)]) assert.throws(() => relayedCommand(bad), /relayed command/);
 });

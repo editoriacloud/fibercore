@@ -34,7 +34,7 @@ async function mkApp(): Promise<FastifyInstance> {
   const routes: { p: (api: FastifyInstance) => Promise<void> | void; root: boolean }[] = [];
   const hooks: ((app: FastifyInstance) => void)[] = [];
   const mods: FcModule[] = [createIamModule({ reuseGraceS: 0, loginPerMinute: 1000 }), auditModule];
-  for (const m of mods) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job() {}, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {}, service() {} });
+  for (const m of mods) await m.register({ cfg, roles: cfg.roles, db, log: quietLog, routes: (p, x) => routes.push({ p, root: !!x?.root }), http: (f) => hooks.push(f), job() {}, sink() {}, realtimeAuth() {}, metrics() {}, periodic() {}, service() {}, listen() {} });
   for (const h of hooks) h(a);
   for (const r of routes) await a.register(async (api) => { await r.p(api); }, r.root ? {} : { prefix: '/api/v1' });
   await a.ready();

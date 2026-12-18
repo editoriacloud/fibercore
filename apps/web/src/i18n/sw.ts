@@ -57,6 +57,7 @@ const messages: Record<string, string> = {
   "Cleared": "Imetatuliwa",
   "Close": "Funga",
   "Collapse navigation": "Kunja menyu",
+  "Collectors": "Vikusanyaji",
   "Columns": "Safu wima",
   "Connected to": "Imeunganishwa na",
   "Connecting": "Inaunganisha",

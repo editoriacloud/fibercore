@@ -5,7 +5,8 @@
  * of dist/ with no node_modules anywhere above it.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
@@ -43,9 +44,9 @@ async function waitReady(port, ms = 30_000) {
   throw new Error(`port ${port} not ready in ${ms} ms`);
 }
 async function waitFor(fn, ms = 10_000) { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(100); } return false; }
-async function check(name, fn) {
+async function check(name, fn, limitMs = 60_000) {
   const t0 = Date.now();
-  try { let tt; const note = await Promise.race([fn(), new Promise((_, rej) => { tt = setTimeout(() => rej(new Error('check timed out after 60 s')), 60_000); })]).finally(() => clearTimeout(tt)); results.push({ name, ok: true, note: note ?? '', ms: Date.now() - t0 }); console.log(`PASS ${name}${note ? ` — ${note}` : ''}`); }
+  try { let tt; const note = await Promise.race([fn(), new Promise((_, rej) => { tt = setTimeout(() => rej(new Error(`check timed out after ${limitMs / 1000} s`)), limitMs); })]).finally(() => clearTimeout(tt)); results.push({ name, ok: true, note: note ?? '', ms: Date.now() - t0 }); console.log(`PASS ${name}${note ? ` — ${note}` : ''}`); }
   catch (e) { results.push({ name, ok: false, note: e.message }); console.log(`FAIL ${name} — ${e.stack}`); }
 }
 const applied = (p) => p.logs.filter((l) => l.msg === 'applied migration').length;
@@ -294,7 +295,7 @@ try {
   });
 
   // 8. Selftest needs no configuration.
-  await check('IAM + audit + inventory + drivers: setup token from the CLI, first admin, signed-in API call, JWKS, sealed and verified audit chain', async () => {
+  await check('IAM + audit + inventory + drivers + a remote collector: setup token from the CLI, first admin, signed-in API call, JWKS, sync direct and through a collector process, sealed and verified audit chain', async () => {
     const tok = spawnSync(process.execPath, ['server.js', 'setup-token'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
     assert.equal(tok.status, 0, tok.stderr);
     const setupToken = tok.stdout.trim();
@@ -331,6 +332,23 @@ try {
     const sync = await (await post(`/olts/${simOlt.id}/sync?wait=30`, {}, access_token)).json();
     assert.equal(sync.status, 'succeeded', JSON.stringify(sync));
     assert.equal(sync.result.inventory.boards, 7);
+    // A remote collector process (FC-P10-009): it connects out, reports its key, and the next sync runs through it.
+    const coll = await (await post('/collectors', { name: 'edge' }, access_token)).json();
+    const collDir = mkdtempSync(join(tmpdir(), 'fc-e2e-collector-'));
+    const cp = startApp(3716, { FC_ROLE: 'collector', FC_COLLECTOR_CORE_URL: 'http://127.0.0.1:3714', FC_COLLECTOR_TOKEN: coll.token, FC_SNMP_TRAP_PORT: '3717', FC_SNMP_TRAP_HOST: '127.0.0.1', FC_DATA_DIR: collDir, FC_DEVICE_HOST_ALLOW: '127.0.0.1', DATABASE_URL: '', FC_MASTER_KEY: '' });
+    try {
+      const auth = { authorization: `Bearer ${access_token}` };
+      assert.ok(await waitFor(async () => (await (await fetch('http://127.0.0.1:3714/api/v1/collectors', { headers: auth })).json()).data.some((c) => c.id === coll.id && c.capabilities?.polling === true), 15_000), 'collector connected with polling');
+      assert.equal(statSync(join(collDir, 'collector-key.json')).mode & 0o777, 0o600, 'collector key file is private');
+      const cur = await fetch(`http://127.0.0.1:3714/api/v1/olts/${simOlt.id}`, { headers: auth });
+      const patch = await fetch(`http://127.0.0.1:3714/api/v1/olts/${simOlt.id}`, { method: 'PATCH', headers: { ...auth, 'content-type': 'application/json', 'if-match': cur.headers.get('etag') }, body: JSON.stringify({ collector_id: coll.id }) });
+      assert.equal(patch.status, 200, await patch.clone().text());
+      const viaSync = await (await post(`/olts/${simOlt.id}/sync?wait=30`, {}, access_token)).json();
+      assert.equal(viaSync.status, 'succeeded', JSON.stringify(viaSync));
+      assert.equal(viaSync.result.inventory.boards, 7);
+      const m = await (await fetch('http://127.0.0.1:3714/metrics')).text();
+      assert.match(m, /^fc_collector_relay_calls_total [1-9]/m, 'calls went through the relay');
+    } finally { cp.kill('SIGTERM'); await cp.exited; rmSync(collDir, { recursive: true, force: true }); }
     sim.kill('SIGTERM'); await sim.exited;
     // Audit: the leader seals the chain in the background; the CLI verifies it.
     const nu = await post('/users', { email: 'noc@e2e.test', display_name: 'NOC', password: 'end to end passphrase 2' }, access_token);
@@ -347,7 +365,7 @@ try {
     assert.ok(await waitFor(async () => (await fetch('http://127.0.0.1:3714/api/v1/auth/me', { headers: { authorization: `Bearer ${access_token}` } })).status === 401, 40_000), 'CLI reset ends sessions');
     p.kill('SIGTERM'); await p.exited;
     return `CLI reset took effect in the running server after ${((Date.now() - t0) / 1000).toFixed(0)} s`;
-  });
+  }, 120_000);
 
   await check('selftest runs with an empty environment', async () => {
     const r = spawnSync(process.execPath, ['server.js', 'selftest'], { cwd: APP, env: { PATH: process.env.PATH }, encoding: 'utf8' });

@@ -9,6 +9,7 @@ import type { Database } from '../../platform/db.ts';
 import { recordDeviceCommand } from '../audit/service.ts';
 import type { OpenedCredential } from '../inventory/credentials.ts';
 import type { DriverRegistry } from './registry.ts';
+import type { BufferedChannel } from './transports/channel.ts';
 import { CliEngine, DriverError, type CliChannel, type DetectInput, type DeviceSession, type Driver, type SnmpChannel } from './sdk.ts';
 import { resolveDevice } from './transports/net.ts';
 import { openSnmp } from './transports/snmp.ts';
@@ -26,6 +27,8 @@ export interface Target {
   cli: OpenedCredential | null;
   snmp: OpenedCredential | null;
   driverId: string | null;
+  /** The remote collector that reaches this OLT, or null to connect from here (FC-P10-009). */
+  collectorId?: string | null;
   settings: Record<string, unknown>;
   pinnedHostKey: string | null;
   /**
@@ -58,46 +61,61 @@ const num = (v: unknown, d: number) => (typeof v === 'number' && v > 0 ? v : d);
 export interface RuntimeDeps { db: Database; registry: DriverRegistry; log: { warn(o: object, m?: string): void } }
 
 /**
- * Connects and opens a driver session. Never throws for device problems:
- * they are reported in `checks`, and `session` is null. Callers decide.
+ * The raw management channels to one device, before any driver is chosen.
+ * Opened here (`openLocalLink`) or, for an OLT reached through a remote
+ * collector, by that collector on the core's behalf (FC-P10-009). Channels
+ * are not audited; `connect` wraps them.
  */
-export async function connect(deps: RuntimeDeps, t: Target, signal: AbortSignal): Promise<Connection> {
+export interface DeviceLink {
+  facts: DetectInput & { sys_name?: string };
+  checks: { snmp?: Check; cli?: Check };
+  /** Set when nothing could even be attempted (e.g. the host guard refused). */
+  failure: Check | null;
+  hostKey: string | null;
+  snmp: SnmpChannel | null;
+  cli: { transport: 'ssh' | 'telnet'; engine(driver: Driver, timeoutMs: number): Promise<CliChannel> } | null;
+  close(): Promise<void>;
+}
+
+/** What opening a link needs: where the device is and how to log in. */
+export type LinkSpec = Pick<Target, 'host' | 'transports' | 'sshPort' | 'telnetPort' | 'snmpPort' | 'cli' | 'snmp' | 'settings' | 'pinnedHostKey'>;
+
+export const linkTimeout = (settings: Record<string, unknown>) => num(settings.timeout_ms, 15_000);
+
+/** Opens SNMP (identity facts) and SSH/Telnet (login, banner) from this process. Never throws for device problems. */
+export async function openLocalLink(t: LinkSpec, signal: AbortSignal): Promise<DeviceLink> {
   const closers: (() => void)[] = [];
-  const conn: Connection = { driver: null, family: null, confidence: null, facts: {}, checks: {}, session: null, cli: null, snmp: null, hostKey: null, close: async () => { await conn.session?.close().catch(() => undefined); for (const c of closers.reverse()) try { c(); } catch { /* closing */ } } };
-  const timeoutMs = num(t.settings.timeout_ms, 15_000);
-  const audit = async (transport: 'ssh' | 'telnet' | 'snmp', operation: string, command: string, response: string | null, status: 'ok' | 'error' | 'timeout', ms: number) => {
-    if (!t.oltId) return; // a connection test before the OLT exists has nothing to file it under
-    await deps.db.tenant(t.tenantId, (tx) => recordDeviceCommand(tx, { tenantId: t.tenantId, oltId: t.oltId!, jobId: t.jobId, transport, operation, command, response, status, durationMs: ms }));
-  };
+  const link: DeviceLink = { facts: {}, checks: {}, failure: null, hostKey: null, snmp: null, cli: null, close: async () => { for (const c of closers.reverse()) try { c(); } catch { /* closing */ } } };
+  const timeoutMs = linkTimeout(t.settings);
 
   let ip: string;
   try { ip = await resolveDevice(t.host); } catch (e) {
-    conn.checks.driver = { ok: false, error: errOf(e), ms: 0 };
-    return conn;
+    link.failure = { ok: false, error: errOf(e), ms: 0 };
+    return link;
   }
 
   // ---- SNMP: identity facts ----
-  let snmp: (SnmpChannel & { close(): void }) | null = null;
   if (t.snmp && t.transports.includes('snmp')) {
     const s0 = Date.now();
+    let snmp: (SnmpChannel & { close(): void }) | null = null;
     try {
       const c = t.snmp;
       snmp = openSnmp({ host: ip, port: t.snmpPort, timeoutMs: Math.min(timeoutMs, 5000),
         ...(c.kind === 'snmp_v3'
           ? { v3: { username: c.params.username!, level: c.params.security_level as 'authPriv', authProtocol: c.params.auth_protocol, authKey: c.secret.auth_key, privProtocol: c.params.priv_protocol, privKey: c.secret.priv_key } }
           : { v2c: { read: c.secret.read_community!, ...(c.secret.write_community ? { write: c.secret.write_community } : {}) } }) });
-      closers.push(() => snmp!.close());
+      const opened = snmp;
+      closers.push(() => opened.close());
       const [descr, oid, name] = await snmp.get([SYS.descr, SYS.objectId, SYS.name]);
-      conn.facts = { sys_descr: txt(descr?.value), sys_object_id: txt(oid?.value), sys_name: txt(name?.value) };
-      conn.checks.snmp = { ok: true, transport: 'snmp', ms: Date.now() - s0 };
+      link.facts = { sys_descr: txt(descr?.value), sys_object_id: txt(oid?.value), sys_name: txt(name?.value) };
+      link.checks.snmp = { ok: true, transport: 'snmp', ms: Date.now() - s0 };
+      link.snmp = snmp;
     } catch (e) {
-      conn.checks.snmp = { ok: false, transport: 'snmp', error: errOf(e), ms: Date.now() - s0 };
-      snmp = null;
+      link.checks.snmp = { ok: false, transport: 'snmp', error: errOf(e), ms: Date.now() - s0 };
     }
   }
 
   // ---- CLI: login and banner ----
-  let raw: { channel: import('./transports/channel.ts').BufferedChannel; transport: 'ssh' | 'telnet' } | null = null;
   if (t.cli && !signal.aborted) {
     const c = t.cli;
     const useSsh = c.kind === 'ssh' && t.transports.includes('ssh');
@@ -105,10 +123,11 @@ export async function connect(deps: RuntimeDeps, t: Target, signal: AbortSignal)
     const s0 = Date.now();
     if (useSsh || useTelnet) {
       try {
+        let raw: { channel: BufferedChannel; transport: 'ssh' | 'telnet' };
         if (useSsh) {
           const s = await openSsh({ host: ip, port: t.sshPort, username: c.params.username!, password: c.secret.password, privateKey: c.secret.private_key, passphrase: c.secret.passphrase, timeoutMs, legacy: t.settings.ssh_legacy_algorithms === true, pinnedKey: t.pinnedHostKey });
           closers.push(s.close);
-          conn.hostKey = s.fingerprint;
+          link.hostKey = s.fingerprint;
           raw = { channel: s.channel, transport: 'ssh' };
         } else {
           const s = await openTelnet({ host: ip, port: t.telnetPort, username: c.params.username!, password: c.secret.password!, timeoutMs });
@@ -116,16 +135,63 @@ export async function connect(deps: RuntimeDeps, t: Target, signal: AbortSignal)
           raw = { channel: s.channel, transport: 'telnet' };
         }
         const banner = await raw.channel.settle(num(t.settings.banner_quiet_ms, 300), timeoutMs);
-        conn.facts = { ...conn.facts, cli_banner: banner.slice(-4000) };
-        conn.checks.cli = { ok: true, transport: raw.transport, ms: Date.now() - s0 };
+        link.facts = { ...link.facts, cli_banner: banner.slice(-4000) };
+        link.checks.cli = { ok: true, transport: raw.transport, ms: Date.now() - s0 };
+        link.cli = {
+          transport: raw.transport,
+          async engine(driver, ms) {
+            if (!driver.cli_dialect) throw new DriverError('unsupported', `Driver ${driver.manifest.id} has no CLI dialect.`);
+            const engine = new CliEngine(raw.channel, driver.cli_dialect, { default_timeout_ms: ms, line_ending: '\n' });
+            await engine.ready(ms);
+            return { run: (command, options) => engine.run(command, options) };
+          },
+        };
       } catch (e) {
-        conn.checks.cli = { ok: false, transport: useSsh ? 'ssh' : 'telnet', error: errOf(e instanceof DriverError ? e : new DriverError('device_unreachable', (e as Error).message)), ms: Date.now() - s0 };
-        raw = null;
+        link.checks.cli = { ok: false, transport: useSsh ? 'ssh' : 'telnet', error: errOf(e instanceof DriverError ? e : new DriverError('device_unreachable', (e as Error).message)), ms: Date.now() - s0 };
       }
     } else {
-      conn.checks.cli = { ok: false, error: { code: 'invalid_parameter', message: `The OLT's transports do not include ${c.kind}.` }, ms: 0 };
+      link.checks.cli = { ok: false, error: { code: 'invalid_parameter', message: `The OLT's transports do not include ${c.kind}.` }, ms: 0 };
     }
   }
+  return link;
+}
+
+/** Opens links through remote collectors; installed by the collector module. */
+export type RemoteLinkOpener = (t: Target, signal: AbortSignal) => Promise<DeviceLink>;
+let remoteLinks: RemoteLinkOpener | null = null;
+export function useRemoteLinks(fn: RemoteLinkOpener | null) { remoteLinks = fn; }
+
+/**
+ * Connects and opens a driver session. Never throws for device problems:
+ * they are reported in `checks`, and `session` is null. Callers decide.
+ * Driver choice, the device-command audit and the driver itself always run
+ * here; only the raw channels may be opened by a remote collector.
+ */
+export async function connect(deps: RuntimeDeps, t: Target, signal: AbortSignal): Promise<Connection> {
+  let link: DeviceLink | null = null;
+  const conn: Connection = { driver: null, family: null, confidence: null, facts: {}, checks: {}, session: null, cli: null, snmp: null, hostKey: null, close: async () => { await conn.session?.close().catch(() => undefined); await link?.close().catch(() => undefined); } };
+  const timeoutMs = linkTimeout(t.settings);
+  const audit = async (transport: 'ssh' | 'telnet' | 'snmp', operation: string, command: string, response: string | null, status: 'ok' | 'error' | 'timeout', ms: number) => {
+    if (!t.oltId) return; // a connection test before the OLT exists has nothing to file it under
+    await deps.db.tenant(t.tenantId, (tx) => recordDeviceCommand(tx, { tenantId: t.tenantId, oltId: t.oltId!, jobId: t.jobId, transport, operation, command, response, status, durationMs: ms }));
+  };
+
+  if (t.collectorId && !remoteLinks) {
+    conn.checks.driver = { ok: false, error: { code: 'unsupported', message: 'This OLT is reached through a remote collector, and this process cannot use collectors.' }, ms: 0 };
+    return conn;
+  }
+  try {
+    link = t.collectorId ? await remoteLinks!(t, signal) : await openLocalLink(t, signal);
+  } catch (e) {
+    conn.checks.driver = { ok: false, error: errOf(e), ms: 0 };
+    return conn;
+  }
+  conn.facts = link.facts;
+  conn.checks = { ...link.checks };
+  conn.hostKey = link.hostKey;
+  if (link.failure) { conn.checks.driver = link.failure; return conn; }
+  const snmp = link.snmp;
+  const raw = link.cli;
   if (!snmp && !raw) {
     conn.checks.driver = { ok: false, error: { code: 'device_unreachable', message: t.cli || t.snmp ? 'No management channel could be opened.' : 'The OLT has no CLI or SNMP credentials.' }, ms: 0 };
     return conn;
@@ -151,9 +217,9 @@ export async function connect(deps: RuntimeDeps, t: Target, signal: AbortSignal)
   let cli: CliChannel | undefined;
   if (raw && conn.driver.cli_dialect) {
     const rawChan = raw;
-    const engine = new CliEngine(rawChan.channel, conn.driver.cli_dialect, { default_timeout_ms: timeoutMs, line_ending: '\n' });
+    let engine: CliChannel;
     try {
-      await engine.ready(timeoutMs);
+      engine = await raw.engine(conn.driver, timeoutMs);
     } catch (e) {
       conn.checks.driver = { ok: false, error: errOf(e), ms: Date.now() - d0 };
       return conn;

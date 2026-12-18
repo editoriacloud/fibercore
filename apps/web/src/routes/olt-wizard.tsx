@@ -11,6 +11,8 @@ import { JOB_DONE } from '../lib/format.ts';
 import type { Job, Olt } from '../lib/types.ts';
 import { Badge, Button, Card, ErrorBox, KV, Loading, PageHead } from '../components/ui.tsx';
 import { JobProgress, useJob } from '../components/job.tsx';
+import { useSession } from '../lib/session.tsx';
+import { useCollectors } from '../lib/collectors.ts';
 
 interface CredSet { id: string; name: string; kind: string; params: Record<string, unknown>; used_by_olts: number }
 interface TestResult { ok: boolean; checks: Record<string, { ok: boolean; ms?: number; transport?: string; error?: string }>; driver?: { id: string; family: string; vendor: string; version: string; confidence: number; certification: string } | null;
@@ -22,8 +24,11 @@ export function OltWizard() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const creds = useQuery({ queryKey: ['credential-sets'], queryFn: () => api.get<Page<CredSet>>('/credential-sets', { limit: 200 }) });
+  const { canAny } = useSession();
+  const collectors = useCollectors(canAny('platform:status'));
+  const usable = (collectors.data?.data ?? []).filter((c) => c.status !== 'revoked');
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ name: '', host: '', transport: 'ssh', port: '22', credMode: 'new' as 'new' | 'existing', credId: '', user: '', password: '', credName: '', snmp: '' });
+  const [f, setF] = useState({ name: '', host: '', transport: 'ssh', port: '22', credMode: 'new' as 'new' | 'existing', credId: '', user: '', password: '', credName: '', snmp: '', collector: '' });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const [testJob, setTestJob] = useState<string | null>(null);
   const test = useJob(testJob);
@@ -34,6 +39,7 @@ export function OltWizard() {
   const [discJob, setDiscJob] = useState<string | null>(null);
 
   const port = Number(f.port) || (f.transport === 'ssh' ? 22 : 23);
+  const via = () => (f.collector ? { collector_id: f.collector } : {});
   const cliCreds = () => (f.credMode === 'existing' ? { cli_credential_set_id: f.credId } : { cli_credentials: { kind: f.transport, params: { username: f.user }, secret: { password: f.password } } });
   const result = test.data && JOB_DONE.has(test.data.status) ? (test.data.result as TestResult | null) : null;
 
@@ -41,7 +47,7 @@ export function OltWizard() {
     e?.preventDefault();
     setErr(null); setBusy(true);
     try {
-      const j = await api.post<Job>('/olts/test-connection', { mgmt_host: f.host.trim(), transports: [f.transport], [`${f.transport}_port`]: port, ...cliCreds() });
+      const j = await api.post<Job>('/olts/test-connection', { mgmt_host: f.host.trim(), transports: [f.transport], [`${f.transport}_port`]: port, ...cliCreds(), ...via() });
       setTestJob(j.id); setStep(1);
     } catch (x) { setErr(x); } finally { setBusy(false); }
   };
@@ -57,7 +63,7 @@ export function OltWizard() {
         credId = c.id;
         setSavedCred(c.id); // a retry after a later failure reuses it instead of creating a second set
       }
-      const olt = await api.post<Olt>('/olts', { name: f.name.trim(), mgmt_host: f.host.trim(), transports: [f.transport], [`${f.transport}_port`]: port, cli_credential_id: credId, lifecycle: 'active',
+      const olt = await api.post<Olt>('/olts', { name: f.name.trim(), mgmt_host: f.host.trim(), transports: [f.transport], [`${f.transport}_port`]: port, cli_credential_id: credId, lifecycle: 'active', ...via(),
         ...(result?.driver?.id ? { driver_id: result.driver.id } : {}) });
       const j = await api.post<Job>(`/olts/${olt.id}/sync`, { import_onus: true });
       setCreated({ olt, sync: j.id }); setStep(3);
@@ -85,6 +91,13 @@ export function OltWizard() {
             <div className="field"><label htmlFor="w-name">Name</label><input id="w-name" className="input" value={f.name} onChange={set('name')} required maxLength={100} placeholder="Harbour-02" /></div>
             <div className="field"><label htmlFor="w-host">Management address</label><span className="hint" id="w-host-h">IP address or host name the server (or a collector) can reach.</span>
               <input id="w-host" className="input mono" aria-describedby="w-host-h" value={f.host} onChange={set('host')} required maxLength={253} /></div>
+            {usable.length > 0 && (
+              <div className="field span-all"><label htmlFor="w-via">Reach it through</label><span className="hint" id="w-via-h">Pick a collector when the OLT is on a network this server cannot reach; the collector connects to it and runs every command.</span>
+                <select id="w-via" className="input" aria-describedby="w-via-h" value={f.collector} onChange={set('collector')}>
+                  <option value="">This server (direct)</option>
+                  {usable.map((c) => <option key={c.id} value={c.id} disabled={!c.capabilities?.polling}>{c.name}{c.status !== 'connected' ? ' (not connected)' : !c.capabilities?.polling ? ' (upgrade needed)' : ''}</option>)}
+                </select></div>
+            )}
             <div className="field"><label htmlFor="w-tr">CLI transport</label>
               <select id="w-tr" className="input" value={f.transport} onChange={(e) => setF((x) => ({ ...x, transport: e.target.value, port: e.target.value === 'ssh' ? '22' : '23' }))}><option value="ssh">SSH</option><option value="telnet">Telnet</option></select></div>
             <div className="field"><label htmlFor="w-port">Port</label><input id="w-port" className="input num" inputMode="numeric" value={f.port} onChange={set('port')} pattern="[0-9]{1,5}" required /></div>

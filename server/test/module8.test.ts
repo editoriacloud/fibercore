@@ -11,7 +11,7 @@ import netSnmp from 'net-snmp';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../src/platform/db.ts';
 import { loadConfig } from '../src/platform/config.ts';
-import { JobRunner, type JobHandler } from '../src/platform/jobs.ts';
+import { enqueue, JobRunner, type JobHandler } from '../src/platform/jobs.ts';
 import { emit, toCloudEvent, type OutboxRow } from '../src/platform/outbox.ts';
 import { maintainPartitions } from '../src/platform/partitions.ts';
 import { createIamModule } from '../src/modules/iam/index.ts';
@@ -113,7 +113,12 @@ describe('module 8', needsDb, () => {
     await new Promise<void>((r) => hook.listen(0, '127.0.0.1', r));
     hookPort = (hook.address() as { port: number }).port;
   });
-  after(async () => { await runner?.stop(2000); await app?.close(); await db?.close(); await sim?.close(); hook?.close(); delete process.env.FC_DEVICE_HOST_ALLOW; });
+  const collectorDir = mkdtempSync(join(tmpdir(), 'fc-collector-'));
+  after(async () => {
+    await runner?.stop(2000);
+    // The stopped collector agents' fetch pool can leave a socket that never sent a request; a graceful close would wait for its keep-alive timeout.
+    app?.server.closeAllConnections();
+    await app?.close(); await db?.close(); await sim?.close(); hook?.close(); delete process.env.FC_DEVICE_HOST_ALLOW; rmSync(collectorDir, { recursive: true, force: true }); });
 
   // ---------------------------------------------------------------- configuration backups
   test('configuration backups: snapshot, unchanged, changed with diff and event, content', async () => {
@@ -361,7 +366,7 @@ describe('module 8', needsDb, () => {
     await app.listen({ port: 0, host: '127.0.0.1' });
     const core = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
     const trapPort = 20000 + Math.floor(Math.random() * 20000);
-    const cfg = loadConfig({ env: { FC_ROLE: 'collector', FC_COLLECTOR_CORE_URL: core, FC_COLLECTOR_TOKEN: c.token, FC_SNMP_TRAP_PORT: String(trapPort), FC_SNMP_TRAP_HOST: '127.0.0.1', NODE_ENV: 'test' }, appDir: '/nonexistent', fileExists: () => false });
+    const cfg = loadConfig({ env: { FC_ROLE: 'collector', FC_COLLECTOR_CORE_URL: core, FC_COLLECTOR_TOKEN: c.token, FC_SNMP_TRAP_PORT: String(trapPort), FC_SNMP_TRAP_HOST: '127.0.0.1', FC_DATA_DIR: collectorDir, NODE_ENV: 'test' }, appDir: '/nonexistent', fileExists: () => false });
     await db.tenant(tenant, (tx) => sql`DELETE FROM ops.job WHERE kind = 'olt.poll_status'`.execute(tx));
     const agent = await startCollectorAgent(cfg, quietLog, 't', { flushMs: 50, heartbeatMs: 60_000 });
     try {
@@ -378,5 +383,65 @@ describe('module 8', needsDb, () => {
     assert.equal(hb.statusCode, 200);
     assert.equal((await call('DELETE', `/collectors/${c.id}`, admin)).statusCode, 204);
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/collector/heartbeat', headers: { authorization: `Bearer ${c.token}` }, payload: {} })).statusCode, 401);
+  });
+
+  test('collector: OLTs assigned to it are synced and polled through it, credentials sealed', async () => {
+    const c = (await call('POST', '/collectors', admin, { name: 'edge-2' })).json();
+    if (!app.server.listening) await app.listen({ port: 0, host: '127.0.0.1' });
+    const core = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
+    const dir = join(collectorDir, 'edge-2');
+    const cfg = loadConfig({ env: { FC_ROLE: 'collector', FC_COLLECTOR_CORE_URL: core, FC_COLLECTOR_TOKEN: c.token, FC_SNMP_TRAP_PORT: String(20000 + Math.floor(Math.random() * 20000)), FC_SNMP_TRAP_HOST: '127.0.0.1', FC_DATA_DIR: dir, NODE_ENV: 'test' }, appDir: '/nonexistent', fileExists: () => false });
+    const keyOf = async () => (await db.system(async (tx) => (await sql<{ public_key: string | null; capabilities: any }>`SELECT public_key, capabilities FROM ops.collector WHERE id = ${c.id}`.execute(tx)).rows[0]!));
+    const setCollector = async (id: string | null) => {
+      const cur = await call('GET', `/olts/${olt}`, admin);
+      assert.equal((await call('PATCH', `/olts/${olt}`, admin, { collector_id: id }, { 'if-match': cur.headers.etag as string })).statusCode, 200);
+    };
+    let agent = await startCollectorAgent(cfg, quietLog, 't', { flushMs: 50, heartbeatMs: 60_000, pollWaitMs: 2000 });
+    try {
+      await until(async () => (await keyOf()).public_key !== null);
+      const first = await keyOf();
+      assert.equal(first.capabilities.polling, true);
+      assert.equal((readFileSync(join(dir, 'collector-key.json')).length > 50), true);
+      await setCollector(c.id);
+
+      // A sync runs every device command through the collector, and the core still audits them.
+      const before = await db.system(async (tx) => Number((await sql<{ n: string }>`SELECT count(*) AS n FROM audit.device_command WHERE olt_id = ${olt}`.execute(tx)).rows[0]!.n));
+      const s = (await call('POST', `/olts/${olt}/sync?wait=60`, admin, {})).json();
+      assert.equal(s.status, 'succeeded', JSON.stringify(s.error));
+      assert.ok(agent.executor.stats.calls >= 3, `collector ran ${agent.executor.stats.calls} calls`);
+      const after = await db.system(async (tx) => Number((await sql<{ n: string }>`SELECT count(*) AS n FROM audit.device_command WHERE olt_id = ${olt}`.execute(tx)).rows[0]!.n));
+      assert.ok(after > before, 'commands run through the collector are audited by the core');
+
+      // With the collector stopped, a poll waits in the queue: the open call carries the credentials sealed, never in plaintext.
+      await agent.stop();
+      const job = await db.tenant(tenant, (tx) => enqueue(tx, { tenantId: tenant, kind: 'olt.poll_status', oltId: olt, target: { type: 'olt', id: olt }, priority: 1, maxAttempts: 1, requestedBy: { type: 'system' }, input: {} }));
+      await until(async () => (await db.system(async (tx) => (await sql`SELECT 1 FROM ops.collector_call WHERE collector_id = ${c.id} AND op = 'open'`.execute(tx)).rows.length)) === 1, 15_000);
+      const open = await db.system(async (tx) => (await sql<{ args: string }>`SELECT args::text AS args FROM ops.collector_call WHERE collector_id = ${c.id} AND op = 'open'`.execute(tx)).rows[0]!);
+      assert.equal(JSON.parse(open.args).sealed.v, 1);
+      assert.doesNotMatch(open.args, /password|"admin"/);
+      // The restarted collector keeps its key, takes the waiting call and the poll completes.
+      agent = await startCollectorAgent(cfg, quietLog, 't', { flushMs: 50, heartbeatMs: 60_000, pollWaitMs: 2000 });
+      assert.equal((await keyOf()).public_key, first.public_key);
+      await until(async () => ['succeeded', 'failed'].includes((await db.system(async (tx) => (await sql<{ status: string }>`SELECT status FROM ops.job WHERE id = ${job.id}`.execute(tx)).rows[0]!.status))), 30_000);
+      const done = await db.system(async (tx) => (await sql<{ status: string; error: unknown; result: any }>`SELECT status, error, result FROM ops.job WHERE id = ${job.id}`.execute(tx)).rows[0]!);
+      assert.equal(done.status, 'succeeded', JSON.stringify(done.error));
+      // Every answered call row is gone; only session closes wait for the purge.
+      await until(async () => (await db.system(async (tx) => (await sql`SELECT 1 FROM ops.collector_call WHERE op <> 'close'`.execute(tx)).rows.length)) === 0);
+
+      // A connection test can go through a collector too.
+      const cred = (await call('GET', `/olts/${olt}`, admin)).json().cli_credential_id;
+      const t = (await call('POST', '/olts/test-connection?wait=30', admin, { mgmt_host: '127.0.0.1', ssh_port: sim.sshPort, transports: ['ssh'], cli_credential_set_id: cred, collector_id: c.id })).json();
+      assert.equal(t.result.ok, true, JSON.stringify(t.result?.checks ?? t));
+      assert.equal(t.result.driver.id, '@fibercore/driver-huawei');
+    } finally { await agent.stop(); }
+
+    // An offline or revoked collector fails the job at once instead of waiting.
+    assert.equal((await call('DELETE', `/collectors/${c.id}`, admin)).statusCode, 204);
+    const t0 = Date.now();
+    const s = (await call('POST', `/olts/${olt}/sync?wait=30`, admin, {})).json();
+    assert.equal(s.status, 'failed');
+    assert.match(JSON.stringify(s.error), /revoked/);
+    assert.ok(Date.now() - t0 < 10_000);
+    await setCollector(null);
   });
 });
