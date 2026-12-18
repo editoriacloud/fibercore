@@ -1,7 +1,7 @@
 # FiberCore OSS — progress
 
 Where the project stands, what works today, how it was verified, and what comes next.
-Updated at every step. Last update: **2026-12-18, Phase 10 step 9** (version `0.9.0-dev`).
+Updated at every step. Last update: **2026-12-18, Phase 10 step 10** (version `0.9.0-dev`).
 
 ## 1. Summary
 
@@ -37,9 +37,10 @@ They run side by side in one fleet through the same API, templates and screens. 
 | 10.6 | Load test at the G6 size (500 OLTs, 100,000 ONUs), with the fixes it found | Approved | [FC-P10-006](docs/phase-10/06-load-test.md) |
 | 10.7 | Read throughput: prepared statements, per-OLT counts, shared dashboard reports | Approved | [FC-P10-007](docs/phase-10/07-read-throughput.md) |
 | 10.8 | Several API processes on one port (`FC_API_PROCESSES`), NFR-PERF-002 met | Approved | [FC-P10-008](docs/phase-10/08-multi-process-api.md) |
-| 10.9 | Polling and configuring OLTs through remote collectors | **Proposed** (D177–D183) | [FC-P10-009](docs/phase-10/09-remote-collector-polling.md) |
+| 10.9 | Polling and configuring OLTs through remote collectors | Approved (D177–D183) | [FC-P10-009](docs/phase-10/09-remote-collector-polling.md) |
+| 10.10 | Helm charts for Kubernetes (core and collector), schema wait for external migrations | **Proposed** (D184–D192) | [FC-P10-010](docs/phase-10/10-helm-chart.md) |
 
-The [decision log](docs/decisions.md) holds all 183 decisions: D1–D176 are approved and D177–D183 are proposed.
+The [decision log](docs/decisions.md) holds all 192 decisions: D1–D183 are approved and D184–D192 are proposed.
 
 ## 3. Verification
 
@@ -56,16 +57,18 @@ All of these ran on 2026-12-18 against the code in this commit.
 | Several API processes on one port | `FC_API_PROCESSES=1…4`, API alone ([FC-P10-008](docs/phase-10/08-multi-process-api.md)) | Mixed reads **747 / 990 / 1,119 / 1,248 req/s** with 1 / 2 / 3 / 4 processes on the shared 4 vCPU host: NFR-PERF-002 (1,000) **met** from 3. At full size with `FC_API_PROCESSES=2` and all roles: 500 of 500 OLTs polled, longest gap 129.9 s, reads p95 49 ms while polling, no database errors |
 | Polling through a remote collector | Integration test and a release check with a real `FC_ROLE=collector` process ([FC-P10-009](docs/phase-10/09-remote-collector-polling.md)) | Sync, poll and connection test through the collector; credentials only sealed in the database; restart and revocation handled. Status poll 422 ms direct, 457 ms through a collector (simulator, same host) |
 | Release verification against the built artefact | `FC_VERIFY_DOCKER=0 npm run verify` | **ALL CHECKS PASSED**, 15/15 end-to-end |
+| Helm charts (core and collector) | `verify.sh` step 4: `helm lint`, `kubeconform -strict` (Kubernetes 1.29), [`verify-chart.mjs`](server/deploy/helm/verify-chart.mjs) ([FC-P10-010](docs/phase-10/10-helm-chart.md)) | Both charts lint clean; 18 rendered resources valid; 9/9 render-and-run checks: pods wait for the migration Job then pass every probe, `helm test` passes, a collector pod connects to the API, SIGTERM exits 0 in both migration modes. **Not yet installed on a real cluster** |
+| Browser checks at this step | — | Not re-run: step 10 does not change the UI (166/166 at step 9) |
 | Container image | `npm run verify` with Docker | **Not run in this environment** (no Docker) |
 
 What `verify.sh` proves against the artefact, copied to an empty folder with no `node_modules`:
 
 - two instances race to migrate, and exactly one applies the 27 migrations;
-- scheduler leader failover takes 338 ms;
+- scheduler leader failover takes 234 ms;
 - Socket.IO works over long-polling and over WebSocket;
 - the UI and the API document are served with their CSP: 214 operations, 147 paths;
 - SIGTERM drains in-flight requests;
-- restarting is a migration no-op, and idle memory is 116 MiB RSS;
+- restarting is a migration no-op, and idle memory is 118 MiB RSS;
 - the API and worker roles can run split;
 - with `FC_API_PROCESSES=3`, one port serves three API processes: long-polling sessions reach the process holding them, the login limit counts for the whole set, `/metrics` covers every process, and SIGTERM stops them all;
 - realtime is fail-closed;
@@ -86,7 +89,7 @@ What `verify.sh` proves against the artefact, copied to an empty folder with no 
 | Web UI | 24 pages, light and dark themes, phone layout, keyboard navigation |
 | Code (TypeScript) | Server 12.3k lines, web UI 7.8k, driver SDK 1.9k, drivers 1.5k, typed SDK |
 | Tests | 39 test files, 279 tests, 166 browser checks, a fleet load test |
-| Documentation | 42 documents, about 7,700 lines: design record per phase, 11 guides, decision log |
+| Documentation | 45 documents, about 7,900 lines: design record per phase, 11 guides, decision log |
 
 ## 5. What is next
 
@@ -94,16 +97,16 @@ These features are designed but not built yet. The guides name them where a read
 
 1. **A load test with PostgreSQL on its own node** and on real OLTs at scale, when that hardware is available; the harness runs as is.
 2. **ZTE on a real device**, to move it from `experimental` to certified with captured fixtures; then **VSOL and other drivers** through the same SDK.
-3. **Helm chart** (Kubernetes runs today from the documented rules).
-4. **Single sign-on** (OIDC/SAML).
-5. **Mutual TLS for collectors**, so a stolen collector token alone is not enough (FC-P10-009 §4).
-6. **Master-key rotation** and **external key stores**.
-7. **Runtime driver install** and **declarative profiles**.
+3. **Single sign-on** (OIDC/SAML).
+4. **Mutual TLS for collectors**, so a stolen collector token alone is not enough (FC-P10-009 §4).
+5. **Master-key rotation** and **external key stores**.
+6. **Runtime driver install** and **declarative profiles**.
 
 ## 6. Known limits today
 
 - Device changes are certified on Huawei. ZTE is complete but `experimental` until run against a real C320/C600. Other vendors are monitored read-only through SNMP.
 - ZTE: SN authentication only (no password/LOID), no ONU factory reset, GPON only.
+- The Helm charts are linted, schema-validated and their rendered commands run against the release (FC-P10-010 §8), but they have not been installed on a real Kubernetes cluster yet: do a staging install before production.
 - The container image stage of `verify.sh` was not run in this environment. Run `npm run verify` where Docker is available before a production release.
 - Scale is measured on simulators (FC-P10-006), not yet on 500 real OLTs. Read throughput is measured with PostgreSQL on the same 4 vCPU host as the API; the SRS reference puts it on its own node (FC-P10-008 §4).
 

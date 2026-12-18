@@ -1,0 +1,20 @@
+{{- if .Values.traps.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "collector.fullname" . }}-traps
+  labels:
+    {{- include "collector.labels" . | nindent 4 }}
+  {{- with .Values.traps.annotations }}
+  annotations: {{ toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.traps.type }}
+  {{- if ne .Values.traps.type "ClusterIP" }}
+  externalTrafficPolicy: {{ .Values.traps.externalTrafficPolicy }}
+  {{- end }}
+  selector:
+    {{- include "collector.selectorLabels" . | nindent 4 }}
+  ports:
+    - { name: traps, port: {{ .Values.traps.port }}, targetPort: traps, protocol: UDP }
+{{- end }}

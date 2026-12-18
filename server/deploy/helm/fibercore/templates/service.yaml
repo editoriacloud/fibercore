@@ -1,0 +1,19 @@
+{{- if .Values.workloads.api.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fibercore.fullname" . }}
+  labels:
+    {{- include "fibercore.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  {{- with .Values.service.annotations }}
+  annotations: {{ toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "fibercore.selectorLabels" . | nindent 4 }}
+    fibercore.io/role-api: "true"
+  ports:
+    - { name: http, port: {{ .Values.service.port }}, targetPort: http, protocol: TCP }
+{{- end }}

@@ -1,0 +1,50 @@
+{{- if eq .Values.migrations.mode "job" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "fibercore.fullname" . }}-migrate
+  labels:
+    {{- include "fibercore.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    # Before the new pods: they wait until the schema matches their version.
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    # A failed Job stays for its logs until the next attempt.
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "fibercore.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{ toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "fibercore.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["node", "server.js", "migrate"]
+          securityContext: {{ toYaml .Values.securityContext | nindent 12 }}
+          env:
+            {{- include "fibercore.commonEnv" . | nindent 12 }}
+          resources: {{ toYaml .Values.migrations.resources | nindent 12 }}
+          volumeMounts:
+            - { name: secrets, mountPath: /var/run/secrets/fibercore, readOnly: true }
+            - { name: data, mountPath: /var/lib/fibercore }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        {{- include "fibercore.secretVolume" . | nindent 8 }}
+        - { name: data, emptyDir: {} }
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 64Mi }
+{{- end }}

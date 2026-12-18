@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "FiberCore chart values",
+  "type": "object",
+  "required": ["image", "secrets", "migrations", "workloads"],
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": ["repository"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "publicUrl": { "type": "string", "pattern": "^(|https?://[^/]+.*)$" },
+    "tier": { "enum": ["small", "standard", "large"] },
+    "trustProxy": { "type": "boolean" },
+    "logLevel": { "enum": ["fatal", "error", "warn", "info", "debug", "trace"] },
+    "env": {
+      "type": "object",
+      "additionalProperties": { "type": ["string", "number", "boolean"] },
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$", "not": { "enum": ["FC_ROLE", "DATABASE_URL", "FC_MASTER_KEY", "DATABASE_SESSION_URL", "FC_METRICS_TOKEN", "FC_MIGRATE_ON_START", "PORT"] } }
+    },
+    "secrets": {
+      "type": "object",
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "keys": {
+          "type": "object",
+          "properties": {
+            "databaseUrl": { "type": "string" },
+            "masterKey": { "type": "string" },
+            "databaseSessionUrl": { "type": "string" },
+            "metricsToken": { "type": "string" }
+          }
+        },
+        "databaseUrl": { "type": "string", "pattern": "^(|postgres(ql)?://.+)$" },
+        "masterKey": { "type": "string" },
+        "databaseSessionUrl": { "type": "string", "pattern": "^(|postgres(ql)?://.+)$" },
+        "metricsToken": { "type": "string" }
+      }
+    },
+    "migrations": {
+      "type": "object",
+      "properties": {
+        "mode": { "enum": ["job", "start"] },
+        "backoffLimit": { "type": "integer", "minimum": 0 },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 60 }
+      }
+    },
+    "workloads": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["enabled", "roles", "replicas"],
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "roles": { "type": "array", "items": { "enum": ["api", "worker", "poller", "scheduler"] }, "uniqueItems": true },
+          "replicas": { "type": "integer", "minimum": 0 },
+          "apiProcesses": { "type": ["integer", "string"], "pattern": "^([1-9][0-9]*|auto)$", "minimum": 1 },
+          "workerConcurrency": { "type": ["integer", "string"], "pattern": "^([1-9][0-9]*)?$", "minimum": 1, "maximum": 256 },
+          "env": { "type": "object" },
+          "dataVolume": { "type": "object" }
+        }
+      }
+    },
+    "terminationGracePeriodSeconds": { "type": "integer", "minimum": 10 },
+    "preStopSleepSeconds": { "type": "integer", "minimum": 0 },
+    "service": {
+      "type": "object",
+      "properties": { "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] }, "port": { "type": "integer", "minimum": 1, "maximum": 65535 } }
+    },
+    "ingress": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "hosts": { "type": "array" }, "tls": { "type": "array" } } },
+    "traps": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "workload": { "type": "string" },
+        "type": { "enum": ["ClusterIP", "NodePort", "LoadBalancer"] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "externalTrafficPolicy": { "enum": ["Local", "Cluster"] }
+      }
+    },
+    "networkPolicy": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "apiFrom": { "type": "array" } } },
+    "podDisruptionBudget": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
+    "autoscaling": { "type": "object" },
+    "serviceMonitor": { "type": "object", "properties": { "enabled": { "type": "boolean" } } }
+  }
+}

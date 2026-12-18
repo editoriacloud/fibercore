@@ -65,7 +65,7 @@ Copy [`env.example`](../../server/deploy/env.example) to `.env` next to `server.
 | `PORT`, `HOST` | no | Default `3000`, `0.0.0.0`. `PORT` may be a socket path |
 | `FC_ROLE` | no | `all` (default), or a comma list of `api`, `worker`, `poller`, `scheduler`; or `collector` alone |
 | `FC_TIER` | no | `small` (default), `standard`, `large` |
-| `FC_MIGRATE_ON_START` | no | `true` by default. Safe with several processes (advisory lock) |
+| `FC_MIGRATE_ON_START` | no | `true` by default. Safe with several processes (advisory lock). With `false`, the server waits (up to 10 minutes) until `node server.js migrate` has applied every migration it ships with, then starts |
 | `FC_TRUST_PROXY` | no | `true` behind a reverse proxy |
 | `FC_METRICS_TOKEN` | no | Bearer token for `/metrics` |
 | `FC_DATA_DIR` | no | `data` (relative to `server.js`): database backups; on a collector, its key pair (`collector-key.json`, mode 0600) |
@@ -166,20 +166,59 @@ The Compose file runs PostgreSQL 16 (not published to the host) and the app (por
 
 **Upgrade:** build or pull the new image, then `docker compose up -d`. **Backups:** `docker compose exec app node server.js backup` (the image includes `pg_dump` unless built with `PG_CLIENT=` empty).
 
-## 8. Kubernetes
+## 8. Kubernetes (Helm)
 
-There is no Helm chart yet (planned). The building blocks are ready, and a manual set-up follows these rules:
+The Helm charts are in [`server/deploy/helm/`](../../server/deploy/helm/) ([FC-P10-010](../phase-10/10-helm-chart.md)); the full list of values is in each chart's README and `values.yaml`. You need Kubernetes 1.29+, Helm 3, the Docker image from §7 in a registry your cluster can pull from, and PostgreSQL 15+ outside the chart (CloudNativePG, a managed service or a VM; the app role must **not** be a superuser).
 
-| Concern | How |
+```sh
+# 1. The image (from a clone)
+docker build -f server/deploy/Dockerfile -t registry.example.net/fibercore:0.9.0-dev .
+docker push registry.example.net/fibercore:0.9.0-dev
+
+# 2. The secrets (or create the Secret with External Secrets, Vault ...)
+kubectl create namespace fibercore
+kubectl -n fibercore create secret generic fibercore \
+  --from-literal=DATABASE_URL='postgres://fibercore:<password>@db.example.net:5432/fibercore' \
+  --from-literal=FC_MASTER_KEY="$(docker run --rm registry.example.net/fibercore:0.9.0-dev node server.js keygen)"
+
+# 3. Install
+helm install fc server/deploy/helm/fibercore -n fibercore \
+  --set image.repository=registry.example.net/fibercore \
+  --set secrets.existingSecret=fibercore \
+  --set publicUrl=https://noc.example.net \
+  --set ingress.enabled=true --set ingress.className=nginx \
+  --set 'ingress.hosts[0].host=noc.example.net' --set 'ingress.hosts[0].paths[0].path=/' --set 'ingress.hosts[0].paths[0].pathType=Prefix'
+helm test fc -n fibercore
+kubectl -n fibercore exec deploy/fc-fibercore-api -- node server.js setup-token
+```
+
+**Keep a copy of `FC_MASTER_KEY` outside the cluster.** The chart never generates it: without it the stored OLT credentials cannot be read.
+
+| What the chart does | Detail |
 |---|---|
-| Image | The Docker image above |
-| Workloads | One Deployment per role (`FC_ROLE=api`, `worker`, `poller`, `scheduler`); two replicas each is safe, because the scheduler uses leader election in PostgreSQL |
-| Migrations | A Job running `node server.js migrate` before the rollout; `FC_MIGRATE_ON_START=false` in the Deployments |
-| Probes | liveness `/health/live`, readiness `/health/ready` |
-| Shutdown | `terminationGracePeriodSeconds: 45` (longer than `FC_SHUTDOWN_TIMEOUT_MS`) |
-| Secrets | Mount Secrets and use `DATABASE_URL_FILE`, `FC_MASTER_KEY_FILE` |
-| Database | An external or operator-managed PostgreSQL 15+; the app role must not be a superuser |
-| Traps | A Service of type LoadBalancer/NodePort for UDP on the poller, or a collector |
+| Workloads | `api` (2 pods, the HTTP API, UI and realtime) and `jobs` (2 pods: worker, poller, scheduler). Add entries under `workloads` to split further; the scheduler elects one leader in PostgreSQL, so replicas are safe |
+| Migrations | A pre-install/pre-upgrade hook Job runs `node server.js migrate`; pods run with `FC_MIGRATE_ON_START=false` and wait for the schema. With tools that skip Helm hooks (some GitOps set-ups), set `migrations.mode=start` |
+| Secrets | Mounted as files (`DATABASE_URL_FILE`, `FC_MASTER_KEY_FILE`, optional `DATABASE_SESSION_URL_FILE`, `FC_METRICS_TOKEN_FILE`) from `secrets.existingSecret`, or from a Secret the chart creates from values and keeps on uninstall |
+| Security | Non-root (uid 1000), read-only root file system, all capabilities dropped, `RuntimeDefault` seccomp, no service-account token |
+| Health | Startup probe (up to 10 minutes, for the migration Job), readiness `/health/ready`, liveness `/health/live`; 5 s pause before SIGTERM, 45 s grace |
+| Availability | PodDisruptionBudget per workload, pods spread over nodes, optional HorizontalPodAutoscaler for `api` |
+| Ingress | Optional. With several `api` pods, enable cookie affinity at the ingress for clients that fall back to long-polling (`values.yaml` shows the ingress-nginx annotations) |
+| SNMP traps | `traps.enabled=true`: a UDP LoadBalancer (162 → 1162) to the `jobs` pods, `externalTrafficPolicy: Local` so the OLT's address is kept. OLTs on another network: use a collector (below) |
+| Metrics | `serviceMonitor.enabled=true` for the Prometheus Operator, with the metrics token when set |
+| Network policy | Optional: the api pods open to `networkPolicy.apiFrom`, the others closed to inbound traffic except traps |
+
+**Upgrade:** `helm upgrade fc server/deploy/helm/fibercore -n fibercore --reuse-values --set image.tag=<new>`. The Job migrates first; the old pods keep running on the new schema (migrations only add), and the new ones roll out one at a time. **Rollback** means deploying the previous image (`helm rollback`); the schema is not rolled back.
+
+**A remote collector in Kubernetes** (a cluster next to the OLTs): register it in the core (§9 step 1), then
+
+```sh
+kubectl -n edge create secret generic collector --from-literal=FC_COLLECTOR_TOKEN='fcc_...'
+helm install edge server/deploy/helm/fibercore-collector -n edge \
+  --set image.repository=registry.example.net/fibercore --set coreUrl=https://noc.example.net \
+  --set token.existingSecret=collector
+```
+
+It runs exactly one pod per token (the `Recreate` strategy, so never two at once) and a UDP LoadBalancer for traps.
 
 ## 9. Remote collector (OLTs and traps on a private network)
 

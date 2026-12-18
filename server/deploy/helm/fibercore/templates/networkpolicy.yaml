@@ -1,0 +1,45 @@
+{{- if .Values.networkPolicy.enabled }}
+# Only the api pods take connections (and the trap receiver its UDP port).
+# Egress stays open: pods reach PostgreSQL, the OLTs and webhook receivers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "fibercore.fullname" . }}
+  labels:
+    {{- include "fibercore.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "fibercore.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{ port: 3000, protocol: TCP }]
+      {{- with .Values.networkPolicy.apiFrom }}
+      from: {{ toYaml . | nindent 8 }}
+      {{- end }}
+    {{- if .Values.traps.enabled }}
+    - ports: [{ port: 1162, protocol: UDP }]
+    {{- end }}
+---
+# The other workloads serve only probes (from the kubelet) and /metrics.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "fibercore.fullname" . }}-internal
+  labels:
+    {{- include "fibercore.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name | quote }}] }
+      - { key: fibercore.io/role-api, operator: DoesNotExist }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "fibercore.selectorLabels" . | nindent 14 }}
+    {{- if .Values.traps.enabled }}
+    - ports: [{ port: 1162, protocol: UDP }]
+    {{- end }}
+{{- end }}

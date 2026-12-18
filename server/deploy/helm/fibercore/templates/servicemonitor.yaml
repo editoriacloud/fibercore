@@ -1,0 +1,48 @@
+{{- if .Values.serviceMonitor.enabled }}
+{{- range $name, $w := .Values.workloads }}
+{{- if $w.enabled }}
+---
+# Every workload is scraped: /metrics answers for the pod reached.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fibercore.fullname" $ }}-{{ $name }}-metrics
+  labels:
+    {{- include "fibercore.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+    fibercore.io/metrics: "true"
+spec:
+  clusterIP: None
+  selector:
+    {{- include "fibercore.selectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+  ports:
+    - { name: http, port: 3000, targetPort: http }
+{{- end }}
+{{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "fibercore.fullname" . }}
+  labels:
+    {{- include "fibercore.labels" . | nindent 4 }}
+    {{- with .Values.serviceMonitor.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "fibercore.selectorLabels" . | nindent 6 }}
+      fibercore.io/metrics: "true"
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+      {{- $keys := .Values.secrets.keys }}
+      {{- if or (and .Values.secrets.existingSecret $keys.metricsToken) (and (not .Values.secrets.existingSecret) .Values.secrets.metricsToken) }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "fibercore.secretName" . }}
+          key: {{ ternary $keys.metricsToken "FC_METRICS_TOKEN" (not (empty .Values.secrets.existingSecret)) }}
+      {{- end }}
+{{- end }}

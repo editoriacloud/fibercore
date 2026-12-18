@@ -1,0 +1,24 @@
+{{- if .Values.traps.enabled }}
+{{- $w := index .Values.workloads .Values.traps.workload }}
+{{- if not (and $w $w.enabled (has "poller" $w.roles)) }}{{ fail (printf "traps.workload %q must be an enabled workload with the poller role" .Values.traps.workload) }}{{ end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "fibercore.fullname" . }}-traps
+  labels:
+    {{- include "fibercore.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ .Values.traps.workload }}
+  {{- with .Values.traps.annotations }}
+  annotations: {{ toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.traps.type }}
+  {{- if ne .Values.traps.type "ClusterIP" }}
+  externalTrafficPolicy: {{ .Values.traps.externalTrafficPolicy }}
+  {{- end }}
+  selector:
+    {{- include "fibercore.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ .Values.traps.workload }}
+  ports:
+    - { name: traps, port: {{ .Values.traps.port }}, targetPort: traps, protocol: UDP }
+{{- end }}

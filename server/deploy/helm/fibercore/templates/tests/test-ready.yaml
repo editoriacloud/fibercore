@@ -1,0 +1,31 @@
+{{- if .Values.workloads.api.enabled }}
+# helm test <release>: the API answers ready through its Service.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "fibercore.fullname" . }}-test-ready
+  labels:
+    {{- include "fibercore.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext: {{ toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: ready
+      image: {{ include "fibercore.image" . }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      securityContext: {{ toYaml .Values.securityContext | nindent 8 }}
+      command:
+        - node
+        - -e
+        - >-
+          fetch('http://{{ include "fibercore.fullname" . }}:{{ .Values.service.port }}/health/ready', { signal: AbortSignal.timeout(10000) })
+          .then(async (r) => { console.log(r.status, await r.text()); process.exit(r.ok ? 0 : 1); })
+          .catch((e) => { console.error(e.message); process.exit(1); })
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 96Mi }
+{{- end }}

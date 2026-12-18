@@ -296,7 +296,7 @@ If draining takes longer than `FC_SHUTDOWN_TIMEOUT_MS`, the process logs that an
 
 ### 7.5 Kubernetes (R4)
 
-The design is in place now so that nothing has to change later. Manifests and a Helm chart ship in R4 (NFR-PORT-001).
+The design is in place now so that nothing has to change later. Manifests and a Helm chart ship in R4 (NFR-PORT-001). *Delivered in Phase 10 step 10: [FC-P10-010](../phase-10/10-helm-chart.md), charts in [`server/deploy/helm/`](../../server/deploy/helm/).*
 
 | Concern | Plan |
 |---|---|

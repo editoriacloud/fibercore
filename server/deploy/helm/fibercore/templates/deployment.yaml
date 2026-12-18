@@ -1,0 +1,131 @@
+{{- range $name, $w := .Values.workloads }}
+{{- if $w.enabled }}
+{{- if not $w.roles }}{{ fail (printf "workloads.%s.roles is empty" $name) }}{{ end }}
+{{- range $w.roles }}{{ if not (has . (list "api" "worker" "poller" "scheduler")) }}{{ fail (printf "workloads.%s.roles: %s is not one of api, worker, poller, scheduler (a collector has its own chart)" $name .) }}{{ end }}{{ end }}
+{{- $hpa := and (eq $name "api") $.Values.autoscaling.api.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fibercore.fullname" $ }}-{{ $name }}
+  labels:
+    {{- include "fibercore.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  {{- if not $hpa }}
+  replicas: {{ $w.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels:
+      {{- include "fibercore.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "fibercore.selectorLabels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $name }}
+        {{- range $r := $w.roles }}
+        fibercore.io/role-{{ $r }}: "true"
+        {{- end }}
+        {{- with $w.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      annotations:
+        checksum/secrets: {{ include "fibercore.secretChecksum" $ }}
+        {{- with $w.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{ toYaml $.Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ $.Values.terminationGracePeriodSeconds }}
+      containers:
+        - name: fibercore
+          image: {{ include "fibercore.image" $ }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: ["node", "server.js"]
+          securityContext: {{ toYaml $.Values.securityContext | nindent 12 }}
+          env:
+            - name: FC_ROLE
+              value: {{ join "," $w.roles | quote }}
+            {{- if has "api" $w.roles }}
+            - name: FC_API_PROCESSES
+              value: {{ default 1 $w.apiProcesses | quote }}
+            {{- end }}
+            {{- if and (has "worker" $w.roles) $w.workerConcurrency }}
+            - name: FC_WORKER_CONCURRENCY
+              value: {{ $w.workerConcurrency | quote }}
+            {{- end }}
+            {{- if and $.Values.traps.enabled (eq $.Values.traps.workload $name) }}
+            - name: FC_SNMP_TRAP_PORT
+              value: "1162"
+            {{- end }}
+            {{- include "fibercore.commonEnv" $ | nindent 12 }}
+            {{- range $k, $v := $w.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          ports:
+            - { name: http, containerPort: 3000, protocol: TCP }
+            {{- if and $.Values.traps.enabled (eq $.Values.traps.workload $name) }}
+            - { name: traps, containerPort: 1162, protocol: UDP }
+            {{- end }}
+          startupProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: {{ $.Values.probes.startup.periodSeconds }}
+            failureThreshold: {{ $.Values.probes.startup.failureThreshold }}
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: {{ $.Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ $.Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ $.Values.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: {{ $.Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ $.Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ $.Values.probes.liveness.failureThreshold }}
+          lifecycle:
+            preStop:
+              exec: { command: ["sleep", "{{ $.Values.preStopSleepSeconds }}"] }
+          resources: {{ toYaml $w.resources | nindent 12 }}
+          volumeMounts:
+            - { name: secrets, mountPath: /var/run/secrets/fibercore, readOnly: true }
+            - { name: data, mountPath: /var/lib/fibercore }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        {{- include "fibercore.secretVolume" $ | nindent 8 }}
+        - name: data
+          {{- if $w.dataVolume }}
+          {{- toYaml $w.dataVolume | nindent 10 }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 64Mi }
+      {{- with $w.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $w.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $w.affinity }}
+      affinity: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $w.topologySpreadConstraints }}
+      topologySpreadConstraints: {{ toYaml $w.topologySpreadConstraints | nindent 8 }}
+      {{- else }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "fibercore.selectorLabels" $ | nindent 14 }}
+              app.kubernetes.io/component: {{ $name }}
+      {{- end }}
+{{- end }}
+{{- end }}
