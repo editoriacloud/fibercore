@@ -269,15 +269,10 @@ async function start(cfg: Config) {
   else if (cfg.listen.path) await app.listen({ path: cfg.listen.path });
   else await app.listen({ port: cfg.listen.port!, host: cfg.listen.host });
   state.ready = true;
-  app.log.info({ version: VERSION, node_id: nodeId, ...(spec ? { cluster_child: spec.kind === 'api' ? `api:${spec.index}` : 'jobs' } : {}), modules: modules.map((m) => m.name), config: redacted(cfg) }, 'FiberCore started');
-  for (const s of services) {
-    try { running.push({ name: s.name, h: await s.start() }); app.log.info({ service: s.name }, 'service started'); }
-    catch (e) { app.log.error({ service: s.name, err: (e as Error).message }, 'service failed to start'); }
-  }
-  if (cfg.roles.has('collector')) running.push({ name: 'collector', h: await startCollectorAgent(cfg, mlog, VERSION) });
-  if (db && cfg.roles.has('api') && (child?.index ?? 0) === 0) for (const m of modules) await Promise.resolve(m.started?.()).catch((e) => app.log.warn({ module: m.name, err: (e as Error).message }, 'module start-up notice failed'));
-
   // ---- Graceful shutdown (NFR-AVL-002, FC-P7-001 §7.4) ----
+  // Registered as soon as the server is ready, before services and start-up notices: an orchestrator may
+  // send SIGTERM the moment /health/ready answers, and must get a graceful stop, not the default kill.
+  // Start-up below stops starting things once draining; process.exit ends whatever was half started.
   const shutdown = async (signal: string) => {
     if (state.draining) return;
     state.draining = true;
@@ -302,6 +297,14 @@ async function start(cfg: Config) {
   };
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
+  app.log.info({ version: VERSION, node_id: nodeId, ...(spec ? { cluster_child: spec.kind === 'api' ? `api:${spec.index}` : 'jobs' } : {}), modules: modules.map((m) => m.name), config: redacted(cfg) }, 'FiberCore started');
+  for (const s of services) {
+    if (state.draining) break;
+    try { running.push({ name: s.name, h: await s.start() }); app.log.info({ service: s.name }, 'service started'); }
+    catch (e) { app.log.error({ service: s.name, err: (e as Error).message }, 'service failed to start'); }
+  }
+  if (cfg.roles.has('collector') && !state.draining) running.push({ name: 'collector', h: await startCollectorAgent(cfg, mlog, VERSION) });
+  if (db && cfg.roles.has('api') && (child?.index ?? 0) === 0) for (const m of modules) if (!state.draining) await Promise.resolve(m.started?.()).catch((e) => app.log.warn({ module: m.name, err: (e as Error).message }, 'module start-up notice failed'));
 }
 
 async function main() {

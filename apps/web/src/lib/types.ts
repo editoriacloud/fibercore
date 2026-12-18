@@ -15,6 +15,8 @@ export interface Collector {
   id: string; name: string; site_id: string | null; status: 'pending_enrollment' | 'connected' | 'disconnected' | 'revoked';
   software_version: string | null; hostname: string | null; last_ip: string | null; last_seen_at: string | null;
   capabilities: { traps?: boolean; polling?: boolean }; stats: Record<string, unknown>; created_at: string; revoked_at: string | null;
+  /** The enrolled signing key (FC-P10-012), and the last other key refused for this collector's token. */
+  key_fingerprint: string | null; enrolled_at: string | null; key_rejected_at: string | null; key_rejected_fingerprint: string | null;
 }
 
 export interface OnuLatest { onu_rx_dbm?: number | null; olt_rx_dbm?: number | null; onu_tx_dbm?: number | null; temperature_c?: number | null; distance_m?: number | null; signal_level?: string | null; measured_at?: string | null }

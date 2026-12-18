@@ -17,7 +17,7 @@
  * database, must pass its probes and report its heartbeat and key to the api.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -146,7 +146,7 @@ async function scenario(mode) {
     assert.equal(r.status, 0, r.stdout + r.stderr);
   });
 
-  if (mode === 'start') await check('[collector] the collector chart\'s pod passes its probes and reports to the api', async () => {
+  if (mode === 'start') await check('[collector] the collector chart\'s pod passes its probes, enrolls its key and reports to the api', async () => {
     const api = pods.find((p) => p.d.metadata.labels['app.kubernetes.io/component'] === 'api');
     // What Administration -> Collectors does: a collector row and its token.
     const secretPart = randomBytes(32).toString('base64url');
@@ -165,6 +165,13 @@ async function scenario(mode) {
     const secret = docs.find((x) => x.kind === 'Secret');
     assert.equal(d.spec.replicas, 1); assert.equal(d.spec.strategy.type, 'Recreate');
     assert.ok(docs.some((x) => x.kind === 'Service' && x.spec.ports[0].protocol === 'UDP'), 'traps Service');
+    // The enrolled key must outlive the pod (FC-P10-012): a volume by default, or a key Secret; never neither.
+    assert.ok(docs.some((x) => x.kind === 'PersistentVolumeClaim'), 'a volume keeps the enrolled key');
+    const without = spawnSync(HELM, ['template', 'fc', COLLECTOR_CHART, '--kube-version', '1.29.0', '--set', 'coreUrl=https://x', '--set', 'token.value=t', '--set', 'persistence.enabled=false'], { encoding: 'utf8' });
+    assert.notEqual(without.status, 0); assert.match(without.stderr, /collector-keygen/);
+    const withKey = render(['coreUrl=https://x', 'token.value=t', 'collectorKey.existingSecret=edge-key'], COLLECTOR_CHART).find((x) => x.kind === 'Deployment').spec.template.spec;
+    assert.ok(withKey.containers[0].env.some((e) => e.name === 'FC_COLLECTOR_KEY_FILE'), 'a key Secret is mounted as FC_COLLECTOR_KEY_FILE');
+    assert.equal(withKey.volumes.find((v) => v.name === 'key').secret.secretName, 'edge-key');
     const spec = d.spec.template.spec;
     const ctr = spec.containers[0];
     const root = mkdtempSync(join(tmpdir(), 'fc-chart-collector-'));
@@ -183,17 +190,18 @@ async function scenario(mode) {
       try {
         const seen = await until(async () => {
           await c2.query('BEGIN'); await c2.query("SELECT set_config('fc.system', 'on', true)");
-          const r = (await c2.query('SELECT status, public_key FROM ops.collector WHERE id = $1', [id])).rows[0];
+          const r = (await c2.query('SELECT status, public_key, key_fingerprint FROM ops.collector WHERE id = $1', [id])).rows[0];
           await c2.query('COMMIT');
-          return r.status === 'connected' && !!r.public_key;
+          return r.status === 'connected' && !!r.public_key && !!r.key_fingerprint;
         }, 20_000);
-        assert.ok(seen, `the core sees the collector connected with its key; logs: ${JSON.stringify(proc.logs.slice(-3))}`);
+        assert.ok(seen, `the core sees the collector connected with its enrolled key; logs: ${JSON.stringify(proc.logs.slice(-3))}`);
+        assert.ok(existsSync(join(root, 'data', 'collector-key.json')), 'the key is on the data volume');
       } finally { await c2.end(); }
       const t0 = Date.now();
       proc.kill('SIGTERM');
       const code = await Promise.race([proc.exited, sleep(spec.terminationGracePeriodSeconds * 1000).then(() => 'timeout')]);
       assert.equal(code, 0, `collector exit ${code}`);
-      return `connected; stopped in ${((Date.now() - t0) / 1000).toFixed(1)} s`;
+      return `enrolled and connected; stopped in ${((Date.now() - t0) / 1000).toFixed(1)} s`;
     } finally { proc.kill('SIGKILL'); rmSync(root, { recursive: true, force: true }); }
   });
 

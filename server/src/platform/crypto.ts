@@ -8,7 +8,7 @@
  * (FR-SYS-007), so ciphertexts never need re-encrypting.
  */
 
-import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb, timingSafeEqual, createHash, generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb, timingSafeEqual, createHash, generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync, sign as edSign, verify as edVerify } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scrypt = promisify(scryptCb) as (pw: string | Buffer, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
@@ -116,3 +116,62 @@ export function openFrom(privateKey: string, s: SealedTo, context: string): stri
   d.setAuthTag(Buffer.from(s.tag, 'base64'));
   return Buffer.concat([d.update(Buffer.from(s.ct, 'base64')), d.final()]).toString('utf8');
 }
+
+// ---------------------------------------------------------------------------
+// Ed25519 signatures (FC-P10-012): a remote collector proves on every request
+// that it holds the private key the core pinned when it enrolled.
+// ---------------------------------------------------------------------------
+
+/** A new Ed25519 key pair, in the same encodings as newBoxKeyPair. */
+export function newSigningKeyPair(): { publicKey: string; privateKey: string } {
+  const k = generateKeyPairSync('ed25519');
+  return { publicKey: k.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'), privateKey: k.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') };
+}
+
+/** Parse a base64 SPKI public key of the given type; null if it is anything else. */
+export function publicKeyOf(publicKey: string, type: 'ed25519' | 'x25519') {
+  try {
+    const k = createPublicKey({ key: Buffer.from(publicKey, 'base64'), format: 'der', type: 'spki' });
+    return k.asymmetricKeyType === type ? k : null;
+  } catch { return null; }
+}
+
+/** Sign with an Ed25519 private key (base64 PKCS#8); the signature is base64url. */
+export function signWith(privateKey: string, data: string): string {
+  return edSign(null, Buffer.from(data), createPrivateKey({ key: Buffer.from(privateKey, 'base64'), format: 'der', type: 'pkcs8' })).toString('base64url');
+}
+
+/** Verify an Ed25519 signature made by signWith; false for a wrong key type, a bad encoding or a bad signature. */
+export function verifyWith(publicKey: string, data: string, signature: string): boolean {
+  const k = publicKeyOf(publicKey, 'ed25519');
+  if (!k || !/^[A-Za-z0-9_-]{86}$/.test(signature)) return false;
+  return edVerify(null, Buffer.from(data), k, Buffer.from(signature, 'base64url'));
+}
+
+/** An SSH-style fingerprint of a public key: SHA256: and the unpadded base64 digest of its SPKI DER. */
+export const keyFingerprint = (publicKey: string) => `SHA256:${createHash('sha256').update(Buffer.from(publicKey, 'base64')).digest('base64').replace(/=+$/, '')}`;
+
+/** A remote collector's two key pairs (FC-P10-012): X25519 for sealed credentials, Ed25519 for signed requests. */
+export interface CollectorKeys {
+  /** X25519, base64 SPKI DER: device credentials are sealed to it. */
+  publicKey: string;
+  privateKey: string;
+  /** Ed25519, base64 SPKI DER: requests are signed with it. */
+  signPublicKey: string;
+  signPrivateKey: string;
+}
+
+/** Validate a key file's content (JSON with the four keys); throws with a reason. */
+export function parseCollectorKeys(text: string): CollectorKeys {
+  let k: Partial<CollectorKeys>;
+  try { k = JSON.parse(text) as Partial<CollectorKeys>; } catch { throw new Error('is not JSON'); }
+  for (const f of ['publicKey', 'privateKey', 'signPublicKey', 'signPrivateKey'] as const) if (typeof k[f] !== 'string' || !k[f]) throw new Error(`has no ${f}`);
+  if (!publicKeyOf(k.publicKey!, 'x25519')) throw new Error('publicKey is not an X25519 key');
+  if (!publicKeyOf(k.signPublicKey!, 'ed25519')) throw new Error('signPublicKey is not an Ed25519 key');
+  return k as CollectorKeys;
+}
+
+export const newCollectorKeys = (): CollectorKeys => {
+  const box = newBoxKeyPair(), sig = newSigningKeyPair();
+  return { publicKey: box.publicKey, privateKey: box.privateKey, signPublicKey: sig.publicKey, signPrivateKey: sig.privateKey };
+};

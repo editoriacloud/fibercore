@@ -4145,6 +4145,7 @@ paths:
       tags: [Collectors]
       operationId: listCollectors
       summary: Remote collectors with status and statistics
+      description: Each collector with its enrolled key's fingerprint (`key_fingerprint`, `enrolled_at`) and the last other key refused for its token (`key_rejected_at`, `key_rejected_fingerprint`, FC-P10-012).
       x-permission: platform:status
       responses:
         '200': { description: OK. }
@@ -4177,19 +4178,65 @@ paths:
     post:
       tags: [Collectors]
       operationId: rotateCollectorToken
-      summary: Issue a new collector token (the old one stops working)
+      summary: Issue a new collector token (the old one stops working) and forget the enrolled key
+      description: The next collector to start with the new token enrolls its own key (FC-P10-012). Use it when a token may have leaked or the collector moved to a new machine.
       x-permission: collector:manage
       parameters:
         - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
       responses:
         '200': { description: OK. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /collector/enroll:
+    post:
+      tags: [Collectors]
+      operationId: collectorEnroll
+      summary: A collector enrolls its keys (token, signed by the key being enrolled)
+      description: |
+        Called by a collector at every start (FC-P10-012). The first call pins `signing_key` (Ed25519) and
+        `public_key` (X25519, device credentials are sealed to it); later calls with the same keys are
+        answered the same way. Another key with the same token is refused (409, `reason: another_key`),
+        recorded on the collector and audited. The request is signed by `signing_key` itself, which proves
+        possession of its private key.
+      x-permission: public
+      parameters:
+        - $ref: '#/components/parameters/CollectorSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [signing_key, public_key]
+              properties:
+                signing_key: { type: string, pattern: '^[A-Za-z0-9+/]{40,200}={0,2}$', description: 'Ed25519 public key, base64 SPKI DER.' }
+                public_key: { type: string, pattern: '^[A-Za-z0-9+/]{40,200}={0,2}$', description: 'X25519 public key, base64 SPKI DER.' }
+                version: { type: string, maxLength: 50 }
+                hostname: { type: string, maxLength: 255 }
+                capabilities: { type: object, maxProperties: 30, description: 'As in the heartbeat; set with the keys on the first enrollment.' }
+      responses:
+        '200':
+          description: Enrolled (now or before).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enrolled: { type: boolean }
+                  fingerprint: { type: string, description: 'SHA256: and the base64 digest of signing_key.' }
+                  server_time: { type: string, format: date-time }
+                required: [enrolled, fingerprint, server_time]
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /collector/heartbeat:
     post:
       tags: [Collectors]
       operationId: collectorHeartbeat
-      summary: 'Called by collectors (Authorization: Bearer fcc_…)'
+      summary: 'Called by collectors (Authorization: Bearer fcc_… and FC-Signature)'
       x-permission: public
+      parameters:
+        - $ref: '#/components/parameters/CollectorSignature'
       requestBody:
         required: true
         content:
@@ -4211,10 +4258,6 @@ paths:
                   type: object
                   maxProperties: 30
                   description: 'What the collector does, e.g. { "traps": true, "polling": true }. Only a collector reporting polling gets OLTs to poll.'
-                public_key:
-                  type: string
-                  pattern: '^[A-Za-z0-9+/=]{40,200}$'
-                  description: The collector's X25519 public key (base64 SPKI DER); device credentials are sealed to it for each session.
       responses:
         '200': { description: OK. }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -4222,13 +4265,15 @@ paths:
     post:
       tags: [Collectors]
       operationId: collectorNextCalls
-      summary: 'Long poll: device calls queued for this collector (Authorization: Bearer fcc_…)'
+      summary: 'Long poll: device calls queued for this collector (Authorization: Bearer fcc_… and FC-Signature)'
       description: |
         Returns up to `max` queued calls as soon as there is one, or an empty list after `wait_ms`.
         Each call is one raw channel operation of a device session the core opened for an OLT reached
         through this collector (FC-P10-009): `open` (credentials sealed to the collector's key), `cli.ready`,
         `cli.run`, `snmp.get`, `snmp.walk`, `snmp.set` or `close`. Calls of one session must run in order.
       x-permission: public
+      parameters:
+        - $ref: '#/components/parameters/CollectorSignature'
       requestBody:
         content:
           application/json:
@@ -4265,6 +4310,8 @@ paths:
       summary: Results of device calls (up to 100 per request)
       description: A result for a call that is not waiting for this collector (it timed out, or was never sent to it) is ignored; `accepted` counts the others.
       x-permission: public
+      parameters:
+        - $ref: '#/components/parameters/CollectorSignature'
       requestBody:
         required: true
         content:
@@ -4306,6 +4353,8 @@ paths:
       operationId: collectorTraps
       summary: Traps forwarded by a collector (up to 500 per request)
       x-permission: public
+      parameters:
+        - $ref: '#/components/parameters/CollectorSignature'
       requestBody:
         required: true
         content:
@@ -6662,6 +6711,17 @@ components:
       schema: { type: boolean }
 
   parameters:
+    CollectorSignature:
+      name: FC-Signature
+      in: header
+      required: true
+      description: |
+        Collector requests (FC-P10-012): `t=<unix ms>, s=<signature>`, an Ed25519 signature (base64url) by the
+        collector's enrolled key over the lines `fibercore-collector-v1`, the collector ID, the endpoint after
+        `/api/v1/collector/` (e.g. `calls/next`), `t`, and the hex SHA-256 of the exact body bytes. `t` must be
+        within 5 minutes of the server's clock, and a signature is accepted once. Failures are 401 with a
+        `reason`: `no_signature`, `not_enrolled`, `clock_skew` (with `server_time`), `bad_signature` or `replayed`.
+      schema: { type: string, pattern: '^t=[0-9]{1,16}, ?s=[A-Za-z0-9_-]{86}$' }
     Cursor:
       name: cursor
       in: query

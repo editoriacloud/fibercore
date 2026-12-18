@@ -25,6 +25,7 @@ Every command is run with the same `server.js` and reads the same configuration 
 | `node server.js keygen` | Print a new random `FC_MASTER_KEY` |
 | `node server.js setup-token` | Print the first-run setup token (only useful before the first administrator exists) |
 | `node server.js reset-password <email>` | Set a temporary password for a user, unlock the account and end their sessions |
+| `node server.js collector-keygen` | Print a new remote-collector key as JSON (for `FC_COLLECTOR_KEY_FILE`, e.g. a Kubernetes Secret) and its fingerprint on standard error. Needs no configuration |
 | `node server.js sso-disable <key>` | Turn off a single sign-on provider (when it is broken and enforced), so its users can sign in with a password again |
 | `node server.js audit-verify [tenant-slug]` | Seal pending audit entries, then check every tenant's audit hash chain. Exit 1 on any problem |
 | `node server.js backup [--dir DIR] [--keep N] [--without-telemetry]` | Write an encrypted database dump (needs `pg_dump`) |
@@ -52,7 +53,7 @@ Metrics exported in this release:
 | `fc_http_requests_total` | Requests served |
 | `fc_db_pool_connections{state}` | Pool total / idle / waiting. "waiting" above 0 for long means the pool is too small (`DATABASE_POOL_MAX`) or queries are slow |
 | `fc_db_prepared_statements`, `fc_db_parameterised_queries_total{prepared}` | Prepared statements in use (at most 500 per process) and parameterised queries run prepared or not. Most should run prepared; a high `prepared="false"` share means `DATABASE_PREPARE` is off or many one-off queries |
-| `fc_collector_relay_calls_total`, `fc_collector_relay_failures_total`, `fc_collector_relay_timeouts_total`, `fc_collector_relay_sessions_total`, `fc_collector_calls_served_total`, `fc_collector_long_polls` | Device commands sent through remote collectors (in the worker), how many failed or timed out, the sessions opened, the calls handed to collectors and the collectors waiting (in the API). Timeouts rising mean a collector is overloaded or its link is poor |
+| `fc_collector_relay_calls_total`, `fc_collector_relay_failures_total`, `fc_collector_relay_timeouts_total`, `fc_collector_relay_sessions_total`, `fc_collector_calls_served_total`, `fc_collector_long_polls`, `fc_collector_auth_failures_total` | Device commands sent through remote collectors (in the worker), how many failed or timed out, the sessions opened, the calls handed to collectors and the collectors waiting (in the API). Timeouts rising mean a collector is overloaded or its link is poor |
 | `fc_cluster_processes`, `fc_cluster_restarts_total` | With `FC_API_PROCESSES` above 1: the processes the supervisor runs, and how often one died and was restarted. Every other metric then carries a `process` label (`api:0`, `api:1`, …, `jobs`, `supervisor`). Restarts that keep rising mean a process is crashing: check the log for its `child` |
 | `fc_snmp_traps_total{outcome}` | Traps received, by outcome |
 | `fc_webhook_attempts_total` | Webhook deliveries |
@@ -122,7 +123,7 @@ The database still restores, and everything works except what was encrypted: OLT
 3. Restart. Migrations run at start under an advisory lock; with several processes, one migrates and the others wait.
 4. Check `/health/ready`, sign in, open the Jobs page.
 
-Migrations only add (expand/contract), so the previous version still runs on the new schema: rolling restarts are safe, and **rolling back means deploying the previous release** — the schema is never rolled back. A migration that was already applied must never be edited; the server refuses to start if a checksum changes.
+Migrations only add (expand/contract), or drop columns no released code reads, so the previous version still runs on the new schema: rolling restarts are safe, and **rolling back means deploying the previous release** — the schema is never rolled back. A migration that was already applied must never be edited; the server refuses to start if a checksum changes.
 
 For split roles, run `node server.js migrate` once from the pipeline, with `FC_MIGRATE_ON_START=false` on the services. They wait (up to 10 minutes) until the schema they need is there, so the order does not matter. On Kubernetes the Helm chart does this for you: `helm upgrade` runs the migration Job first (deployment guide §8).
 
@@ -169,6 +170,9 @@ Several processes need no extra infrastructure: jobs and poll assignments are le
 | OLT "unreachable" | Firewall, wrong credentials, SSH host key changed | Jobs page → the failed sync job shows the error. For `host_key_mismatch`, confirm the OLT really changed (e.g. a board swap), then clear the stored key (`DELETE /api/v1/olts/{id}/ssh-host-key`) and sync again |
 | No traps arrive | UDP 162 not open, wrong trap destination on the OLT, cPanel | Check `fc_snmp_traps_total`; set `FC_SNMP_TRAP_PORT`; use a collector |
 | Jobs of an OLT fail with "Collector … is offline" | The OLT is reached through a collector that has not called in for 3 minutes | Administration → Collectors shows when it was last heard from. Check the collector's log and its outbound HTTPS to the core. "cannot poll OLTs" means it runs an older release: upgrade it |
+| Jobs fail with "Collector … has not enrolled its key", or the collector logs `HTTP 401` with `no_signature` or `not_enrolled` | A collector of an earlier release, or one that has not started since its token was renewed | Upgrade it to the core's release and restart it; it enrolls at start (FC-P10-012) |
+| The collector logs "the core has another key for this collector" | It lost its key (a new machine, an emptied `FC_DATA_DIR`), or someone else enrolled first with its token | Administration → Collectors → **New token**, and start the collector with the new token. If you did not expect this, treat the old token as leaked |
+| The collector logs `clock_skew` | Its clock is more than 5 minutes off and it could not correct for it | Run NTP on the collector host |
 | "The collector did not answer in time" | Collector overloaded or its link to the core is slow | `fc_collector_relay_timeouts_total`; the collector's `calls_failed` in its heartbeat statistics |
 | Webhook endpoint disabled | Receiver failed for 24 h | Fix the receiver, then re-enable the endpoint in Administration → Webhooks (an event `webhook.disabled` was sent) |
 | A user is locked out | 5 wrong passwords in a row | The lock lasts 1 minute, doubling with each further wrong password up to 60 minutes. To unlock at once, `node server.js reset-password <email>` (sets a temporary password) |

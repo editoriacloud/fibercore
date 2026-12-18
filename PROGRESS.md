@@ -1,13 +1,13 @@
 # FiberCore OSS — progress
 
 Where the project stands, what works today, how it was verified, and what comes next.
-Updated at every step. Last update: **2026-12-18, Phase 10 step 11** (version `0.9.0-dev`).
+Updated at every step. Last update: **2026-12-18, Phase 10 step 12** (version `0.9.0-dev`).
 
 ## 1. Summary
 
 FiberCore is a working, self-contained fibre network management platform. It runs from one artefact (`server/dist/`, 16 MB, no native add-ons) on cPanel, plain Linux, Docker and Kubernetes, with PostgreSQL as its only required service.
 
-**Built and verified end to end:** first-run setup, sign-in with two-step verification and single sign-on (OpenID Connect), OLT onboarding by wizard, inventory, ONU discovery and one-dialog authorization with a command preview and automatic rollback, auto-authorization rules, service templates, ONU operations (edit, reboot, enable or disable, bulk jobs), telemetry with signal history, alarms and incident correlation, config backups with diff, the documented fibre plant (ODN trees, cables, splices, panels, traces), stock and technicians, map and a technician phone view, reports, users, roles and API keys, remote collectors that poll and configure OLTs on private networks, signed webhooks, realtime events, a tamper-evident audit log, the REST API with an OpenAPI 3.1 contract, Swagger UI and a typed SDK, and the full documentation set.
+**Built and verified end to end:** first-run setup, sign-in with two-step verification and single sign-on (OpenID Connect), OLT onboarding by wizard, inventory, ONU discovery and one-dialog authorization with a command preview and automatic rollback, auto-authorization rules, service templates, ONU operations (edit, reboot, enable or disable, bulk jobs), telemetry with signal history, alarms and incident correlation, config backups with diff, the documented fibre plant (ODN trees, cables, splices, panels, traces), stock and technicians, map and a technician phone view, reports, users, roles and API keys, remote collectors that poll and configure OLTs on private networks (each with an enrolled key that signs its requests), signed webhooks, realtime events, a tamper-evident audit log, the REST API with an OpenAPI 3.1 contract, Swagger UI and a typed SDK, and the full documentation set.
 
 **Two vendor drivers that configure devices:**
 
@@ -39,9 +39,10 @@ They run side by side in one fleet through the same API, templates and screens. 
 | 10.8 | Several API processes on one port (`FC_API_PROCESSES`), NFR-PERF-002 met | Approved | [FC-P10-008](docs/phase-10/08-multi-process-api.md) |
 | 10.9 | Polling and configuring OLTs through remote collectors | Approved (D177–D183) | [FC-P10-009](docs/phase-10/09-remote-collector-polling.md) |
 | 10.10 | Helm charts for Kubernetes (core and collector), schema wait for external migrations | Approved | [FC-P10-010](docs/phase-10/10-helm-chart.md) |
-| 10.11 | Single sign-on with OpenID Connect: per-tenant providers, group-to-role mapping, enforced SSO | **Proposed** (D193–D201) | [FC-P10-011](docs/phase-10/11-single-sign-on.md) |
+| 10.11 | Single sign-on with OpenID Connect: per-tenant providers, group-to-role mapping, enforced SSO | Approved | [FC-P10-011](docs/phase-10/11-single-sign-on.md) |
+| 10.12 | Pinned collector keys: each collector enrolls an Ed25519 key and signs every request, so a stolen token alone is refused | **Proposed** (D202–D209) | [FC-P10-012](docs/phase-10/12-collector-keys.md) |
 
-The [decision log](docs/decisions.md) holds all 201 decisions: D1–D192 are approved and D193–D201 are proposed.
+The [decision log](docs/decisions.md) holds all 209 decisions: D1–D201 are approved and D202–D209 are proposed.
 
 ## 3. Verification
 
@@ -49,7 +50,7 @@ All of these ran on 2026-12-18 against the code in this commit.
 
 | Check | Command | Result |
 |---|---|---|
-| Unit and integration tests | `npm test` (with `FC_TEST_DATABASE_URL`) | Server **193/193** (real PostgreSQL, row-level security, as a non-superuser), driver SDK **38/38**, drivers **21/21** (Huawei 10, ZTE 11), SDK **6/6**, web **35/35** |
+| Unit and integration tests | `npm test` (with `FC_TEST_DATABASE_URL`) | Server **197/197** (real PostgreSQL, row-level security, as a non-superuser), driver SDK **38/38**, drivers **21/21** (Huawei 10, ZTE 11), SDK **6/6**, web **35/35** |
 | Type checks | `npm run typecheck` | Clean in all five packages |
 | API document | `npx @redocly/cli@1 lint` | Valid; a contract test checks that every served route is documented |
 | Browser checks: every page in light, dark and phone layouts, and every flow | `node apps/web/test/e2e.mjs --authorize --changes --wizard … --zte … --admin --hook … --field --plant --sso` | **174/174** with two Huawei simulators and one ZTE simulator |
@@ -58,39 +59,40 @@ All of these ran on 2026-12-18 against the code in this commit.
 | Several API processes on one port | `FC_API_PROCESSES=1…4`, API alone ([FC-P10-008](docs/phase-10/08-multi-process-api.md)) | Mixed reads **747 / 990 / 1,119 / 1,248 req/s** with 1 / 2 / 3 / 4 processes on the shared 4 vCPU host: NFR-PERF-002 (1,000) **met** from 3. At full size with `FC_API_PROCESSES=2` and all roles: 500 of 500 OLTs polled, longest gap 129.9 s, reads p95 49 ms while polling, no database errors |
 | Polling through a remote collector | Integration test and a release check with a real `FC_ROLE=collector` process ([FC-P10-009](docs/phase-10/09-remote-collector-polling.md)) | Sync, poll and connection test through the collector; credentials only sealed in the database; restart and revocation handled. Status poll 422 ms direct, 457 ms through a collector (simulator, same host) |
 | Release verification against the built artefact | `FC_VERIFY_DOCKER=0 npm run verify` | **ALL CHECKS PASSED**, 15/15 end-to-end |
-| Helm charts (core and collector) | `verify.sh` step 4: `helm lint`, `kubeconform -strict` (Kubernetes 1.29), [`verify-chart.mjs`](server/deploy/helm/verify-chart.mjs) ([FC-P10-010](docs/phase-10/10-helm-chart.md)) | Both charts lint clean; 18 rendered resources valid; 9/9 render-and-run checks: pods wait for the migration Job then pass every probe, `helm test` passes, a collector pod connects to the API, SIGTERM exits 0 in both migration modes. **Not yet installed on a real cluster** |
+| Helm charts (core and collector) | `verify.sh` step 4: `helm lint`, `kubeconform -strict` (Kubernetes 1.29), [`verify-chart.mjs`](server/deploy/helm/verify-chart.mjs) ([FC-P10-010](docs/phase-10/10-helm-chart.md)) | Both charts lint clean; 23 rendered resources valid (with the collector chart in both key modes); 9/9 render-and-run checks: pods wait for the migration Job then pass every probe, `helm test` passes, a collector pod connects to the API, SIGTERM exits 0 in both migration modes. **Not yet installed on a real cluster** |
 | Single sign-on | Integration tests and the release and browser checks against a test OpenID Connect provider that signs real tokens ([FC-P10-011](docs/phase-10/11-single-sign-on.md)) | Sign-in by button and by email domain, account linking and creation, group-to-role mapping, provider MFA, key rotation, forged and replayed responses refused, enforced SSO, `sso-disable`. **Not yet run against a commercial provider** |
+| Pinned collector keys | Integration and unit tests, the release check with a key from `collector-keygen`, the chart check and the browser check ([FC-P10-012](docs/phase-10/12-collector-keys.md)) | A token alone, another key, a forged enrollment, a stale, replayed or changed request and another endpoint's signature are all refused; the refused key is shown and audited; *New token* forgets the key; the chart keeps the key across restarts and refuses to render without a key store |
 | Container image | `npm run verify` with Docker | **Not run in this environment** (no Docker) |
 
 What `verify.sh` proves against the artefact, copied to an empty folder with no `node_modules`:
 
-- two instances race to migrate, and exactly one applies the 28 migrations;
-- scheduler leader failover takes 234 ms;
+- two instances race to migrate, and exactly one applies the 29 migrations;
+- scheduler leader failover takes 231 ms;
 - Socket.IO works over long-polling and over WebSocket;
-- the UI and the API document are served with their CSP: 224 operations, 154 paths;
+- the UI and the API document are served with their CSP: 225 operations, 155 paths;
 - SIGTERM drains in-flight requests;
-- restarting is a migration no-op, and idle memory is 132 MiB RSS;
+- restarting is a migration no-op, and idle memory is 133 MiB RSS;
 - the API and worker roles can run split;
-- with `FC_API_PROCESSES=3`, one port serves three API processes: long-polling sessions reach the process holding them, the login limit counts for the whole set, `/metrics` covers every process, and SIGTERM stops them all;
+- with `FC_API_PROCESSES=3`, one port serves three API processes: long-polling sessions reach the process holding them, the login limit counts for the whole set, `/metrics` covers every process, and SIGTERM stops them all, cleanly even when sent the moment they are ready (five times in a row);
 - realtime is fail-closed;
 - bad configuration exits 78;
 - `*_FILE` secrets work;
 - a Passenger (cPanel) style load works;
-- setup works through to a verified audit chain, single sign-on signs in through a test provider and `sso-disable` turns it off, and an OLT syncs both directly and through a separate collector process;
+- setup works through to a verified audit chain, single sign-on signs in through a test provider and `sso-disable` turns it off, and an OLT syncs both directly and through a separate collector process that enrolls a key from `collector-keygen`, while a token-only request is refused;
 - `selftest` passes.
 
 ## 4. The system in numbers
 
 | | |
 |---|---|
-| Database | 28 migrations, 111 tables in 13 schemas, 104 with forced row-level security per tenant |
-| API | 224 operations on 154 paths served; 5 more designed and marked planned |
+| Database | 29 migrations, 111 tables in 13 schemas, 104 with forced row-level security per tenant |
+| API | 225 operations on 155 paths served; 5 more designed and marked planned |
 | Permissions and roles | 51 permissions, 11 built-in roles, plus custom roles with scopes |
 | Webhook events | 52 event types, CloudEvents, HMAC-signed |
 | Web UI | 25 pages, light and dark themes, phone layout, keyboard navigation |
 | Code (TypeScript) | Server 12.3k lines, web UI 7.8k, driver SDK 1.9k, drivers 1.5k, typed SDK |
-| Tests | 40 test files, 293 tests, 174 browser checks, a fleet load test |
-| Documentation | 46 documents, about 7,900 lines: design record per phase, 11 guides, decision log |
+| Tests | 40 test files, 297 tests, 174 browser checks, a fleet load test |
+| Documentation | 47 documents, about 7,900 lines: design record per phase, 11 guides, decision log |
 
 ## 5. What is next
 
@@ -98,9 +100,8 @@ These features are designed but not built yet. The guides name them where a read
 
 1. **A load test with PostgreSQL on its own node** and on real OLTs at scale, when that hardware is available; the harness runs as is.
 2. **ZTE on a real device**, to move it from `experimental` to certified with captured fixtures; then **VSOL and other drivers** through the same SDK.
-3. **Mutual TLS for collectors**, so a stolen collector token alone is not enough (FC-P10-009 §4).
-4. **Master-key rotation** and **external key stores**.
-5. **Runtime driver install** and **declarative profiles**.
+3. **Master-key rotation** and **external key stores**.
+4. **Runtime driver install** and **declarative profiles**.
 
 ## 6. Known limits today
 

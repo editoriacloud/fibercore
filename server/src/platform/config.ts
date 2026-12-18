@@ -12,6 +12,7 @@
 import { availableParallelism } from 'node:os';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { parseCollectorKeys } from './crypto.ts';
 
 export const ROLES = ['api', 'worker', 'poller', 'scheduler', 'collector'] as const;
 export type Role = (typeof ROLES)[number];
@@ -46,7 +47,7 @@ export interface Config {
   readonly trustProxy: boolean;
   readonly metricsToken: string | null;
   readonly dataDir: string;
-  readonly collector: { readonly coreUrl: string | null; readonly token: string | null };
+  readonly collector: { readonly coreUrl: string | null; readonly token: string | null; readonly key: string | null };
   readonly testRoutes: boolean;
   /** SNMP trap receiver (poller role): UDP port, 0 = off; bind address. */
   readonly traps: { readonly port: number; readonly host: string };
@@ -214,7 +215,8 @@ export function loadConfig(opts: LoadOptions): Config {
   const tileUrl = str('FC_MAP_TILE_URL');
   if (tileUrl && !/^https:\/\/[^/{}]+\/.*\{z\}.*\{x\}.*\{y\}/.test(tileUrl)) problems.push('FC_MAP_TILE_URL must be an https:// tile URL template with {z}, {x} and {y}, e.g. https://tile.openstreetmap.org/{z}/{x}/{y}.png.');
 
-  const collector = { coreUrl: str('FC_COLLECTOR_CORE_URL'), token: secret('FC_COLLECTOR_TOKEN') };
+  const collector = { coreUrl: str('FC_COLLECTOR_CORE_URL'), token: secret('FC_COLLECTOR_TOKEN'), key: secret('FC_COLLECTOR_KEY') };
+  if (collector.key) { try { parseCollectorKeys(collector.key); } catch (e) { problems.push(`FC_COLLECTOR_KEY ${(e as Error).message}; make one with: node server.js collector-keygen`); } }
   if (roles.has('collector') && (!collector.coreUrl || !collector.token)) problems.push('FC_ROLE=collector needs FC_COLLECTOR_CORE_URL and FC_COLLECTOR_TOKEN (or FC_COLLECTOR_TOKEN_FILE).');
 
   const dataDirRaw = str('FC_DATA_DIR') ?? 'data';
@@ -278,7 +280,7 @@ export function redacted(cfg: Config): Record<string, unknown> {
     trustProxy: cfg.trustProxy,
     metricsToken: cfg.metricsToken ? '***' : null,
     dataDir: cfg.dataDir,
-    collector: { coreUrl: cfg.collector.coreUrl, token: cfg.collector.token ? '***' : null },
+    collector: { coreUrl: cfg.collector.coreUrl, token: cfg.collector.token ? '***' : null, key: cfg.collector.key ? '***' : null },
     map: cfg.map,
   };
 }
