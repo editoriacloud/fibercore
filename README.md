@@ -89,7 +89,7 @@ fibercore/
 
 **Where the project stands, what is verified and what comes next: [PROGRESS.md](PROGRESS.md).**
 
-Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–10 are approved; step 11 is proposed.
+Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–11 are approved; step 12 is proposed.
 
 - Phase 1 — [Market research & architecture recommendation](docs/phase-1/01-market-research-and-architecture.md) *(approved)*
 - Phase 2 — [Software Requirements Specification](docs/phase-2/01-software-requirements-specification.md) *(approved)*
@@ -121,5 +121,6 @@ Phases 1–7 (design), 8 (backend), 9 (web UI) and Phase 10 steps 1–10 are app
 - Phase 10 step 8 — [Several API processes on one port](docs/phase-10/08-multi-process-api.md) *(approved)*: `FC_API_PROCESSES=N` or `auto` runs N API processes and one jobs process under a supervisor, with long-polling routed to the process holding the session, shared login limits, merged `/metrics` and a split connection pool; mixed reads 747 → 1,248 req/s with 4 processes (NFR-PERF-002 met); polls and ONU state changes no longer change the edit version (no false 412s)
 - Phase 10 step 9 — [Polling OLTs through remote collectors](docs/phase-10/09-remote-collector-polling.md): an OLT on a private network is polled, synced, backed up and provisioned through a collector that connects out only; drivers, plans and the audit stay in the core, the collector runs the device channels; credentials travel sealed to the collector's own key per session; Administration → Collectors page and a "Reach it through" choice for OLTs
 - Phase 10 step 10 — [Helm charts for Kubernetes](docs/phase-10/10-helm-chart.md): `helm install` for the core (migration Job, secrets as files, hardened pods, traps, metrics) and for a remote collector next to the OLTs.
-- Phase 10 step 11 — [Single sign-on](docs/phase-10/11-single-sign-on.md) *(proposed)*: sign in with Microsoft Entra ID, Google, Okta, Keycloak or any OpenID Connect provider; group-to-role mapping, provider MFA honoured, password sign-in off per provider, `sso-disable` break-glass.
+- Phase 10 step 11 — [Single sign-on](docs/phase-10/11-single-sign-on.md): sign in with Microsoft Entra ID, Google, Okta, Keycloak or any OpenID Connect provider; group-to-role mapping, provider MFA honoured, password sign-in off per provider, `sso-disable` break-glass.
+- Phase 10 step 12 — [Pinned collector keys](docs/phase-10/12-collector-keys.md) *(proposed)*: each remote collector enrolls an Ed25519 key and signs every request, so a stolen token alone is refused; works through any TLS-terminating proxy; `collector-keygen` for Kubernetes Secrets.
 - [Architecture decision log](docs/decisions.md)

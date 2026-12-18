@@ -125,10 +125,13 @@ export function runPrimary(o: PrimaryOptions): void {
     const w = cluster.fork({ [SPEC_ENV]: spec, FC_ROLE: role, FC_MIGRATE_ON_START: 'false', FC_API_PROCESSES: '1', DATABASE_POOL_MAX: pool });
     children.set(spec, w);
     w.on('message', (m: unknown) => { if (isMsg(m)) onMessage(w, spec, m); });
+    // A message to a child that is exiting can fail (EPIPE) after isConnected() said yes; that must never stop the supervisor.
+    w.on('error', (e) => o.log.warn({ child: spec, err: e.message }, 'message to a child process failed'));
     w.on('exit', (code, signal) => {
       if (children.get(spec) === w) children.delete(spec);
-      if (spec.startsWith('api:')) { delete ports[Number(spec.slice(4))]; broadcastPorts(); }
       if (stopping) { if (!children.size) process.exit(exitCode); return; }
+      // The others route long-polling sessions by port: tell them this one is gone (not while all are stopping).
+      if (spec.startsWith('api:')) { delete ports[Number(spec.slice(4))]; broadcastPorts(); }
       if (code === 78) { o.log.warn({ child: spec }, 'a child process found a configuration error; stopping'); void stop('child-config-error', 78); return; }
       // Restart at once, then back off if it keeps dying (up to 30 s).
       const now = Date.now();

@@ -1853,7 +1853,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Remote collectors with status and statistics */
+        /**
+         * Remote collectors with status and statistics
+         * @description Each collector with its enrolled key's fingerprint (`key_fingerprint`, `enrolled_at`) and the last other key refused for its token (`key_rejected_at`, `key_rejected_fingerprint`, FC-P10-012).
+         */
         get: operations["listCollectors"];
         put?: never;
         /** Register a collector; its token is returned once */
@@ -1890,8 +1893,35 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue a new collector token (the old one stops working) */
+        /**
+         * Issue a new collector token (the old one stops working) and forget the enrolled key
+         * @description The next collector to start with the new token enrolls its own key (FC-P10-012). Use it when a token may have leaked or the collector moved to a new machine.
+         */
         post: operations["rotateCollectorToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collector/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A collector enrolls its keys (token, signed by the key being enrolled)
+         * @description Called by a collector at every start (FC-P10-012). The first call pins `signing_key` (Ed25519) and
+         *     `public_key` (X25519, device credentials are sealed to it); later calls with the same keys are
+         *     answered the same way. Another key with the same token is refused (409, `reason: another_key`),
+         *     recorded on the collector and audited. The request is signed by `signing_key` itself, which proves
+         *     possession of its private key.
+         */
+        post: operations["collectorEnroll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1907,7 +1937,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Called by collectors (Authorization: Bearer fcc_…) */
+        /** Called by collectors (Authorization: Bearer fcc_… and FC-Signature) */
         post: operations["collectorHeartbeat"];
         delete?: never;
         options?: never;
@@ -1925,7 +1955,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Long poll: device calls queued for this collector (Authorization: Bearer fcc_…)
+         * Long poll: device calls queued for this collector (Authorization: Bearer fcc_… and FC-Signature)
          * @description Returns up to `max` queued calls as soon as there is one, or an empty list after `wait_ms`.
          *     Each call is one raw channel operation of a device session the core opened for an OLT reached
          *     through this collector (FC-P10-009): `open` (credentials sealed to the collector's key), `cli.ready`,
@@ -4871,6 +4901,14 @@ export interface components {
         };
     };
     parameters: {
+        /**
+         * @description Collector requests (FC-P10-012): `t=<unix ms>, s=<signature>`, an Ed25519 signature (base64url) by the
+         *     collector's enrolled key over the lines `fibercore-collector-v1`, the collector ID, the endpoint after
+         *     `/api/v1/collector/` (e.g. `calls/next`), `t`, and the hex SHA-256 of the exact body bytes. `t` must be
+         *     within 5 minutes of the server's clock, and a signature is accepted once. Failures are 401 with a
+         *     `reason`: `no_signature`, `not_enrolled`, `clock_skew` (with `server_time`), `bad_signature` or `replayed`.
+         */
+        CollectorSignature: string;
         /** @description Opaque cursor from `page.next_cursor`. */
         Cursor: string;
         Limit: number;
@@ -9295,10 +9333,70 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    collectorEnroll: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Collector requests (FC-P10-012): `t=<unix ms>, s=<signature>`, an Ed25519 signature (base64url) by the
+                 *     collector's enrolled key over the lines `fibercore-collector-v1`, the collector ID, the endpoint after
+                 *     `/api/v1/collector/` (e.g. `calls/next`), `t`, and the hex SHA-256 of the exact body bytes. `t` must be
+                 *     within 5 minutes of the server's clock, and a signature is accepted once. Failures are 401 with a
+                 *     `reason`: `no_signature`, `not_enrolled`, `clock_skew` (with `server_time`), `bad_signature` or `replayed`.
+                 */
+                "FC-Signature": components["parameters"]["CollectorSignature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Ed25519 public key, base64 SPKI DER. */
+                    signing_key: string;
+                    /** @description X25519 public key, base64 SPKI DER. */
+                    public_key: string;
+                    version?: string;
+                    hostname?: string;
+                    /** @description As in the heartbeat; set with the keys on the first enrollment. */
+                    capabilities?: Record<string, never>;
+                };
+            };
+        };
+        responses: {
+            /** @description Enrolled (now or before). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enrolled: boolean;
+                        /** @description SHA256: and the base64 digest of signing_key. */
+                        fingerprint: string;
+                        /** Format: date-time */
+                        server_time: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     collectorHeartbeat: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /**
+                 * @description Collector requests (FC-P10-012): `t=<unix ms>, s=<signature>`, an Ed25519 signature (base64url) by the
+                 *     collector's enrolled key over the lines `fibercore-collector-v1`, the collector ID, the endpoint after
+                 *     `/api/v1/collector/` (e.g. `calls/next`), `t`, and the hex SHA-256 of the exact body bytes. `t` must be
+                 *     within 5 minutes of the server's clock, and a signature is accepted once. Failures are 401 with a
+                 *     `reason`: `no_signature`, `not_enrolled`, `clock_skew` (with `server_time`), `bad_signature` or `replayed`.
+                 */
+                "FC-Signature": components["parameters"]["CollectorSignature"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -9310,8 +9408,6 @@ export interface operations {
                     stats?: Record<string, never>;
                     /** @description What the collector does, e.g. { "traps": true, "polling": true }. Only a collector reporting polling gets OLTs to poll. */
                     capabilities?: Record<string, never>;
-                    /** @description The collector's X25519 public key (base64 SPKI DER); device credentials are sealed to it for each session. */
-                    public_key?: string;
                 };
             };
         };
@@ -9329,7 +9425,16 @@ export interface operations {
     collectorNextCalls: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /**
+                 * @description Collector requests (FC-P10-012): `t=<unix ms>, s=<signature>`, an Ed25519 signature (base64url) by the
+                 *     collector's enrolled key over the lines `fibercore-collector-v1`, the collector ID, the endpoint after
+                 *     `/api/v1/collector/` (e.g. `calls/next`), `t`, and the hex SHA-256 of the exact body bytes. `t` must be
+                 *     within 5 minutes of the server's clock, and a signature is accepted once. Failures are 401 with a
+                 *     `reason`: `no_signature`, `not_enrolled`, `clock_skew` (with `server_time`), `bad_signature` or `replayed`.
+                 */
+                "FC-Signature": components["parameters"]["CollectorSignature"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -9368,7 +9473,16 @@ export interface operations {
     collectorCallResults: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /**
+                 * @description Collector requests (FC-P10-012): `t=<unix ms>, s=<signature>`, an Ed25519 signature (base64url) by the
+                 *     collector's enrolled key over the lines `fibercore-collector-v1`, the collector ID, the endpoint after
+                 *     `/api/v1/collector/` (e.g. `calls/next`), `t`, and the hex SHA-256 of the exact body bytes. `t` must be
+                 *     within 5 minutes of the server's clock, and a signature is accepted once. Failures are 401 with a
+                 *     `reason`: `no_signature`, `not_enrolled`, `clock_skew` (with `server_time`), `bad_signature` or `replayed`.
+                 */
+                "FC-Signature": components["parameters"]["CollectorSignature"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -9408,7 +9522,16 @@ export interface operations {
     collectorTraps: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /**
+                 * @description Collector requests (FC-P10-012): `t=<unix ms>, s=<signature>`, an Ed25519 signature (base64url) by the
+                 *     collector's enrolled key over the lines `fibercore-collector-v1`, the collector ID, the endpoint after
+                 *     `/api/v1/collector/` (e.g. `calls/next`), `t`, and the hex SHA-256 of the exact body bytes. `t` must be
+                 *     within 5 minutes of the server's clock, and a signature is accepted once. Failures are 401 with a
+                 *     `reason`: `no_signature`, `not_enrolled`, `clock_skew` (with `server_time`), `bad_signature` or `replayed`.
+                 */
+                "FC-Signature": components["parameters"]["CollectorSignature"];
+            };
             path?: never;
             cookie?: never;
         };

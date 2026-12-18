@@ -101,6 +101,7 @@ test('collector runs alone and needs no database or master key', () => {
   assert.equal(c.databaseUrl, null);
   assert.ok(problems({ ...BASE, FC_ROLE: 'collector,api', FC_COLLECTOR_CORE_URL: 'https://core', FC_COLLECTOR_TOKEN: 't' }).some((x) => x.includes('runs alone')));
   assert.ok(problems({ FC_ROLE: 'collector' }).some((x) => x.includes('FC_COLLECTOR_CORE_URL')));
+  assert.ok(problems({ FC_ROLE: 'collector', FC_COLLECTOR_CORE_URL: 'https://core', FC_COLLECTOR_TOKEN: 't', FC_COLLECTOR_KEY: '{"publicKey":"x"}' }).some((x) => x.includes('FC_COLLECTOR_KEY has no privateKey') && x.includes('collector-keygen')));
 });
 
 test('production refuses plain-http public URL and test routes', () => {

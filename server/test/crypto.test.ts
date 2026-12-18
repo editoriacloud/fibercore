@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { seal, open, rewrap, keyId, hashPassword, verifyPassword, newBoxKeyPair, sealTo, openFrom } from '../src/platform/crypto.ts';
+import { seal, open, rewrap, keyId, hashPassword, verifyPassword, newBoxKeyPair, sealTo, openFrom, newSigningKeyPair, signWith, verifyWith, keyFingerprint, parseCollectorKeys } from '../src/platform/crypto.ts';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadCollectorKeys, newCollectorKeys, parseSignature, signRequest, signingString } from '../src/modules/collector/identity.ts';
 import { decodeError, decodeVarbind, encodeError, encodeVarbind } from '../src/modules/collector/wire.ts';
 import { DriverError } from '../src/modules/drivers/sdk.ts';
 
@@ -79,4 +83,54 @@ test('collector wire format: varbinds and driver errors survive JSON', () => {
   assert.equal(e.code, 'timeout'); assert.equal(e.retryable, true);
   assert.deepEqual(e.detail, { output: 'partial', n: '5' });
   assert.equal(encodeError(new Error('boom')).code, 'device_unreachable');
+});
+
+test('Ed25519: a signature verifies only with its key and its exact data; fingerprints are stable', () => {
+  const a = newSigningKeyPair(), b = newSigningKeyPair();
+  const s = signWith(a.privateKey, 'hello');
+  assert.equal(verifyWith(a.publicKey, 'hello', s), true);
+  assert.equal(verifyWith(a.publicKey, 'hellO', s), false);
+  assert.equal(verifyWith(b.publicKey, 'hello', s), false);
+  assert.equal(verifyWith(newBoxKeyPair().publicKey, 'hello', s), false, 'an X25519 key is not a signing key');
+  assert.equal(verifyWith(a.publicKey, 'hello', 'not-a-signature'), false);
+  assert.equal(verifyWith('garbage', 'hello', s), false);
+  assert.match(keyFingerprint(a.publicKey), /^SHA256:[A-Za-z0-9+/]{43}$/);
+  assert.equal(keyFingerprint(a.publicKey), keyFingerprint(a.publicKey));
+  assert.notEqual(keyFingerprint(a.publicKey), keyFingerprint(b.publicKey));
+});
+
+test('collector identity: signed requests bind the collector, endpoint, time and body', () => {
+  const k = newCollectorKeys();
+  const h = signRequest(k, 'c1', 'heartbeat', '{"a":1}', 1_700_000_000_000);
+  const p = parseSignature(h)!;
+  assert.equal(p.t, 1_700_000_000_000);
+  assert.equal(verifyWith(k.signPublicKey, signingString('c1', 'heartbeat', p.t, Buffer.from('{"a":1}')), p.s), true);
+  for (const [id, op, t, body] of [['c2', 'heartbeat', p.t, '{"a":1}'], ['c1', 'traps', p.t, '{"a":1}'], ['c1', 'heartbeat', p.t + 1, '{"a":1}'], ['c1', 'heartbeat', p.t, '{"a":2}']] as const)
+    assert.equal(verifyWith(k.signPublicKey, signingString(id, op, t, body), p.s), false, `${id} ${op} ${t} ${body}`);
+  assert.equal(parseSignature('t=1, s=short'), null);
+  assert.equal(parseSignature(undefined), null);
+  assert.throws(() => parseCollectorKeys('{"publicKey":"x"}'), /has no privateKey/);
+  assert.throws(() => parseCollectorKeys(JSON.stringify({ ...k, signPublicKey: k.publicKey })), /not an Ed25519 key/);
+  assert.deepEqual(parseCollectorKeys(JSON.stringify(k)), k);
+});
+
+test('collector identity: the key file is created private, kept, and a pre-signing file gains a signing key but keeps its sealing key', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fc-keys-'));
+  try {
+    const first = loadCollectorKeys(join(dir, 'a'), null);
+    assert.equal(statSync(join(dir, 'a', 'collector-key.json')).mode & 0o777, 0o600);
+    assert.deepEqual(loadCollectorKeys(join(dir, 'a'), null), first);
+    // A file written by FiberCore before FC-P10-012: the X25519 pair only.
+    const old = newBoxKeyPair();
+    loadCollectorKeys(join(dir, 'b'), null);
+    writeFileSync(join(dir, 'b', 'collector-key.json'), JSON.stringify(old));
+    const up = loadCollectorKeys(join(dir, 'b'), null);
+    assert.equal(up.publicKey, old.publicKey);
+    assert.ok(up.signPublicKey);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'b', 'collector-key.json'), 'utf8')), up);
+    // Configured keys (FC_COLLECTOR_KEY[_FILE]) are used as given; nothing is written.
+    const given = newCollectorKeys();
+    assert.deepEqual(loadCollectorKeys(join(dir, 'c'), JSON.stringify(given)), given);
+    assert.throws(() => statSync(join(dir, 'c')));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

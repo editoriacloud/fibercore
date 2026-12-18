@@ -187,6 +187,7 @@ All configuration comes from **environment variables**, as FR-SYS-002 requires.
 | `FC_DATA_DIR` | `data` | Plugins, collector buffer. Relative to `server.js` |
 | `LOG_LEVEL` | `info` | `fatal` … `trace` |
 | `FC_COLLECTOR_CORE_URL`, `FC_COLLECTOR_TOKEN` / `_FILE` | — | Collector role only |
+| `FC_COLLECTOR_KEY` / `_FILE` | — | Collector role only: its keys from `collector-keygen`; otherwise kept in `FC_DATA_DIR` (added in FC-P10-012) |
 | `FC_TEST_ROUTES` | `false` | Test endpoints. Refused in production |
 
 The full commented catalogue ships as [`.env.example`](../../server/deploy/env.example).
@@ -316,7 +317,7 @@ The design is in place now so that nothing has to change later. Manifests and a 
 The collector is the same `server.js` with `FC_ROLE=collector`. It runs on any small Linux box, VM or container inside the ISP network (P1 §8.6, W1). It:
 
 - **connects outbound only**, over HTTPS/WebSocket, to `FC_COLLECTOR_CORE_URL`, so no inbound port is opened on the ISP side and the core never needs a route to the OLTs;
-- authenticates with a per-collector token (`FC_COLLECTOR_TOKEN`), which can be revoked in the core. Phase 8 adds mutual TLS as an option;
+- authenticates with a per-collector token (`FC_COLLECTOR_TOKEN`), which can be revoked in the core. *(Built in FC-P10-012 as a key pinned at enrollment that signs every request, instead of mutual TLS, which the TLS-terminating proxies would end.)*;
 - runs the same drivers for polling and device jobs assigned to it, and listens for **SNMP traps (UDP 162)** and **syslog (UDP/TCP 514)**;
 - **buffers** telemetry and events in `FC_DATA_DIR` while the core is unreachable and replays them in order. The core de-duplicates them using the CloudEvent id;
 - has no database, and never stores device credentials at rest. Credentials arrive per job, encrypted to the collector's key (Phase 8 collector module).

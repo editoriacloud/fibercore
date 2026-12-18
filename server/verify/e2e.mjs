@@ -5,7 +5,7 @@
  * of dist/ with no node_modules anywhere above it.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -193,8 +193,19 @@ try {
     assert.equal(m.match(/^# TYPE fc_http_requests_total /gm).length, 1, 'one TYPE line per metric');
     assert.match(m, /fc_jobs_total\{process="jobs",outcome="succeeded"\} 1/);
     p.kill('SIGTERM');
-    assert.equal((await p.exited).code, 0);
-    return `3 API processes (pids ${[...pids].join(', ')}) and a jobs process; 6 long-polling sessions held by ${owners.size} processes all got the event; login refused from the 6th attempt`;
+    assert.equal((await p.exited).code, 0, `exit code after SIGTERM; last logs: ${JSON.stringify(p.logs.slice(-12))}`);
+    // SIGTERM the moment the port answers, while children are still starting: a graceful stop every time
+    // (no default kill of a child, no supervisor crash on a message to an exiting child).
+    const quick = [];
+    for (let i = 0; i < 5; i++) {
+      const q = startApp(PORT, { FC_API_PROCESSES: '3' });
+      await waitReady(PORT);
+      const t0 = Date.now(); q.kill('SIGTERM');
+      const e = await q.exited;
+      assert.equal(e.code, 0, `stop ${i + 1} right after ready: exit ${e.code} ${e.sig ?? ''}; last logs: ${JSON.stringify(q.logs.slice(-12))}`);
+      quick.push(Date.now() - t0);
+    }
+    return `3 API processes (pids ${[...pids].join(', ')}) and a jobs process; 6 long-polling sessions held by ${owners.size} processes all got the event; login refused from the 6th attempt; 5 stops right after ready exited 0 (longest ${Math.max(...quick)} ms)`;
   });
 
   // 5b. Split roles: a job enqueued through an api-only process runs in a
@@ -296,7 +307,7 @@ try {
   });
 
   // 8. Selftest needs no configuration.
-  await check('IAM + audit + inventory + drivers + a remote collector + single sign-on: setup token from the CLI, first admin, signed-in API call, JWKS, sync direct and through a collector process, an OIDC sign-in and sso-disable, sealed and verified audit chain', async () => {
+  await check('IAM + audit + inventory + drivers + a remote collector + single sign-on: setup token from the CLI, first admin, signed-in API call, JWKS, sync direct and through a collector process with a pinned key, an OIDC sign-in and sso-disable, sealed and verified audit chain', async () => {
     const tok = spawnSync(process.execPath, ['server.js', 'setup-token'], { cwd: APP, env: BASE_ENV, encoding: 'utf8' });
     assert.equal(tok.status, 0, tok.stderr);
     const setupToken = tok.stdout.trim();
@@ -333,14 +344,25 @@ try {
     const sync = await (await post(`/olts/${simOlt.id}/sync?wait=30`, {}, access_token)).json();
     assert.equal(sync.status, 'succeeded', JSON.stringify(sync));
     assert.equal(sync.result.inventory.boards, 7);
-    // A remote collector process (FC-P10-009): it connects out, reports its key, and the next sync runs through it.
+    // A remote collector process (FC-P10-009): it connects out, enrolls its key (FC-P10-012), and the next sync runs through it.
+    // Its key comes from collector-keygen through FC_COLLECTOR_KEY_FILE, as a Kubernetes Secret would give it.
     const coll = await (await post('/collectors', { name: 'edge' }, access_token)).json();
     const collDir = mkdtempSync(join(tmpdir(), 'fc-e2e-collector-'));
-    const cp = startApp(3716, { FC_ROLE: 'collector', FC_COLLECTOR_CORE_URL: 'http://127.0.0.1:3714', FC_COLLECTOR_TOKEN: coll.token, FC_SNMP_TRAP_PORT: '3717', FC_SNMP_TRAP_HOST: '127.0.0.1', FC_DATA_DIR: collDir, FC_DEVICE_HOST_ALLOW: '127.0.0.1', DATABASE_URL: '', FC_MASTER_KEY: '' });
+    const keygen = spawnSync(process.execPath, ['server.js', 'collector-keygen'], { cwd: APP, env: { PATH: process.env.PATH }, encoding: 'utf8' });
+    assert.equal(keygen.status, 0, keygen.stderr);
+    const collKey = JSON.parse(keygen.stdout);
+    assert.deepEqual(Object.keys(collKey).sort(), ['privateKey', 'publicKey', 'signPrivateKey', 'signPublicKey']);
+    const keyPrint = /fingerprint: (SHA256:\S+)/.exec(keygen.stderr)?.[1];
+    writeFileSync(join(collDir, 'key.json'), keygen.stdout, { mode: 0o600 });
+    const cp = startApp(3716, { FC_ROLE: 'collector', FC_COLLECTOR_CORE_URL: 'http://127.0.0.1:3714', FC_COLLECTOR_TOKEN: coll.token, FC_COLLECTOR_KEY_FILE: join(collDir, 'key.json'), FC_SNMP_TRAP_PORT: '3717', FC_SNMP_TRAP_HOST: '127.0.0.1', FC_DATA_DIR: join(collDir, 'data'), FC_DEVICE_HOST_ALLOW: '127.0.0.1', DATABASE_URL: '', FC_MASTER_KEY: '' });
     try {
       const auth = { authorization: `Bearer ${access_token}` };
-      assert.ok(await waitFor(async () => (await (await fetch('http://127.0.0.1:3714/api/v1/collectors', { headers: auth })).json()).data.some((c) => c.id === coll.id && c.capabilities?.polling === true), 15_000), 'collector connected with polling');
-      assert.equal(statSync(join(collDir, 'collector-key.json')).mode & 0o777, 0o600, 'collector key file is private');
+      const listed = async () => (await (await fetch('http://127.0.0.1:3714/api/v1/collectors', { headers: auth })).json()).data.find((c) => c.id === coll.id);
+      assert.ok(await waitFor(async () => (await listed())?.capabilities?.polling === true, 15_000), 'collector connected with polling');
+      assert.equal((await listed()).key_fingerprint, keyPrint, 'the core pinned the key collector-keygen made');
+      assert.ok(!existsSync(join(collDir, 'data', 'collector-key.json')), 'a configured key is not written to disk');
+      const stolen = await fetch('http://127.0.0.1:3714/api/v1/collector/heartbeat', { method: 'POST', headers: { authorization: `Bearer ${coll.token}`, 'content-type': 'application/json' }, body: '{}' });
+      assert.equal(stolen.status, 401, 'the token alone is refused');
       const cur = await fetch(`http://127.0.0.1:3714/api/v1/olts/${simOlt.id}`, { headers: auth });
       const patch = await fetch(`http://127.0.0.1:3714/api/v1/olts/${simOlt.id}`, { method: 'PATCH', headers: { ...auth, 'content-type': 'application/json', 'if-match': cur.headers.get('etag') }, body: JSON.stringify({ collector_id: coll.id }) });
       assert.equal(patch.status, 200, await patch.clone().text());
@@ -349,6 +371,7 @@ try {
       assert.equal(viaSync.result.inventory.boards, 7);
       const m = await (await fetch('http://127.0.0.1:3714/metrics')).text();
       assert.match(m, /^fc_collector_relay_calls_total [1-9]/m, 'calls went through the relay');
+      assert.match(m, /^fc_collector_auth_failures_total [1-9]/m, 'the refused token-only request is counted');
     } finally { cp.kill('SIGTERM'); await cp.exited; rmSync(collDir, { recursive: true, force: true }); }
     sim.kill('SIGTERM'); await sim.exited;
     // Single sign-on (FC-P10-011): a test OpenID Connect provider, a browser-like round trip, then the break-glass CLI.

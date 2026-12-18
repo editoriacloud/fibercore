@@ -55,6 +55,7 @@ Every tenant-owned table has PostgreSQL **row-level security, forced**, keyed on
 | Rate limits | Sign-in per IP and per account; refresh per IP; a bounded queue for password hashing (answers `429` with `Retry-After`) |
 | API keys | Scopes, allowed CIDR blocks, expiry, revocation; usage recorded |
 | Session control | Users see and end their sessions; administrators can sign a user out everywhere |
+| Remote collectors | A token **and** an Ed25519 key pinned at the collector's first connection: every request is signed over the endpoint, a timestamp (±5 minutes) and the body's SHA-256, and a signature is accepted once. Another key with the same token is refused, shown on the Collectors page and audited. Device credentials are sealed to the collector's enrolled X25519 key. Where you control the proxy, you can also require TLS client certificates on `/api/v1/collector/` (nginx `ssl_verify_client`); FiberCore does not depend on it (FC-P10-012) |
 
 ### 2.4 Authorization
 
@@ -96,7 +97,7 @@ Drivers run inside the FiberCore process with full trust. This release only load
 | No in-place master-key rotation | Protect the key file; on suspected compromise, set a new key and re-enter device credentials ([Operations manual](operations-manual.md) §4.4) |
 | Single sign-on is OpenID Connect only; there is no SAML | Providers that speak only SAML connect through a broker such as Keycloak (FC-P10-011 §2) |
 | Signing out of FiberCore does not sign out of the identity provider | Ending the provider session is the provider's job; disabling a user in FiberCore ends their FiberCore sessions at once |
-| The collector token is a bearer token (no mutual TLS yet); whoever holds it can register a key and receive the credentials of the OLTs assigned to that collector | Keep it in a file readable only by the collector; if a collector is lost, revoke it in the core (Administration → Collectors) and change the passwords of its OLTs |
+| A collector is as trusted as the machine it runs on: whoever holds both its token and its key file (the whole host) is the collector, and receives the credentials of its OLTs. A token alone is refused (FC-P10-012) | Keep it in a file readable only by the collector; if a collector is lost, revoke it in the core (Administration → Collectors) and change the passwords of its OLTs |
 | SNMP v2c communities are clear text on the wire | Use SNMPv3 where the OLT supports it; keep management traffic in a management VLAN |
 
 ## 5. Reporting a vulnerability

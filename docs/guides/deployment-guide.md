@@ -68,7 +68,8 @@ Copy [`env.example`](../../server/deploy/env.example) to `.env` next to `server.
 | `FC_MIGRATE_ON_START` | no | `true` by default. Safe with several processes (advisory lock). With `false`, the server waits (up to 10 minutes) until `node server.js migrate` has applied every migration it ships with, then starts |
 | `FC_TRUST_PROXY` | no | `true` behind a reverse proxy |
 | `FC_METRICS_TOKEN` | no | Bearer token for `/metrics` |
-| `FC_DATA_DIR` | no | `data` (relative to `server.js`): database backups; on a collector, its key pair (`collector-key.json`, mode 0600) |
+| `FC_DATA_DIR` | no | `data` (relative to `server.js`): database backups; on a collector, its keys (`collector-key.json`, mode 0600) unless `FC_COLLECTOR_KEY` gives them |
+| `FC_COLLECTOR_KEY`, `FC_COLLECTOR_KEY_FILE` | no | Collector only: its keys as made by `node server.js collector-keygen`, for example from a Kubernetes Secret. Without it the collector makes its own in `FC_DATA_DIR` |
 | `FC_SNMP_TRAP_PORT`, `FC_SNMP_TRAP_HOST` | no | SNMP trap receiver; `0` = off |
 | `FC_CONFIG_BACKUP_HOURS` | no | OLT configuration backup interval, default 24; `0` = off |
 | `FC_DB_BACKUP_HOURS`, `FC_DB_BACKUP_KEEP` | no | Scheduled encrypted database dumps (needs `pg_dump`); default off / keep 14 |
@@ -207,18 +208,22 @@ kubectl -n fibercore exec deploy/fc-fibercore-api -- node server.js setup-token
 | Metrics | `serviceMonitor.enabled=true` for the Prometheus Operator, with the metrics token when set |
 | Network policy | Optional: the api pods open to `networkPolicy.apiFrom`, the others closed to inbound traffic except traps |
 
-**Upgrade:** `helm upgrade fc server/deploy/helm/fibercore -n fibercore --reuse-values --set image.tag=<new>`. The Job migrates first; the old pods keep running on the new schema (migrations only add), and the new ones roll out one at a time. **Rollback** means deploying the previous image (`helm rollback`); the schema is not rolled back.
+**Upgrade:** `helm upgrade fc server/deploy/helm/fibercore -n fibercore --reuse-values --set image.tag=<new>`. The Job migrates first; the old pods keep running on the new schema (migrations only add, or drop columns no released code reads), and the new ones roll out one at a time. **Rollback** means deploying the previous image (`helm rollback`); the schema is not rolled back.
 
 **A remote collector in Kubernetes** (a cluster next to the OLTs): register it in the core (§9 step 1), then
 
 ```sh
 kubectl -n edge create secret generic collector --from-literal=FC_COLLECTOR_TOKEN='fcc_...'
+docker run --rm registry.example.net/fibercore node server.js collector-keygen > key.json   # prints the fingerprint
+kubectl -n edge create secret generic collector-key --from-file=FC_COLLECTOR_KEY=key.json && shred -u key.json
 helm install edge server/deploy/helm/fibercore-collector -n edge \
   --set image.repository=registry.example.net/fibercore --set coreUrl=https://noc.example.net \
-  --set token.existingSecret=collector
+  --set token.existingSecret=collector --set collectorKey.existingSecret=collector-key
 ```
 
-It runs exactly one pod per token (the `Recreate` strategy, so never two at once) and a UDP LoadBalancer for traps.
+It runs exactly one pod per token (the `Recreate` strategy, so never two at once) and a UDP LoadBalancer for traps. The core pins the collector's key at its first connection, so the key must outlive the pod: give it as a Secret as above, or leave out `collectorKey` and the chart keeps `FC_DATA_DIR` on a small volume (`persistence.*`).
+
+**Upgrading to the release with pinned collector keys (FC-P10-012):** upgrade the collectors together with the core. A collector of an earlier release is refused until upgraded, and its OLTs' jobs fail with that reason. Each upgraded collector enrolls on its first start; compare the fingerprints in Administration → Collectors. A collector chart installed with an earlier release had an `emptyDir` for its key: on upgrade it gets the default volume, and its first new pod enrolls the key it makes there.
 
 ## 9. Remote collector (OLTs and traps on a private network)
 
@@ -230,11 +235,11 @@ When the core cannot reach the OLTs (they are on a private management network) o
    FC_ROLE=collector FC_COLLECTOR_CORE_URL=https://noc.example.net \
    FC_COLLECTOR_TOKEN_FILE=/etc/fibercore/collector.token node server.js
    ```
-   It applies the same address guard as the core (private addresses are fine; loopback, link-local and multicast are refused unless listed in `FC_DEVICE_HOST_ALLOW`).
+   It applies the same address guard as the core (private addresses are fine; loopback, link-local and multicast are refused unless listed in `FC_DEVICE_HOST_ALLOW`). On its first connection it enrolls its key with the token and logs the key's fingerprint; compare it with Administration → Collectors. Keep `FC_DATA_DIR` (or give `FC_COLLECTOR_KEY_FILE`): the core refuses a collector that comes back with another key. If the core uses a certificate from a private CA, give it with `NODE_EXTRA_CA_CERTS`.
 3. Point the OLTs' trap destination at the box (UDP 1162 by default; redirect 162 to it).
 4. For each OLT the core cannot reach, choose the collector under **Reach it through** (Add OLT wizard, or the **Collector** button on the OLT's page; API: `collector_id`). Every poll, sync, backup, discovery and provisioning command of that OLT then runs through the collector.
 
-What stays in the core: the drivers' logic, the decision which commands to run, and the device-command audit. What the collector does: opens SNMP and SSH/Telnet to the OLT and runs the commands it is sent, over a long poll it keeps open to the core ([FC-P10-009](../phase-10/09-remote-collector-polling.md)). The OLT's credentials are sent for each session sealed to the collector's own key, which it creates on first start in `FC_DATA_DIR`; it never stores them. Keep the collector on the same release as the core: it runs its own copy of the drivers' CLI rules. A collector that is offline for 3 minutes, revoked or too old to poll makes the OLT's jobs fail at once with that reason.
+What stays in the core: the drivers' logic, the decision which commands to run, and the device-command audit. What the collector does: opens SNMP and SSH/Telnet to the OLT and runs the commands it is sent, over a long poll it keeps open to the core ([FC-P10-009](../phase-10/09-remote-collector-polling.md)). The OLT's credentials are sent for each session sealed to the collector's own key, which it creates on first start in `FC_DATA_DIR` and enrolls with the core; it never stores them. Every request it makes is signed with its enrolled signing key as well as carrying the token, so a copied token alone gets nothing ([FC-P10-012](../phase-10/12-collector-keys.md)). Keep the collector on the same release as the core: it runs its own copy of the drivers' CLI rules. A collector that is offline for 3 minutes, revoked, not enrolled or too old to poll makes the OLT's jobs fail at once with that reason.
 
 ## 10. After deployment
 
