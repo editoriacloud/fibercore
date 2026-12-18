@@ -50,6 +50,7 @@ Every tenant-owned table has PostgreSQL **row-level security, forced**, keyed on
 | Access tokens | EdDSA (Ed25519) JWTs, **15 minutes**. Signing keys rotate every 90 days; public keys at the JWKS endpoint |
 | Refresh | An HttpOnly cookie (`fc_refresh`), 14 days, rotated on every use. Reuse of an old refresh token (theft) ends the whole session family |
 | Two-step sign-in | TOTP (RFC 6238, 6 digits, 30 s), recovery codes shown once; at most 5 code attempts per sign-in |
+| Single sign-on | OpenID Connect, authorization code with PKCE (S256), `state` and `nonce`; the sign-in is single use, expires in 10 minutes and is bound to the browser that started it. ID tokens are verified (RS/PS/ES 256–512 or EdDSA; never `none` or HMAC), with issuer, audience, expiry and nonce checks. The client secret is sealed with the master key. Users are linked by the provider's subject, or once by a verified email in the same organisation. Tokens carry `amr: ["sso"]`, plus `mfa` after a second factor |
 | Lockout | After 5 wrong passwords: 1 minute, doubling up to 60 minutes |
 | Rate limits | Sign-in per IP and per account; refresh per IP; a bounded queue for password hashing (answers `429` with `Retry-After`) |
 | API keys | Scopes, allowed CIDR blocks, expiry, revocation; usage recorded |
@@ -93,7 +94,8 @@ Drivers run inside the FiberCore process with full trust. This release only load
 | Limit | Mitigation |
 |---|---|
 | No in-place master-key rotation | Protect the key file; on suspected compromise, set a new key and re-enter device credentials ([Operations manual](operations-manual.md) §4.4) |
-| No SSO (OIDC/SAML) yet | Two-step sign-in; short access tokens |
+| Single sign-on is OpenID Connect only; there is no SAML | Providers that speak only SAML connect through a broker such as Keycloak (FC-P10-011 §2) |
+| Signing out of FiberCore does not sign out of the identity provider | Ending the provider session is the provider's job; disabling a user in FiberCore ends their FiberCore sessions at once |
 | The collector token is a bearer token (no mutual TLS yet); whoever holds it can register a key and receive the credentials of the OLTs assigned to that collector | Keep it in a file readable only by the collector; if a collector is lost, revoke it in the core (Administration → Collectors) and change the passwords of its OLTs |
 | SNMP v2c communities are clear text on the wire | Use SNMPv3 where the OLT supports it; keep management traffic in a management VLAN |
 

@@ -67,6 +67,8 @@ tags:
     description: Read-only aggregates in JSON or CSV.
   - name: Collectors
     description: 'Remote collectors inside the ISP network: trap forwarding, and polling OLTs the core cannot reach (device calls relayed over an outbound long poll).'
+  - name: Single sign-on
+    description: 'Sign-in through an OpenID Connect provider (Keycloak, Microsoft Entra ID, Google Workspace, Okta, Authentik …) with the authorization-code flow and PKCE, and the providers'' administration (FC-P10-011).'
 
 paths:
   # ---------------------------------------------------------------- Auth
@@ -3948,6 +3950,196 @@ paths:
       responses:
         '200': { description: OK. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/sso/providers:
+    get:
+      tags: [Single sign-on]
+      operationId: listSsoProviders
+      summary: Providers shown as buttons on the sign-in page
+      security: []
+      x-permission: public
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { type: object, properties: { key: { type: string }, name: { type: string }, login_url: { type: string } }, required: [key, name, login_url] }
+                required: [data]
+  /auth/sso/discover:
+    post:
+      tags: [Single sign-on]
+      operationId: discoverSsoProvider
+      summary: The provider for an email's domain (home-realm discovery)
+      security: []
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string, minLength: 3, maxLength: 254 } } }
+      responses:
+        '200':
+          description: The provider to use; `login_url` carries the email as `login_hint`.
+          content:
+            application/json:
+              schema: { type: object, properties: { key: { type: string }, name: { type: string }, login_url: { type: string } }, required: [key, name, login_url] }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/sso/{key}/start:
+    get:
+      tags: [Single sign-on]
+      operationId: startSso
+      summary: Start a sign-in at the provider (browser navigation)
+      description: |
+        Redirects to the provider's authorization endpoint with `state`, `nonce` and a PKCE S256 challenge,
+        and sets a short `fc_sso` cookie that binds the sign-in to this browser. On failure it redirects to
+        `/?sso_error=<code>` instead.
+      security: []
+      x-permission: public
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$' } }
+        - { name: return_to, in: query, schema: { type: string, maxLength: 500 }, description: 'A path in FiberCore to open after sign-in (anything else is ignored).' }
+        - { name: login_hint, in: query, schema: { type: string, maxLength: 254 } }
+      responses:
+        '302': { description: 'To the provider, or back to the sign-in page with `sso_error`.' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/sso/callback:
+    get:
+      tags: [Single sign-on]
+      operationId: ssoCallback
+      summary: The provider's answer (the redirect URI to register at every provider)
+      description: |
+        Exchanges the code, verifies the ID token, finds, links or creates the user, sets roles from the provider's
+        groups, and redirects: to `return_to` with the refresh-token cookie set; to `/#sso_mfa=<challenge_token>` when
+        the second step is needed (complete it with `POST /auth/mfa/verify`); or to `/?sso_error=<code>`, with code one of
+        `provider_unavailable`, `provider_error`, `access_denied`, `login_expired`, `invalid_token`, `email_missing`,
+        `email_unverified`, `email_conflict`, `no_account`, `no_role`, `account_disabled`. Details are in the audit log
+        (`auth.sso.login`).
+      security: []
+      x-permission: public
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+        - { name: error_description, in: query, schema: { type: string } }
+      responses:
+        '302': { description: 'Signed in, second step, or an error code for the sign-in page.' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /identity-providers:
+    get:
+      tags: [Single sign-on]
+      operationId: listIdentityProviders
+      summary: The tenant's identity providers
+      x-permission: sso:manage
+      responses:
+        '200':
+          description: OK. `redirect_uri` is null until FC_PUBLIC_URL is set.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/IdentityProvider' } }
+                  redirect_uri: { type: [string, 'null'] }
+                required: [data, redirect_uri]
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Single sign-on]
+      operationId: createIdentityProvider
+      summary: Add an OpenID Connect provider
+      x-permission: sso:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { allOf: [{ $ref: '#/components/schemas/IdentityProviderInput' }], required: [key, name, issuer, client_id] }
+      responses:
+        '201':
+          description: Created.
+          content: { application/json: { schema: { $ref: '#/components/schemas/IdentityProvider' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /identity-providers/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+    get:
+      tags: [Single sign-on]
+      operationId: getIdentityProvider
+      summary: One identity provider
+      x-permission: sso:manage
+      responses:
+        '200':
+          description: OK.
+          content: { application/json: { schema: { $ref: '#/components/schemas/IdentityProvider' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Single sign-on]
+      operationId: updateIdentityProvider
+      summary: Change an identity provider (`client_secret` null removes it; absent keeps it)
+      x-permission: sso:manage
+      parameters:
+        - { name: If-Match, in: header, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { allOf: [{ $ref: '#/components/schemas/IdentityProviderInput' }], minProperties: 1 }
+      responses:
+        '200':
+          description: OK.
+          content: { application/json: { schema: { $ref: '#/components/schemas/IdentityProvider' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+    delete:
+      tags: [Single sign-on]
+      operationId: deleteIdentityProvider
+      summary: Remove an identity provider; its users are unlinked and keep their accounts
+      x-permission: sso:manage
+      responses:
+        '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /identity-providers/{id}/test:
+    post:
+      tags: [Single sign-on]
+      operationId: testIdentityProvider
+      summary: Fetch the provider's discovery document and signing keys now
+      x-permission: sso:manage
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: '`ok` with the endpoints and the number of usable signing keys, or `ok: false` with the error.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  error: { type: string }
+                  issuer: { type: string }
+                  authorization_endpoint: { type: string }
+                  token_endpoint: { type: string }
+                  userinfo_endpoint: { type: [string, 'null'] }
+                  signing_keys: { type: integer }
+                  redirect_uri: { type: [string, 'null'] }
+                  warning: { type: string }
+                required: [ok, redirect_uri]
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /collectors:
     get:
       tags: [Collectors]
@@ -7000,6 +7192,73 @@ components:
         updated_at: { type: string, format: date-time }
         version: { type: integer }
       required: [id, metric, scope_type, scope_id, direction, warning_value, critical_value, hysteresis, min_duration_s, enabled, created_at, updated_at, version]
+    IdentityProviderInput:
+      type: object
+      additionalProperties: false
+      properties:
+        key: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,62}$', description: 'In the sign-in URL; unique across tenants.' }
+        name: { type: string, minLength: 1, maxLength: 100, description: 'Shown on the sign-in button.' }
+        issuer: { type: string, maxLength: 500, description: 'https:// (http:// only for localhost). Its /.well-known/openid-configuration is used.' }
+        client_id: { type: string, maxLength: 255 }
+        client_secret: { type: [string, 'null'], maxLength: 2000, writeOnly: true, description: 'Stored sealed with the master key; never returned. Null for a public client (PKCE only).' }
+        scopes: { type: array, items: { type: string }, maxItems: 20, description: 'Default openid, email, profile; openid is always sent.' }
+        email_domains: { type: array, items: { type: string }, maxItems: 50, description: 'Emails in these domains are sent here by home-realm discovery; a domain belongs to one provider.' }
+        show_on_login: { type: boolean, default: true }
+        auto_create: { type: boolean, default: false, description: 'Create a user at the first sign-in; needs a default role or group mappings.' }
+        default_role_id: { type: [string, 'null'], format: uuid, description: 'Role for created users when there are no group mappings.' }
+        groups_claim: { type: string, default: groups, description: 'Claim with the groups; a dotted path reaches nested claims (Keycloak: realm_access.roles).' }
+        role_mappings:
+          type: array
+          maxItems: 100
+          description: 'When not empty, the provider decides the roles at every sign-in: the user gets the roles of the groups they are in, and is refused when none match. Give role_id or role_key.'
+          items:
+            type: object
+            additionalProperties: false
+            required: [group]
+            properties:
+              group: { type: string, maxLength: 255 }
+              role_id: { type: string, format: uuid }
+              role_key: { type: string }
+              scope_type: { type: string, enum: [tenant, site, olt], default: tenant }
+              scope_id: { type: string, format: uuid }
+        trust_email: { type: boolean, default: false, description: 'Link existing users by email even without email_verified (Microsoft Entra ID does not send it).' }
+        enforce: { type: boolean, default: false, description: 'Linked users cannot sign in with a password while the provider is enabled.' }
+        enabled: { type: boolean, default: true }
+    IdentityProvider:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        name: { type: string }
+        issuer: { type: string }
+        client_id: { type: string }
+        has_client_secret: { type: boolean }
+        scopes: { type: array, items: { type: string } }
+        email_domains: { type: array, items: { type: string } }
+        show_on_login: { type: boolean }
+        auto_create: { type: boolean }
+        default_role_id: { type: [string, 'null'], format: uuid }
+        groups_claim: { type: string }
+        role_mappings:
+          type: array
+          items:
+            type: object
+            properties:
+              group: { type: string }
+              role_id: { type: string, format: uuid }
+              scope_type: { type: string }
+              scope_id: { type: [string, 'null'], format: uuid }
+            required: [group, role_id, scope_type, scope_id]
+        trust_email: { type: boolean }
+        enforce: { type: boolean }
+        enabled: { type: boolean }
+        linked_users: { type: integer }
+        login_url: { type: string }
+        redirect_uri: { type: [string, 'null'], description: 'Register this at the provider.' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        version: { type: integer }
+      required: [id, key, name, issuer, client_id, has_client_secret, scopes, email_domains, show_on_login, auto_create, default_role_id, groups_claim, role_mappings, trust_email, enforce, enabled, linked_users, login_url, redirect_uri, created_at, updated_at, version]
     User:
       type: object
       properties:

@@ -55,7 +55,7 @@ export function setupRoutes(d: IamDeps) {
       assertPasswordOk(b.admin.password, { email: b.admin.email }, '/admin/password');
       const { tenantId, userId } = await createFirstAdmin(d.db, await d.hasher.hash(b.admin.password), b);
       note(req, { tenantId, actor: { type: 'user', id: userId }, action: 'setup.complete', targetType: 'tenant', targetId: tenantId, metadata: { admin_user_id: userId } });
-      const t = await d.auth.openSession(tenantId, userId, ['pwd'], false, meta(req));
+      const t = await d.auth.openSession(tenantId, userId, 'pwd', false, meta(req));
       return reply.code(201).send(sendTokens(req, reply, t, d.secureCookies, d.auth.refreshTtlDays * 86_400));
     });
   };

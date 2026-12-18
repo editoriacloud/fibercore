@@ -3,3 +3,9 @@ fibercore-v1.yaml:
   operation-4xx-response:
     # Public, no input: it only says whether first-run set-up is still open.
     - '#/paths/~1setup/get/responses'
+    # Public, no input: the sign-in page's provider buttons.
+    - '#/paths/~1auth~1sso~1providers/get/responses'
+  operation-2xx-response:
+    # Browser navigations in the single sign-on flow: they only ever redirect (302).
+    - '#/paths/~1auth~1sso~1{key}~1start/get/responses'
+    - '#/paths/~1auth~1sso~1callback/get/responses'

@@ -29,8 +29,11 @@ const MAX_MFA_ATTEMPTS = 5;
 
 interface LoginUser {
   id: string; tenant_id: string; email: string; password_hash: string | null; status: string; tenant_status: string;
-  failed_login_count: number; locked_until: Date | null; mfa_required: boolean; must_change_password: boolean; has_totp: boolean;
+  failed_login_count: number; locked_until: Date | null; mfa_required: boolean; must_change_password: boolean; has_totp: boolean; sso_only: boolean;
 }
+
+/** How the first factor was proven; tokens carry it (with "mfa" after a second factor) as `amr`. */
+export type FirstFactor = 'pwd' | 'sso';
 
 const unauth = () => new Problem('unauthenticated', 'Email or password is incorrect, or the account cannot sign in.');
 
@@ -51,13 +54,14 @@ export class AuthService {
     return this.db.system(async (tx) => (await sql<LoginUser>`
       SELECT u.id, u.tenant_id, u.email, u.password_hash, u.status, t.status AS tenant_status, u.failed_login_count, u.locked_until,
              u.mfa_required, u.must_change_password,
-             EXISTS (SELECT 1 FROM iam.mfa_factor f WHERE f.user_id = u.id AND f.kind = 'totp' AND f.confirmed_at IS NOT NULL) AS has_totp
+             EXISTS (SELECT 1 FROM iam.mfa_factor f WHERE f.user_id = u.id AND f.kind = 'totp' AND f.confirmed_at IS NOT NULL) AS has_totp,
+             EXISTS (SELECT 1 FROM iam.identity_provider p WHERE p.id = u.idp_id AND p.enforce AND p.enabled) AS sso_only
         FROM iam.user u JOIN iam.tenant t ON t.id = u.tenant_id
        WHERE lower(u.email) = lower(${email})`.execute(tx)).rows[0] ?? null);
   }
 
   /** Security event (FR-AUD-006), in the given transaction or a new one. */
-  private async sec(tx: Tx | null, tenantId: string, userId: string, action: string, outcome: Outcome, meta: ClientMeta, metadata?: Record<string, unknown>) {
+  async sec(tx: Tx | null, tenantId: string, userId: string, action: string, outcome: Outcome, meta: ClientMeta, metadata?: Record<string, unknown>) {
     const e = { tenantId, actor: { type: 'user' as const, id: userId }, action, outcome, targetType: 'user', targetId: userId, metadata: metadata ?? null, ip: meta.ip, userAgent: meta.userAgent, requestId: meta.requestId ?? null };
     if (tx) await recordAudit(tx, e); else await this.db.system((t) => recordAudit(t, e));
   }
@@ -84,22 +88,35 @@ export class AuthService {
     }
     if (u.status !== 'active' || u.tenant_status !== 'active') { await this.sec(null, u.tenant_id, u.id, 'auth.login', 'denied', meta, { reason: u.status !== 'active' ? `user_${u.status}` : `tenant_${u.tenant_status}` }); throw unauth(); }
     await this.db.system((tx) => sql`UPDATE iam.user SET failed_login_count = 0, locked_until = NULL WHERE id = ${u.id}`.execute(tx));
+    // Linked to a provider that enforces single sign-on (D198). Said only after a correct password.
+    if (u.sso_only) {
+      await this.sec(null, u.tenant_id, u.id, 'auth.login', 'denied', meta, { reason: 'sso_required' });
+      throw new Problem('unauthenticated', 'This account signs in with single sign-on. Use the single sign-on button on the sign-in page.');
+    }
+    return this.afterFirstFactor(u.tenant_id, u.id, 'pwd', u.has_totp, false, meta, 'auth.login');
+  }
 
-    if (u.has_totp) {
+  /**
+   * The first factor is proven: either a second-factor challenge (the user has
+   * an authenticator app and the first factor was not already multi-factor)
+   * or a session.
+   */
+  async afterFirstFactor(tenantId: string, userId: string, first: FirstFactor, hasTotp: boolean, multiFactor: boolean, meta: ClientMeta, action: string, extra: Record<string, unknown> = {}): Promise<Tokens | Challenge> {
+    if (hasTotp && !multiFactor) {
       const token = newToken();
-      await this.db.tenant(u.tenant_id, (tx) => sql`INSERT INTO iam.mfa_challenge (tenant_id, user_id, token_hash, expires_at, ip, user_agent)
-        VALUES (${u.tenant_id}, ${u.id}, ${sha256(token)}, now() + interval '5 minutes', ${meta.ip}, ${meta.userAgent})`.execute(tx));
-      await this.sec(null, u.tenant_id, u.id, 'auth.login', 'success', meta, { second_factor: 'required' });
+      await this.db.tenant(tenantId, (tx) => sql`INSERT INTO iam.mfa_challenge (tenant_id, user_id, token_hash, expires_at, ip, user_agent, first_factor)
+        VALUES (${tenantId}, ${userId}, ${sha256(token)}, now() + interval '5 minutes', ${meta.ip}, ${meta.userAgent}, ${first})`.execute(tx));
+      await this.sec(null, tenantId, userId, action, 'success', meta, { ...extra, second_factor: 'required' });
       return { status: 'mfa_required', challenge_token: token, methods: ['totp', 'recovery_code'] };
     }
-    const t = await this.openSession(u.tenant_id, u.id, ['pwd'], false, meta);
-    await this.sec(null, u.tenant_id, u.id, 'auth.login', 'success', meta, { session_id: t.session_id });
+    const t = await this.openSession(tenantId, userId, first, multiFactor, meta);
+    await this.sec(null, tenantId, userId, action, 'success', meta, { ...extra, session_id: t.session_id, ...(multiFactor ? { multi_factor: true } : {}) });
     return t;
   }
 
   async verifyMfa(challengeToken: string, code: string, meta: ClientMeta): Promise<Tokens> {
-    const ch = await this.db.system(async (tx) => (await sql<{ id: string; tenant_id: string; user_id: string; attempts: number; expired: boolean; used: boolean }>`
-      SELECT id, tenant_id, user_id, attempts, expires_at < now() AS expired, used_at IS NOT NULL AS used
+    const ch = await this.db.system(async (tx) => (await sql<{ id: string; tenant_id: string; user_id: string; attempts: number; expired: boolean; used: boolean; first_factor: FirstFactor }>`
+      SELECT id, tenant_id, user_id, attempts, expires_at < now() AS expired, used_at IS NOT NULL AS used, first_factor
         FROM iam.mfa_challenge WHERE token_hash = ${sha256(challengeToken)}`.execute(tx)).rows[0]);
     if (!ch || ch.expired || ch.used || ch.attempts >= MAX_MFA_ATTEMPTS) throw new Problem('unauthenticated', 'The sign-in step expired or was already used. Sign in again.');
     const accepted = await this.db.tenant(ch.tenant_id, async (tx) => {
@@ -112,7 +129,7 @@ export class AuthService {
       return good;
     });
     if (!accepted) throw new Problem('unauthenticated', 'The code is not valid.');
-    const t = await this.openSession(ch.tenant_id, ch.user_id, ['pwd', 'mfa'], true, meta);
+    const t = await this.openSession(ch.tenant_id, ch.user_id, ch.first_factor, true, meta);
     await this.sec(null, ch.tenant_id, ch.user_id, 'auth.mfa.verify', 'success', meta, { session_id: t.session_id });
     return t;
   }
@@ -141,11 +158,12 @@ export class AuthService {
   }
 
   /** New session (one refresh-token family) and its first token pair. */
-  async openSession(tenantId: string, userId: string, amr: string[], mfaVerified: boolean, meta: ClientMeta): Promise<Tokens> {
+  async openSession(tenantId: string, userId: string, first: FirstFactor, mfaVerified: boolean, meta: ClientMeta): Promise<Tokens> {
     const refresh = newToken();
+    const amr = mfaVerified ? [first, 'mfa'] : [first];
     const { sessionId, rst } = await this.db.tenant(tenantId, async (tx) => {
-      const s = (await sql<{ id: string }>`INSERT INTO iam.session (tenant_id, user_id, ip, user_agent, mfa_verified)
-        VALUES (${tenantId}, ${userId}, ${meta.ip}, ${meta.userAgent}, ${mfaVerified}) RETURNING id`.execute(tx)).rows[0]!;
+      const s = (await sql<{ id: string }>`INSERT INTO iam.session (tenant_id, user_id, ip, user_agent, mfa_verified, first_factor)
+        VALUES (${tenantId}, ${userId}, ${meta.ip}, ${meta.userAgent}, ${mfaVerified}, ${first}) RETURNING id`.execute(tx)).rows[0]!;
       await sql`INSERT INTO iam.refresh_token (tenant_id, session_id, token_hash, expires_at)
         VALUES (${tenantId}, ${s.id}, ${sha256(refresh)}, now() + make_interval(days => ${this.refreshTtlDays}))`.execute(tx);
       await sql`UPDATE iam.user SET last_login_at = now() WHERE id = ${userId}`.execute(tx);
@@ -178,9 +196,9 @@ export class AuthService {
     if (!row) throw new Problem('unauthenticated', 'Session expired. Sign in again.');
     const next = newToken();
     const out = await this.db.tenant(row.tenant_id, async (tx) => {
-      const t = (await sql<{ used_s: number | null; expired: boolean; revoked: boolean; user_id: string; user_ok: boolean; mfa_verified: boolean }>`
+      const t = (await sql<{ used_s: number | null; expired: boolean; revoked: boolean; user_id: string; user_ok: boolean; mfa_verified: boolean; first_factor: FirstFactor }>`
         SELECT extract(epoch FROM now() - rt.used_at)::float8 AS used_s, rt.expires_at < now() AS expired,
-               s.revoked_at IS NOT NULL AS revoked, s.user_id, s.mfa_verified,
+               s.revoked_at IS NOT NULL AS revoked, s.user_id, s.mfa_verified, s.first_factor,
                (u.status = 'active' AND tn.status = 'active') AS user_ok
           FROM iam.refresh_token rt JOIN iam.session s ON s.id = rt.session_id
           JOIN iam.user u ON u.id = s.user_id JOIN iam.tenant tn ON tn.id = u.tenant_id
@@ -195,11 +213,11 @@ export class AuthService {
       await sql`INSERT INTO iam.refresh_token (tenant_id, session_id, token_hash, parent_id, expires_at)
         VALUES (${row.tenant_id}, ${row.session_id}, ${sha256(next)}, ${row.id}, now() + make_interval(days => ${this.refreshTtlDays}))`.execute(tx);
       await sql`UPDATE iam.session SET last_seen_at = now(), ip = coalesce(${meta.ip}::inet, ip) WHERE id = ${row.session_id}`.execute(tx);
-      return { kind: 'ok' as const, userId: t.user_id, mfa: t.mfa_verified, rst: await this.restriction(tx, t.user_id, t.mfa_verified) };
+      return { kind: 'ok' as const, userId: t.user_id, mfa: t.mfa_verified, first: t.first_factor, rst: await this.restriction(tx, t.user_id, t.mfa_verified) };
     });
     if (out.kind === 'reuse') throw new Problem('unauthenticated', 'This sign-in was ended because its refresh token was used twice. Sign in again.');
     if (out.kind === 'denied') throw new Problem('unauthenticated', 'Session expired. Sign in again.');
-    return this.tokens(row.tenant_id, out.userId, row.session_id, out.mfa ? ['pwd', 'mfa'] : ['pwd'], out.rst, next);
+    return this.tokens(row.tenant_id, out.userId, row.session_id, out.mfa ? [out.first, 'mfa'] : [out.first], out.rst, next);
   }
 
   async revokeSession(tenantId: string, sessionId: string, reason: 'logout' | 'admin' | 'password_change', userId?: string): Promise<boolean> {

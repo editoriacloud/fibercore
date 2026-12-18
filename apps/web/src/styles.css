@@ -561,3 +561,7 @@ fieldset[disabled] .check { cursor: default; opacity: .75; }
 .col-list li { display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
 .col-list li span { flex: 1; }
 .tabs .n[aria-label] { background: transparent; }
+/* Single sign-on buttons on the sign-in page (FC-P10-011) */
+.sso-buttons { display: grid; gap: 8px; margin-bottom: 4px; }
+.sso-buttons .btn { justify-content: center; width: 100%; text-decoration: none; }
+.sso-or { text-align: center; margin: 4px 0 0; font-size: 13px; }

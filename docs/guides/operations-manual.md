@@ -25,6 +25,7 @@ Every command is run with the same `server.js` and reads the same configuration 
 | `node server.js keygen` | Print a new random `FC_MASTER_KEY` |
 | `node server.js setup-token` | Print the first-run setup token (only useful before the first administrator exists) |
 | `node server.js reset-password <email>` | Set a temporary password for a user, unlock the account and end their sessions |
+| `node server.js sso-disable <key>` | Turn off a single sign-on provider (when it is broken and enforced), so its users can sign in with a password again |
 | `node server.js audit-verify [tenant-slug]` | Seal pending audit entries, then check every tenant's audit hash chain. Exit 1 on any problem |
 | `node server.js backup [--dir DIR] [--keep N] [--without-telemetry]` | Write an encrypted database dump (needs `pg_dump`) |
 | `node server.js backup list` | List the backups in the backup folder |

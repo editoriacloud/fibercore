@@ -334,6 +334,7 @@ const messages: Record<string, string> = {
   "Sign out": "تسجيل الخروج",
   "Signal": "الإشارة",
   "Since": "منذ",
+  "Single sign-on": "تسجيل الدخول الموحد",
   "Site": "موقع",
   "Sites": "المواقع",
   "Skip to content": "انتقل إلى المحتوى",

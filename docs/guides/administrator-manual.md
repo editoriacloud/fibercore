@@ -98,22 +98,45 @@ Webhooks push events (ONU online/offline, signal low, provisioning finished, ala
 - **New token** replaces the token (the old one stops at once); on a revoked collector the same button is **Enable** and issues a token. **Revoke** stops it at once.
 - To manage an OLT through a collector, choose it under **Reach it through** when adding the OLT, or with **Collector** on the OLT's page. Polls, syncs, backups and provisioning of that OLT then run through it; the commands still appear in the audit log. If the collector is offline or revoked, that OLT's jobs fail at once and say why.
 
-## 7. Alarm settings and maintenance
+## 7. Single sign-on
+
+**Administration → Single sign-on** (permission *Configure single sign-on*, held by tenant administrators) connects FiberCore to your organisation's identity provider through **OpenID Connect**: Microsoft Entra ID (Azure AD), Google Workspace, Keycloak, Okta, Authentik and others. People then sign in there, with the provider's own password rules and second factor.
+
+1. At the provider, register a **web application** (confidential client) with the redirect URI shown at the top of the page: `https://<your FiberCore address>/api/v1/auth/sso/callback`. The server needs `FC_PUBLIC_URL` for it ([Deployment guide](deployment-guide.md) §3).
+2. **Add provider:** a name (on the sign-in button), a short name, the **issuer URL**, the client ID and secret. Examples of issuers: `https://login.microsoftonline.com/<tenant id>/v2.0`, `https://accounts.google.com`, `https://sso.example.net/realms/<realm>` (Keycloak), `https://<org>.okta.com`.
+3. **Test** fetches the provider's settings and signing keys and says what is wrong if it cannot.
+
+How people get in:
+
+| Setting | Effect |
+|---|---|
+| **Email domains** | Someone who chooses *Use single sign-on* and enters an email in these domains is sent to this provider. A domain belongs to one provider |
+| **Show a button on the sign-in page** | A *Sign in with …* button |
+| An existing user | Linked at the first sign-in when the provider says the email is **verified**. Microsoft Entra ID does not say so: turn on **Trust the provider's email addresses** for it. An email that belongs to another organisation in FiberCore is never linked |
+| **Create a user at the first sign-in** | New people get an account; they need a role, from the **default role** or the group mappings |
+| **Group mappings** | Each group at the provider gives a role. With mappings, **the provider decides the roles at every sign-in**: a change of group takes effect at the next sign-in, and people in none of the groups are refused. Without mappings, roles are managed in FiberCore. The groups come from the claim named in **Groups claim** (`groups` for Entra ID and Okta; `realm_access.roles` for Keycloak realm roles) |
+| **Linked users cannot sign in with a password** | While the provider is enabled, its users must use it. If the provider breaks, disable it here, or run `node server.js sso-disable <short name>` on the server: passwords work again |
+
+Two-step sign-in: if the provider reports that the person used a second factor, FiberCore does not ask again. Otherwise a user who has set up an authenticator app in FiberCore is asked for its code, and **Must use two-step sign-in** applies as for passwords.
+
+A refused sign-in shows the person a short reason; the details (which claim, which group) are in the audit log as `auth.sso.login`. **Delete** keeps the linked users and their roles, but they can then only sign in with a password: reset it for those who never had one.
+
+## 8. Alarm settings and maintenance
 
 **Administration → Alarm settings.**
 
 - **Optical thresholds:** built-in defaults, your network-wide values, and per-OLT overrides, each with warning, critical and hysteresis (so an ONU at the edge does not flap). The page explains the order of precedence.
 - **Maintenance windows:** choose OLTs and a time range, optionally silence notifications and webhooks. Cancel a planned window or end a running one early.
 
-## 8. Audit log
+## 9. Audit log
 
 **Administration → Audit log.** Every change and every device command, with who, when, from where and what changed. Filter by action (`onu.*`), outcome, actor type and dates. Each entry shows its place in a **hash chain**: **Verify chain** proves nothing was altered or removed. **Export CSV/JSON** exports exactly what the filters show. Auditors can read it but not change anything.
 
-## 9. Configuration backups of OLTs
+## 10. Configuration backups of OLTs
 
 FiberCore backs up each OLT's running configuration every 24 hours by default (the server operator sets the interval) and whenever you press **Back up config**. OLT → **Config backups** compares snapshots and shows what changed and when. Restoring a configuration to the device is not offered in this release; use the downloaded `.cfg` with the vendor's tools if needed.
 
-## 10. When something goes wrong
+## 11. When something goes wrong
 
 | Problem | Where to look |
 |---|---|

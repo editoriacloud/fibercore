@@ -62,3 +62,11 @@ export interface Incident {
 export interface SearchHit { type: string; id: string; label: string; sublabel: string | null; status: string | null }
 
 export interface Report<T> { report: string; title: string; generated_at: string; columns: string[]; data: T[] }
+
+/** An OpenID Connect provider for single sign-on (FC-P10-011). */
+export interface IdentityProvider {
+  id: string; key: string; name: string; issuer: string; client_id: string; has_client_secret: boolean;
+  scopes: string[]; email_domains: string[]; show_on_login: boolean; auto_create: boolean; default_role_id: string | null;
+  groups_claim: string; role_mappings: { group: string; role_id: string; scope_type: string; scope_id: string | null }[];
+  trust_email: boolean; enforce: boolean; enabled: boolean; linked_users: number; login_url: string; redirect_uri: string | null; version: number;
+}
