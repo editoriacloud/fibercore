@@ -1,0 +1,2181 @@
+{
+  "format": 1,
+  "recorded_at": "2026-12-26T18:32:25.927Z",
+  "tool": "fibercore 0.0.0-dev",
+  "source": {
+    "kind": "simulator",
+    "driver": {
+      "id": "@fibercore/driver-zte",
+      "version": "0.1.0"
+    },
+    "family": "c300",
+    "model": "C320",
+    "firmware": "V2.1.0",
+    "device_id": null,
+    "transport": "ssh",
+    "note": "FiberCore ZTE simulator"
+  },
+  "settings": {},
+  "facts": {
+    "cli_banner": "\r\nWelcome to AEPF product C320 of ZTE Corporation\r\n\r\nAEPF#"
+  },
+  "cli": [
+    {
+      "mode": "privileged",
+      "command": "show version",
+      "output": "ZXA10 C320 Software, Version: V2.1.0, Release software\nCopyright (c) 2008-2020 by ZTE Corporation\nCompiled Mar  4 2020, 10:20:30\nSystem uptime is 12 days 3 hours 4 minutes 5 seconds"
+    },
+    {
+      "mode": "privileged",
+      "command": "show card",
+      "output": "Rack Shelf Slot CfgType RealType Port  HardVer SoftVer         Status\n------------------------------------------------------------------------------\n1    1     1    GTGO    GTGO     8     V1.0.0  V2.1.0          INSERVICE\n1    1     2    GTGH    GTGH     16    V1.0.0  V2.1.0          INSERVICE\n1    1     3    SMXA    SMXA     3     V1.0.0  V2.1.0          INSERVICE\n1    1     4    HUVQ    HUVQ     4     V1.0.0  V2.1.0          INSERVICE\n1    1     5    GTGO    -        8     V1.0.0  -               OFFLINE\n1    1     6    PRWG    PRWG     0     V1.0.0  V2.1.0          INSERVICE"
+    },
+    {
+      "mode": "privileged",
+      "command": "show card",
+      "output": "Rack Shelf Slot CfgType RealType Port  HardVer SoftVer         Status\n------------------------------------------------------------------------------\n1    1     1    GTGO    GTGO     8     V1.0.0  V2.1.0          INSERVICE\n1    1     2    GTGH    GTGH     16    V1.0.0  V2.1.0          INSERVICE\n1    1     3    SMXA    SMXA     3     V1.0.0  V2.1.0          INSERVICE\n1    1     4    HUVQ    HUVQ     4     V1.0.0  V2.1.0          INSERVICE\n1    1     5    GTGO    -        8     V1.0.0  -               OFFLINE\n1    1     6    PRWG    PRWG     0     V1.0.0  V2.1.0          INSERVICE"
+    },
+    {
+      "mode": "privileged",
+      "command": "show card",
+      "output": "Rack Shelf Slot CfgType RealType Port  HardVer SoftVer         Status\n------------------------------------------------------------------------------\n1    1     1    GTGO    GTGO     8     V1.0.0  V2.1.0          INSERVICE\n1    1     2    GTGH    GTGH     16    V1.0.0  V2.1.0          INSERVICE\n1    1     3    SMXA    SMXA     3     V1.0.0  V2.1.0          INSERVICE\n1    1     4    HUVQ    HUVQ     4     V1.0.0  V2.1.0          INSERVICE\n1    1     5    GTGO    -        8     V1.0.0  -               OFFLINE\n1    1     6    PRWG    PRWG     0     V1.0.0  V2.1.0          INSERVICE"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu state",
+      "output": "OnuIndex   Admin State  OMCC State  Phase State  Channel\n------------------------------------------------------------------------------\n1/1/1:1    enable       enable      working      1(GPON)\n1/1/1:2    enable       disable     LOS          1(GPON)\n1/1/2:1    enable       enable      working      1(GPON)\n1/1/1:3    enable       enable      working      1(GPON)\n1/2/1:1    enable       enable      working      1(GPON)\n1/1/2:2    enable       enable      working      1(GPON)\n1/2/2:1    enable       enable      working      1(GPON)\n1/1/3:1    enable       enable      working      1(GPON)\n1/2/3:1    enable       enable      working      1(GPON)\n1/1/4:1    enable       enable      working      1(GPON)\n1/2/4:1    enable       enable      working      1(GPON)\n1/1/5:1    enable       enable      working      1(GPON)\n1/2/5:1    enable       enable      working      1(GPON)\n1/1/6:1    enable       disable     DyingGasp    1(GPON)\n1/2/6:1    enable       enable      working      1(GPON)\n1/1/7:1    enable       disable     LOS          1(GPON)\n1/2/7:1    enable       enable      working      1(GPON)\n1/1/8:1    enable       enable      working      1(GPON)\n1/2/8:1    enable       enable      working      1(GPON)\n1/1/1:4    enable       enable      working      1(GPON)\n1/2/1:2    enable       enable      working      1(GPON)\n1/1/2:3    enable       enable      working      1(GPON)\n1/2/2:2    enable       enable      working      1(GPON)\nONU Number: 20/23"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu baseinfo",
+      "output": "OnuIndex          Type          Mode     AuthInfo              State\n------------------------------------------------------------------------------\ngpon-onu_1/1/1:1  ZTE-F660      sn       SN:ZTEGFD7FEFFD       ready\ngpon-onu_1/1/1:2  ZTE-F601      sn       SN:ZTEGE3FE1566       unknown\ngpon-onu_1/1/2:1  ZTE-F670L     sn       SN:ZTEG993A9618       ready\ngpon-onu_1/1/1:3  ZTE-F660      sn       SN:ZTEG53459A82       ready\ngpon-onu_1/2/1:1  ZTE-F670L     sn       SN:ZTEGCC46A1CE       ready\ngpon-onu_1/1/2:2  ZTE-F601      sn       SN:ZTEGA2DFA88C       ready\ngpon-onu_1/2/2:1  ZTE-F612      sn       SN:ZTEGC9BF742E       ready\ngpon-onu_1/1/3:1  ZTE-F660      sn       SN:ZTEG82CFEB16       ready\ngpon-onu_1/2/3:1  ZTE-F670L     sn       SN:ZTEG95215955       ready\ngpon-onu_1/1/4:1  ZTE-F601      sn       SN:ZTEG17FB3088       ready\ngpon-onu_1/2/4:1  ZTE-F612      sn       SN:ZTEGC75EBD08       ready\ngpon-onu_1/1/5:1  ZTE-F660      sn       SN:ZTEG614EC39A       ready\ngpon-onu_1/2/5:1  ZTE-F670L     sn       SN:ZTEGACF09F29       ready\ngpon-onu_1/1/6:1  ZTE-F601      sn       SN:ZTEG259BB4E0       unknown\ngpon-onu_1/2/6:1  ZTE-F612      sn       SN:ZTEG097E782F       ready\ngpon-onu_1/1/7:1  ZTE-F660      sn       SN:ZTEG85DFEAC3       unknown\ngpon-onu_1/2/7:1  ZTE-F670L     sn       SN:ZTEG60408B18       ready\ngpon-onu_1/1/8:1  ZTE-F601      sn       SN:ZTEGE2C34735       ready\ngpon-onu_1/2/8:1  ZTE-F612      sn       SN:ZTEGC7B87C76       ready\ngpon-onu_1/1/1:4  ZTE-F660      sn       SN:ZTEGFB85FAAA       ready\ngpon-onu_1/2/1:2  ZTE-F670L     sn       SN:ZTEG4D154E03       ready\ngpon-onu_1/1/2:3  ZTE-F601      sn       SN:ZTEG74B83283       ready\ngpon-onu_1/2/2:2  ZTE-F612      sn       SN:ZTEG55D433FA       ready"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon profile tcont",
+      "output": "Profile name : default\nType         : 4\nMaximum(kbps): 102400\n--------------------------------\nProfile name : 100M\nType         : 4\nMaximum(kbps): 102400\n--------------------------------\nProfile name : 1G\nType         : 4\nMaximum(kbps): 1024000\n--------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "show onu-type gpon",
+      "output": "ONU type name:    ZTE-F601\nPON type:         gpon\nDescription:      4ETH\n--------------------------------\nONU type name:    ZTE-F612\nPON type:         gpon\nDescription:      4ETH\n--------------------------------\nONU type name:    ZTE-F660\nPON type:         gpon\nDescription:      4ETH\n--------------------------------\nONU type name:    ZTE-F670L\nPON type:         gpon\nDescription:      4ETH\n--------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu state",
+      "output": "OnuIndex   Admin State  OMCC State  Phase State  Channel\n------------------------------------------------------------------------------\n1/1/1:1    enable       enable      working      1(GPON)\n1/1/1:2    enable       disable     LOS          1(GPON)\n1/1/2:1    enable       enable      working      1(GPON)\n1/1/1:3    enable       enable      working      1(GPON)\n1/2/1:1    enable       enable      working      1(GPON)\n1/1/2:2    enable       enable      working      1(GPON)\n1/2/2:1    enable       enable      working      1(GPON)\n1/1/3:1    enable       enable      working      1(GPON)\n1/2/3:1    enable       enable      working      1(GPON)\n1/1/4:1    enable       enable      working      1(GPON)\n1/2/4:1    enable       enable      working      1(GPON)\n1/1/5:1    enable       enable      working      1(GPON)\n1/2/5:1    enable       enable      working      1(GPON)\n1/1/6:1    enable       disable     DyingGasp    1(GPON)\n1/2/6:1    enable       enable      working      1(GPON)\n1/1/7:1    enable       disable     LOS          1(GPON)\n1/2/7:1    enable       enable      working      1(GPON)\n1/1/8:1    enable       enable      working      1(GPON)\n1/2/8:1    enable       enable      working      1(GPON)\n1/1/1:4    enable       enable      working      1(GPON)\n1/2/1:2    enable       enable      working      1(GPON)\n1/1/2:3    enable       enable      working      1(GPON)\n1/2/2:2    enable       enable      working      1(GPON)\nONU Number: 20/23"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu baseinfo",
+      "output": "OnuIndex          Type          Mode     AuthInfo              State\n------------------------------------------------------------------------------\ngpon-onu_1/1/1:1  ZTE-F660      sn       SN:ZTEGFD7FEFFD       ready\ngpon-onu_1/1/1:2  ZTE-F601      sn       SN:ZTEGE3FE1566       unknown\ngpon-onu_1/1/2:1  ZTE-F670L     sn       SN:ZTEG993A9618       ready\ngpon-onu_1/1/1:3  ZTE-F660      sn       SN:ZTEG53459A82       ready\ngpon-onu_1/2/1:1  ZTE-F670L     sn       SN:ZTEGCC46A1CE       ready\ngpon-onu_1/1/2:2  ZTE-F601      sn       SN:ZTEGA2DFA88C       ready\ngpon-onu_1/2/2:1  ZTE-F612      sn       SN:ZTEGC9BF742E       ready\ngpon-onu_1/1/3:1  ZTE-F660      sn       SN:ZTEG82CFEB16       ready\ngpon-onu_1/2/3:1  ZTE-F670L     sn       SN:ZTEG95215955       ready\ngpon-onu_1/1/4:1  ZTE-F601      sn       SN:ZTEG17FB3088       ready\ngpon-onu_1/2/4:1  ZTE-F612      sn       SN:ZTEGC75EBD08       ready\ngpon-onu_1/1/5:1  ZTE-F660      sn       SN:ZTEG614EC39A       ready\ngpon-onu_1/2/5:1  ZTE-F670L     sn       SN:ZTEGACF09F29       ready\ngpon-onu_1/1/6:1  ZTE-F601      sn       SN:ZTEG259BB4E0       unknown\ngpon-onu_1/2/6:1  ZTE-F612      sn       SN:ZTEG097E782F       ready\ngpon-onu_1/1/7:1  ZTE-F660      sn       SN:ZTEG85DFEAC3       unknown\ngpon-onu_1/2/7:1  ZTE-F670L     sn       SN:ZTEG60408B18       ready\ngpon-onu_1/1/8:1  ZTE-F601      sn       SN:ZTEGE2C34735       ready\ngpon-onu_1/2/8:1  ZTE-F612      sn       SN:ZTEGC7B87C76       ready\ngpon-onu_1/1/1:4  ZTE-F660      sn       SN:ZTEGFB85FAAA       ready\ngpon-onu_1/2/1:2  ZTE-F670L     sn       SN:ZTEG4D154E03       ready\ngpon-onu_1/1/2:3  ZTE-F601      sn       SN:ZTEG74B83283       ready\ngpon-onu_1/2/2:2  ZTE-F612      sn       SN:ZTEG55D433FA       ready"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon onu uncfg",
+      "output": "OltIndex            Model                SN                 PW\n------------------------------------------------------------------------------\ngpon-olt_1/1/2      F660                 ZTEG735C3DC3       N/A\ngpon-olt_1/2/9      F660                 ZTEGD058612F       N/A\ngpon-olt_1/2/10     F670L                ZTEG944682FB       N/A\ngpon-olt_1/2/11     F601                 ZTEGD8057EAA       N/A\ngpon-olt_1/2/12     F612                 ZTEGEE5636E4       N/A"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu detail-info gpon-onu_1/1/1:1",
+      "output": "ONU interface:          gpon-onu_1/1/1:1\nName:                   ZKX-8/3:8\nType:                   ZTE-F660\nState:                  ready\nAdmin state:            enable\nPhase state:            working\nConfig state:           success\nAuthentication mode:    sn\nSN Bind:                enable with SN check\nSerial number:          ZTEGFD7FEFFD\nDescription:            Nfhi 8738\n------------------------------------------------------------------------------\n     Authpass Time          OfflineTime             Cause\n   1   2026-12-01 10:00:00    2026-12-02 11:00:00     LOSi\n   2   2026-12-02 11:05:00    0000-00-00 00:00:00"
+    },
+    {
+      "mode": "privileged",
+      "command": "show running-config interface gpon-onu_1/1/1:1",
+      "output": "Building configuration...\ninterface gpon-onu_1/1/1:1\n  name ZKX-8/3:8\n  description Nfhi 8738\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\nend"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu detail-info gpon-onu_1/1/1:2",
+      "output": "ONU interface:          gpon-onu_1/1/1:2\nName:                   EQU-6/9:5\nType:                   ZTE-F601\nState:                  unknown\nAdmin state:            enable\nPhase state:            LOS\nConfig state:           success\nAuthentication mode:    sn\nSN Bind:                enable with SN check\nSerial number:          ZTEGE3FE1566\nDescription:            \n------------------------------------------------------------------------------\n     Authpass Time          OfflineTime             Cause\n   1   2026-12-01 10:00:00    2026-12-02 11:00:00     LOSi\n   2   2026-12-02 11:05:00    2026-12-16 08:30:00     LOSi"
+    },
+    {
+      "mode": "privileged",
+      "command": "show running-config interface gpon-onu_1/1/1:2",
+      "output": "Building configuration...\ninterface gpon-onu_1/1/1:2\n  name EQU-6/9:5\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\nend"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu detail-info gpon-onu_1/1/2:1",
+      "output": "ONU interface:          gpon-onu_1/1/2:1\nName:                   FOM-5/1:3\nType:                   ZTE-F670L\nState:                  ready\nAdmin state:            enable\nPhase state:            working\nConfig state:           success\nAuthentication mode:    sn\nSN Bind:                enable with SN check\nSerial number:          ZTEG993A9618\nDescription:            Fpxc 52\n------------------------------------------------------------------------------\n     Authpass Time          OfflineTime             Cause\n   1   2026-12-01 10:00:00    2026-12-02 11:00:00     LOSi\n   2   2026-12-02 11:05:00    0000-00-00 00:00:00"
+    },
+    {
+      "mode": "privileged",
+      "command": "show running-config interface gpon-onu_1/1/2:1",
+      "output": "Building configuration...\ninterface gpon-onu_1/1/2:1\n  name FOM-5/1:3\n  description Fpxc 52\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\nend"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu state",
+      "output": "OnuIndex   Admin State  OMCC State  Phase State  Channel\n------------------------------------------------------------------------------\n1/1/1:1    enable       enable      working      1(GPON)\n1/1/1:2    enable       disable     LOS          1(GPON)\n1/1/2:1    enable       enable      working      1(GPON)\n1/1/1:3    enable       enable      working      1(GPON)\n1/2/1:1    enable       enable      working      1(GPON)\n1/1/2:2    enable       enable      working      1(GPON)\n1/2/2:1    enable       enable      working      1(GPON)\n1/1/3:1    enable       enable      working      1(GPON)\n1/2/3:1    enable       enable      working      1(GPON)\n1/1/4:1    enable       enable      working      1(GPON)\n1/2/4:1    enable       enable      working      1(GPON)\n1/1/5:1    enable       enable      working      1(GPON)\n1/2/5:1    enable       enable      working      1(GPON)\n1/1/6:1    enable       disable     DyingGasp    1(GPON)\n1/2/6:1    enable       enable      working      1(GPON)\n1/1/7:1    enable       disable     LOS          1(GPON)\n1/2/7:1    enable       enable      working      1(GPON)\n1/1/8:1    enable       enable      working      1(GPON)\n1/2/8:1    enable       enable      working      1(GPON)\n1/1/1:4    enable       enable      working      1(GPON)\n1/2/1:2    enable       enable      working      1(GPON)\n1/1/2:3    enable       enable      working      1(GPON)\n1/2/2:2    enable       enable      working      1(GPON)\nONU Number: 20/23"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu baseinfo",
+      "output": "OnuIndex          Type          Mode     AuthInfo              State\n------------------------------------------------------------------------------\ngpon-onu_1/1/1:1  ZTE-F660      sn       SN:ZTEGFD7FEFFD       ready\ngpon-onu_1/1/1:2  ZTE-F601      sn       SN:ZTEGE3FE1566       unknown\ngpon-onu_1/1/2:1  ZTE-F670L     sn       SN:ZTEG993A9618       ready\ngpon-onu_1/1/1:3  ZTE-F660      sn       SN:ZTEG53459A82       ready\ngpon-onu_1/2/1:1  ZTE-F670L     sn       SN:ZTEGCC46A1CE       ready\ngpon-onu_1/1/2:2  ZTE-F601      sn       SN:ZTEGA2DFA88C       ready\ngpon-onu_1/2/2:1  ZTE-F612      sn       SN:ZTEGC9BF742E       ready\ngpon-onu_1/1/3:1  ZTE-F660      sn       SN:ZTEG82CFEB16       ready\ngpon-onu_1/2/3:1  ZTE-F670L     sn       SN:ZTEG95215955       ready\ngpon-onu_1/1/4:1  ZTE-F601      sn       SN:ZTEG17FB3088       ready\ngpon-onu_1/2/4:1  ZTE-F612      sn       SN:ZTEGC75EBD08       ready\ngpon-onu_1/1/5:1  ZTE-F660      sn       SN:ZTEG614EC39A       ready\ngpon-onu_1/2/5:1  ZTE-F670L     sn       SN:ZTEGACF09F29       ready\ngpon-onu_1/1/6:1  ZTE-F601      sn       SN:ZTEG259BB4E0       unknown\ngpon-onu_1/2/6:1  ZTE-F612      sn       SN:ZTEG097E782F       ready\ngpon-onu_1/1/7:1  ZTE-F660      sn       SN:ZTEG85DFEAC3       unknown\ngpon-onu_1/2/7:1  ZTE-F670L     sn       SN:ZTEG60408B18       ready\ngpon-onu_1/1/8:1  ZTE-F601      sn       SN:ZTEGE2C34735       ready\ngpon-onu_1/2/8:1  ZTE-F612      sn       SN:ZTEGC7B87C76       ready\ngpon-onu_1/1/1:4  ZTE-F660      sn       SN:ZTEGFB85FAAA       ready\ngpon-onu_1/2/1:2  ZTE-F670L     sn       SN:ZTEG4D154E03       ready\ngpon-onu_1/1/2:3  ZTE-F601      sn       SN:ZTEG74B83283       ready\ngpon-onu_1/2/2:2  ZTE-F612      sn       SN:ZTEG55D433FA       ready"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu state",
+      "output": "OnuIndex   Admin State  OMCC State  Phase State  Channel\n------------------------------------------------------------------------------\n1/1/1:1    enable       enable      working      1(GPON)\n1/1/1:2    enable       disable     LOS          1(GPON)\n1/1/2:1    enable       enable      working      1(GPON)\n1/1/1:3    enable       enable      working      1(GPON)\n1/2/1:1    enable       enable      working      1(GPON)\n1/1/2:2    enable       enable      working      1(GPON)\n1/2/2:1    enable       enable      working      1(GPON)\n1/1/3:1    enable       enable      working      1(GPON)\n1/2/3:1    enable       enable      working      1(GPON)\n1/1/4:1    enable       enable      working      1(GPON)\n1/2/4:1    enable       enable      working      1(GPON)\n1/1/5:1    enable       enable      working      1(GPON)\n1/2/5:1    enable       enable      working      1(GPON)\n1/1/6:1    enable       disable     DyingGasp    1(GPON)\n1/2/6:1    enable       enable      working      1(GPON)\n1/1/7:1    enable       disable     LOS          1(GPON)\n1/2/7:1    enable       enable      working      1(GPON)\n1/1/8:1    enable       enable      working      1(GPON)\n1/2/8:1    enable       enable      working      1(GPON)\n1/1/1:4    enable       enable      working      1(GPON)\n1/2/1:2    enable       enable      working      1(GPON)\n1/1/2:3    enable       enable      working      1(GPON)\n1/2/2:2    enable       enable      working      1(GPON)\nONU Number: 20/23"
+    },
+    {
+      "mode": "privileged",
+      "command": "show gpon onu baseinfo",
+      "output": "OnuIndex          Type          Mode     AuthInfo              State\n------------------------------------------------------------------------------\ngpon-onu_1/1/1:1  ZTE-F660      sn       SN:ZTEGFD7FEFFD       ready\ngpon-onu_1/1/1:2  ZTE-F601      sn       SN:ZTEGE3FE1566       unknown\ngpon-onu_1/1/2:1  ZTE-F670L     sn       SN:ZTEG993A9618       ready\ngpon-onu_1/1/1:3  ZTE-F660      sn       SN:ZTEG53459A82       ready\ngpon-onu_1/2/1:1  ZTE-F670L     sn       SN:ZTEGCC46A1CE       ready\ngpon-onu_1/1/2:2  ZTE-F601      sn       SN:ZTEGA2DFA88C       ready\ngpon-onu_1/2/2:1  ZTE-F612      sn       SN:ZTEGC9BF742E       ready\ngpon-onu_1/1/3:1  ZTE-F660      sn       SN:ZTEG82CFEB16       ready\ngpon-onu_1/2/3:1  ZTE-F670L     sn       SN:ZTEG95215955       ready\ngpon-onu_1/1/4:1  ZTE-F601      sn       SN:ZTEG17FB3088       ready\ngpon-onu_1/2/4:1  ZTE-F612      sn       SN:ZTEGC75EBD08       ready\ngpon-onu_1/1/5:1  ZTE-F660      sn       SN:ZTEG614EC39A       ready\ngpon-onu_1/2/5:1  ZTE-F670L     sn       SN:ZTEGACF09F29       ready\ngpon-onu_1/1/6:1  ZTE-F601      sn       SN:ZTEG259BB4E0       unknown\ngpon-onu_1/2/6:1  ZTE-F612      sn       SN:ZTEG097E782F       ready\ngpon-onu_1/1/7:1  ZTE-F660      sn       SN:ZTEG85DFEAC3       unknown\ngpon-onu_1/2/7:1  ZTE-F670L     sn       SN:ZTEG60408B18       ready\ngpon-onu_1/1/8:1  ZTE-F601      sn       SN:ZTEGE2C34735       ready\ngpon-onu_1/2/8:1  ZTE-F612      sn       SN:ZTEGC7B87C76       ready\ngpon-onu_1/1/1:4  ZTE-F660      sn       SN:ZTEGFB85FAAA       ready\ngpon-onu_1/2/1:2  ZTE-F670L     sn       SN:ZTEG4D154E03       ready\ngpon-onu_1/1/2:3  ZTE-F601      sn       SN:ZTEG74B83283       ready\ngpon-onu_1/2/2:2  ZTE-F612      sn       SN:ZTEG55D433FA       ready"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/1/1",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/1:1    -19.400(dbm)\ngpon-onu_1/1/1:2    N/A\ngpon-onu_1/1/1:3    -19.720(dbm)\ngpon-onu_1/1/1:4    -21.190(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/1/1",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/1:1    -20.900(dbm)\ngpon-onu_1/1/1:2    N/A\ngpon-onu_1/1/1:3    -21.220(dbm)\ngpon-onu_1/1/1:4    -22.690(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/1/2",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/2:1    -19.400(dbm)\ngpon-onu_1/1/2:2    -19.670(dbm)\ngpon-onu_1/1/2:3    -16.650(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/1/2",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/2:1    -20.900(dbm)\ngpon-onu_1/1/2:2    -21.170(dbm)\ngpon-onu_1/1/2:3    -18.150(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/2/1",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/1:1    -22.280(dbm)\ngpon-onu_1/2/1:2    -14.280(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/2/1",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/1:1    -23.780(dbm)\ngpon-onu_1/2/1:2    -15.780(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/2/2",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/2:1    -17.160(dbm)\ngpon-onu_1/2/2:2    -22.060(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/2/2",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/2:1    -18.660(dbm)\ngpon-onu_1/2/2:2    -23.560(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/1/3",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/3:1    -21.390(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/1/3",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/3:1    -22.890(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/2/3",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/3:1    -15.150(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/2/3",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/3:1    -16.650(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/1/4",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/4:1    -23.240(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/1/4",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/4:1    -24.740(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/2/4",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/4:1    -27.260(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/2/4",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/4:1    -28.760(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/1/5",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/5:1    -24.590(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/1/5",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/5:1    -26.090(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/2/5",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/5:1    -17.710(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/2/5",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/5:1    -19.210(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/2/6",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/6:1    -16.990(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/2/6",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/6:1    -18.490(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/2/7",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/7:1    -21.720(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/2/7",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/7:1    -23.220(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/1/8",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/8:1    -16.530(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/1/8",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/1/8:1    -18.030(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power onu-rx gpon-olt_1/2/8",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/8:1    -24.100(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show pon power olt-rx gpon-olt_1/2/8",
+      "output": "Onu                 Rx power\n------------------------------------------------------------------------------\ngpon-onu_1/2/8:1    -25.600(dbm)"
+    },
+    {
+      "mode": "privileged",
+      "command": "show version",
+      "output": "ZXA10 C320 Software, Version: V2.1.0, Release software\nCopyright (c) 2008-2020 by ZTE Corporation\nCompiled Mar  4 2020, 10:20:30\nSystem uptime is 12 days 3 hours 4 minutes 5 seconds"
+    },
+    {
+      "mode": "privileged",
+      "command": "show running-config",
+      "output": "Building configuration...\n! Time: 2026-12-26T18:32:25.806Z\nhostname AEPF\n!\ngpon\n  profile tcont 100M type 4 maximum 102400\n  profile tcont 1G type 4 maximum 1024000\n!\nvlan 100\nvlan 200\nvlan 300\n!\ninterface gpon-olt_1/1/1\n  onu 1 type ZTE-F660 sn ZTEGFD7FEFFD\n  onu 2 type ZTE-F601 sn ZTEGE3FE1566\n  onu 3 type ZTE-F660 sn ZTEG53459A82\n  onu 4 type ZTE-F660 sn ZTEGFB85FAAA\n!\ninterface gpon-olt_1/1/2\n  onu 1 type ZTE-F670L sn ZTEG993A9618\n  onu 2 type ZTE-F601 sn ZTEGA2DFA88C\n  onu 3 type ZTE-F601 sn ZTEG74B83283\n!\ninterface gpon-olt_1/1/3\n  onu 1 type ZTE-F660 sn ZTEG82CFEB16\n!\ninterface gpon-olt_1/1/4\n  onu 1 type ZTE-F601 sn ZTEG17FB3088\n!\ninterface gpon-olt_1/1/5\n  onu 1 type ZTE-F660 sn ZTEG614EC39A\n!\ninterface gpon-olt_1/1/6\n  onu 1 type ZTE-F601 sn ZTEG259BB4E0\n!\ninterface gpon-olt_1/1/7\n  onu 1 type ZTE-F660 sn ZTEG85DFEAC3\n!\ninterface gpon-olt_1/1/8\n  onu 1 type ZTE-F601 sn ZTEGE2C34735\n!\ninterface gpon-olt_1/2/1\n  onu 1 type ZTE-F670L sn ZTEGCC46A1CE\n  onu 2 type ZTE-F670L sn ZTEG4D154E03\n!\ninterface gpon-olt_1/2/2\n  onu 1 type ZTE-F612 sn ZTEGC9BF742E\n  onu 2 type ZTE-F612 sn ZTEG55D433FA\n!\ninterface gpon-olt_1/2/3\n  onu 1 type ZTE-F670L sn ZTEG95215955\n!\ninterface gpon-olt_1/2/4\n  onu 1 type ZTE-F612 sn ZTEGC75EBD08\n!\ninterface gpon-olt_1/2/5\n  onu 1 type ZTE-F670L sn ZTEGACF09F29\n!\ninterface gpon-olt_1/2/6\n  onu 1 type ZTE-F612 sn ZTEG097E782F\n!\ninterface gpon-olt_1/2/7\n  onu 1 type ZTE-F670L sn ZTEG60408B18\n!\ninterface gpon-olt_1/2/8\n  onu 1 type ZTE-F612 sn ZTEGC7B87C76\n!\ninterface gpon-onu_1/1/1:1\n  name ZKX-8/3:8\n  description Nfhi 8738\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/1:2\n  name EQU-6/9:5\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/2:1\n  name FOM-5/1:3\n  description Fpxc 52\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/1:3\n  name UNG-4/9:8\n  description Zjsu 5818\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/1:1\n  name DYK-8/6:2\n  description Nfhi 8738\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/2:2\n  name VHF-4/5:9\n  description Cqbm 7694\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/2:1\n  name JYJ-9/8:4\n  description Xzqd 8050\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/3:1\n  name FSO-4/3:7\n  description Ehuk 1750\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/3:1\n  name WJJ-1/3:1\n  description Gmra 2172\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/4:1\n  name ACH-7/5:8\n  description Dahp 0647\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/4:1\n  name OXM-7/3:8\n  description Ogvi 6967\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/5:1\n  name YPW-1/0:9\n  description Qrqo 4610\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/5:1\n  name IEO-4/4:1\n  description Ddpf 7535\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/6:1\n  name FUG-3/7:1\n  description Wtrm 5033\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/6:1\n  name RMU-0/3:2\n  description Rtad 2854\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/7:1\n  name LCE-3/4:7\n  description Dmnv 7304\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/7:1\n  name LEN-0/4:3\n  description Fswv 8155\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/8:1\n  name SMP-9/0:5\n  description Frhe 8448\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/8:1\n  name TVY-2/9:0\n  description Aybc 5653\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/1:4\n  name XPB-3/4:7\n  description Amxr 6299\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/1:2\n  name TRI-6/7:8\n  description Casb 1188\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/1/2:3\n  name PGW-1/6:6\n  description Znov 4512\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\ninterface gpon-onu_1/2/2:2\n  name XVY-3/7:4\n  description Qtpo 6730\n  tcont 1 profile 100M\n  gemport 1 tcont 1\n  service-port 1 vport 1 user-vlan 100 vlan 100\n!\npon-onu-mng gpon-onu_1/1/1:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/1:2\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/2:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/1:3\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/1:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/2:2\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/2:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/3:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/3:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/4:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/4:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/5:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/5:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/6:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/6:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/7:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/7:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/8:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/8:1\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/1:4\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/1:2\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/1/2:3\n  service internet gemport 1 vlan 100\n!\npon-onu-mng gpon-onu_1/2/2:2\n  service internet gemport 1 vlan 100\n!\nend"
+    }
+  ],
+  "snmp": [],
+  "anonymised": {
+    "serial": 28,
+    "description": 44,
+    "hostname": 1
+  },
+  "expected": [
+    {
+      "op": "identity",
+      "ok": true,
+      "result": {
+        "identity": {
+          "family_key": "c300",
+          "model": "C320",
+          "firmware": "V2.1.0"
+        },
+        "capabilities": {
+          "detect": {
+            "support": "full"
+          },
+          "inventory.read": {
+            "support": "full",
+            "note": "Cards and their ports; a PON port is reported up while its card is in service."
+          },
+          "onu.discover": {
+            "support": "full",
+            "note": "Unconfigured ONUs with their model."
+          },
+          "onu.status.read": {
+            "support": "full",
+            "note": "Phase state (working, LOS, dying gasp, offline); the down cause is read for ONUs that are offline."
+          },
+          "onu.optical.read": {
+            "support": "partial",
+            "note": "ONU Rx and OLT Rx per ONU."
+          },
+          "olt.health.read": {
+            "support": "partial",
+            "note": "Uptime only."
+          },
+          "profiles.read": {
+            "support": "full",
+            "note": "T-CONT profiles (used as line profiles) and ONU types."
+          },
+          "onu.provision": {
+            "support": "partial",
+            "note": "SN authentication with an ONU type; tagged flows (T-CONT, GEM port, service port with VLAN translation, ONU service and UNI VLAN)."
+          },
+          "onu.delete": {
+            "support": "full"
+          },
+          "onu.enable": {
+            "support": "full"
+          },
+          "onu.disable": {
+            "support": "full"
+          },
+          "onu.reboot": {
+            "support": "full"
+          },
+          "onu.import": {
+            "support": "full"
+          },
+          "config.backup": {
+            "support": "full",
+            "note": "Text of show running-config; the \"! Time:\" line is ignored when comparing."
+          }
+        }
+      }
+    },
+    {
+      "op": "inventory.readChassis",
+      "ok": true,
+      "result": {
+        "identity": {
+          "model": "C320",
+          "firmware": "V2.1.0"
+        },
+        "boards": [
+          {
+            "frame": 1,
+            "slot": 1,
+            "type": "GTGO",
+            "status": "normal",
+            "kind": "pon",
+            "vendor_status": "INSERVICE",
+            "firmware": "V2.1.0"
+          },
+          {
+            "frame": 1,
+            "slot": 2,
+            "type": "GTGH",
+            "status": "normal",
+            "kind": "pon",
+            "vendor_status": "INSERVICE",
+            "firmware": "V2.1.0"
+          },
+          {
+            "frame": 1,
+            "slot": 3,
+            "type": "SMXA",
+            "status": "normal",
+            "kind": "control",
+            "vendor_status": "INSERVICE",
+            "firmware": "V2.1.0"
+          },
+          {
+            "frame": 1,
+            "slot": 4,
+            "type": "HUVQ",
+            "status": "normal",
+            "kind": "uplink",
+            "vendor_status": "INSERVICE",
+            "firmware": "V2.1.0"
+          },
+          {
+            "frame": 1,
+            "slot": 5,
+            "type": "GTGO",
+            "status": "offline",
+            "kind": "pon",
+            "vendor_status": "OFFLINE"
+          },
+          {
+            "frame": 1,
+            "slot": 6,
+            "type": "PRWG",
+            "status": "normal",
+            "kind": "power",
+            "vendor_status": "INSERVICE",
+            "firmware": "V2.1.0"
+          }
+        ],
+        "ports": [
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 1,
+            "port": 1,
+            "name": "gpon-olt_1/1/1",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 1,
+            "port": 2,
+            "name": "gpon-olt_1/1/2",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 1,
+            "port": 3,
+            "name": "gpon-olt_1/1/3",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 1,
+            "port": 4,
+            "name": "gpon-olt_1/1/4",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 1,
+            "port": 5,
+            "name": "gpon-olt_1/1/5",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 1,
+            "port": 6,
+            "name": "gpon-olt_1/1/6",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 1,
+            "port": 7,
+            "name": "gpon-olt_1/1/7",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 1,
+            "port": 8,
+            "name": "gpon-olt_1/1/8",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 1,
+            "name": "gpon-olt_1/2/1",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 2,
+            "name": "gpon-olt_1/2/2",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 3,
+            "name": "gpon-olt_1/2/3",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 4,
+            "name": "gpon-olt_1/2/4",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 5,
+            "name": "gpon-olt_1/2/5",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 6,
+            "name": "gpon-olt_1/2/6",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 7,
+            "name": "gpon-olt_1/2/7",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 8,
+            "name": "gpon-olt_1/2/8",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 9,
+            "name": "gpon-olt_1/2/9",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 10,
+            "name": "gpon-olt_1/2/10",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 11,
+            "name": "gpon-olt_1/2/11",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 12,
+            "name": "gpon-olt_1/2/12",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 13,
+            "name": "gpon-olt_1/2/13",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 14,
+            "name": "gpon-olt_1/2/14",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 15,
+            "name": "gpon-olt_1/2/15",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 1,
+            "slot": 2,
+            "port": 16,
+            "name": "gpon-olt_1/2/16",
+            "oper_up": true,
+            "max_onus": 128,
+            "optical_module": null
+          },
+          {
+            "kind": "uplink",
+            "technology": "ethernet",
+            "frame": 1,
+            "slot": 4,
+            "port": 1,
+            "name": "gei_1/4/1",
+            "oper_up": null,
+            "speed_mbps": null
+          },
+          {
+            "kind": "uplink",
+            "technology": "ethernet",
+            "frame": 1,
+            "slot": 4,
+            "port": 2,
+            "name": "gei_1/4/2",
+            "oper_up": null,
+            "speed_mbps": null
+          },
+          {
+            "kind": "uplink",
+            "technology": "ethernet",
+            "frame": 1,
+            "slot": 4,
+            "port": 3,
+            "name": "gei_1/4/3",
+            "oper_up": null,
+            "speed_mbps": null
+          },
+          {
+            "kind": "uplink",
+            "technology": "ethernet",
+            "frame": 1,
+            "slot": 4,
+            "port": 4,
+            "name": "gei_1/4/4",
+            "oper_up": null,
+            "speed_mbps": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "inventory.readCards",
+      "ok": true,
+      "result": [
+        {
+          "frame": 1,
+          "slot": 1,
+          "type": "GTGO",
+          "status": "normal",
+          "kind": "pon",
+          "vendor_status": "INSERVICE",
+          "firmware": "V2.1.0"
+        },
+        {
+          "frame": 1,
+          "slot": 2,
+          "type": "GTGH",
+          "status": "normal",
+          "kind": "pon",
+          "vendor_status": "INSERVICE",
+          "firmware": "V2.1.0"
+        },
+        {
+          "frame": 1,
+          "slot": 3,
+          "type": "SMXA",
+          "status": "normal",
+          "kind": "control",
+          "vendor_status": "INSERVICE",
+          "firmware": "V2.1.0"
+        },
+        {
+          "frame": 1,
+          "slot": 4,
+          "type": "HUVQ",
+          "status": "normal",
+          "kind": "uplink",
+          "vendor_status": "INSERVICE",
+          "firmware": "V2.1.0"
+        },
+        {
+          "frame": 1,
+          "slot": 5,
+          "type": "GTGO",
+          "status": "offline",
+          "kind": "pon",
+          "vendor_status": "OFFLINE"
+        },
+        {
+          "frame": 1,
+          "slot": 6,
+          "type": "PRWG",
+          "status": "normal",
+          "kind": "power",
+          "vendor_status": "INSERVICE",
+          "firmware": "V2.1.0"
+        }
+      ]
+    },
+    {
+      "op": "inventory.readPonPorts",
+      "ok": true,
+      "result": [
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 1
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 2
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 3
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 4
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 5
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 6
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 7
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 8
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 1
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 2
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 3
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 4
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 5
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 6
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 7
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 8
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 9
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 10
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 11
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 12
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 13
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 14
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 15
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 16
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        }
+      ]
+    },
+    {
+      "op": "inventory.readOnus",
+      "ok": true,
+      "result": [
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 1,
+            "serial": "ZTEGFD7FEFFD"
+          },
+          "admin_up": true,
+          "model": "ZTE-F660"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 2,
+            "serial": "ZTEGE3FE1566"
+          },
+          "admin_up": true,
+          "model": "ZTE-F601"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 1,
+            "serial": "ZTEG993A9618"
+          },
+          "admin_up": true,
+          "model": "ZTE-F670L"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 3,
+            "serial": "ZTEG53459A82"
+          },
+          "admin_up": true,
+          "model": "ZTE-F660"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 1,
+            "serial": "ZTEGCC46A1CE"
+          },
+          "admin_up": true,
+          "model": "ZTE-F670L"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 2,
+            "serial": "ZTEGA2DFA88C"
+          },
+          "admin_up": true,
+          "model": "ZTE-F601"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 1,
+            "serial": "ZTEGC9BF742E"
+          },
+          "admin_up": true,
+          "model": "ZTE-F612"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 3
+            },
+            "onu_id": 1,
+            "serial": "ZTEG82CFEB16"
+          },
+          "admin_up": true,
+          "model": "ZTE-F660"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 3
+            },
+            "onu_id": 1,
+            "serial": "ZTEG95215955"
+          },
+          "admin_up": true,
+          "model": "ZTE-F670L"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 4
+            },
+            "onu_id": 1,
+            "serial": "ZTEG17FB3088"
+          },
+          "admin_up": true,
+          "model": "ZTE-F601"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 4
+            },
+            "onu_id": 1,
+            "serial": "ZTEGC75EBD08"
+          },
+          "admin_up": true,
+          "model": "ZTE-F612"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 5
+            },
+            "onu_id": 1,
+            "serial": "ZTEG614EC39A"
+          },
+          "admin_up": true,
+          "model": "ZTE-F660"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 5
+            },
+            "onu_id": 1,
+            "serial": "ZTEGACF09F29"
+          },
+          "admin_up": true,
+          "model": "ZTE-F670L"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 6
+            },
+            "onu_id": 1,
+            "serial": "ZTEG259BB4E0"
+          },
+          "admin_up": true,
+          "model": "ZTE-F601"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 6
+            },
+            "onu_id": 1,
+            "serial": "ZTEG097E782F"
+          },
+          "admin_up": true,
+          "model": "ZTE-F612"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 7
+            },
+            "onu_id": 1,
+            "serial": "ZTEG85DFEAC3"
+          },
+          "admin_up": true,
+          "model": "ZTE-F660"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 7
+            },
+            "onu_id": 1,
+            "serial": "ZTEG60408B18"
+          },
+          "admin_up": true,
+          "model": "ZTE-F670L"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 8
+            },
+            "onu_id": 1,
+            "serial": "ZTEGE2C34735"
+          },
+          "admin_up": true,
+          "model": "ZTE-F601"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 8
+            },
+            "onu_id": 1,
+            "serial": "ZTEGC7B87C76"
+          },
+          "admin_up": true,
+          "model": "ZTE-F612"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 4,
+            "serial": "ZTEGFB85FAAA"
+          },
+          "admin_up": true,
+          "model": "ZTE-F660"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 2,
+            "serial": "ZTEG4D154E03"
+          },
+          "admin_up": true,
+          "model": "ZTE-F670L"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 3,
+            "serial": "ZTEG74B83283"
+          },
+          "admin_up": true,
+          "model": "ZTE-F601"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 2,
+            "serial": "ZTEG55D433FA"
+          },
+          "admin_up": true,
+          "model": "ZTE-F612"
+        }
+      ]
+    },
+    {
+      "op": "inventory.readProfiles",
+      "ok": true,
+      "result": [
+        {
+          "kind": "line",
+          "device_ref": "default",
+          "name": "default"
+        },
+        {
+          "kind": "line",
+          "device_ref": "100M",
+          "name": "100M"
+        },
+        {
+          "kind": "line",
+          "device_ref": "1G",
+          "name": "1G"
+        },
+        {
+          "kind": "onu_type",
+          "device_ref": "ZTE-F601",
+          "name": "ZTE-F601"
+        },
+        {
+          "kind": "onu_type",
+          "device_ref": "ZTE-F612",
+          "name": "ZTE-F612"
+        },
+        {
+          "kind": "onu_type",
+          "device_ref": "ZTE-F660",
+          "name": "ZTE-F660"
+        },
+        {
+          "kind": "onu_type",
+          "device_ref": "ZTE-F670L",
+          "name": "ZTE-F670L"
+        }
+      ]
+    },
+    {
+      "op": "inventory.readUsedResources",
+      "ok": true,
+      "result": [
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/1",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/1",
+          "value": 2
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/2",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/1",
+          "value": 3
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/1",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/2",
+          "value": 2
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/2",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/3",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/3",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/4",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/4",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/5",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/5",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/6",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/6",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/7",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/7",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/8",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/8",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/1",
+          "value": 4
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/1",
+          "value": 2
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/1/2",
+          "value": 3
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "1/2/2",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "op": "discovery.discover",
+      "ok": true,
+      "result": [
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 1,
+            "port": 2
+          },
+          "serial": "ZTEG735C3DC3",
+          "model": "F660"
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 9
+          },
+          "serial": "ZTEGD058612F",
+          "model": "F660"
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 10
+          },
+          "serial": "ZTEG944682FB",
+          "model": "F670L"
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 11
+          },
+          "serial": "ZTEGD8057EAA",
+          "model": "F601"
+        },
+        {
+          "pon": {
+            "frame": 1,
+            "slot": 2,
+            "port": 12
+          },
+          "serial": "ZTEGEE5636E4",
+          "model": "F612"
+        }
+      ]
+    },
+    {
+      "op": "lifecycle.readOnuConfig 1/1/1:1",
+      "ok": true,
+      "result": {
+        "exists": true,
+        "serial": "ZTEGFD7FEFFD",
+        "admin_up": true,
+        "online": true,
+        "line_profile": "100M",
+        "flows": [
+          {
+            "gemport": 1,
+            "cvlan": 100,
+            "svlan": 100
+          }
+        ]
+      }
+    },
+    {
+      "op": "lifecycle.readOnuConfig 1/1/1:2",
+      "ok": true,
+      "result": {
+        "exists": true,
+        "serial": "ZTEGE3FE1566",
+        "admin_up": true,
+        "online": false,
+        "line_profile": "100M",
+        "flows": [
+          {
+            "gemport": 1,
+            "cvlan": 100,
+            "svlan": 100
+          }
+        ]
+      }
+    },
+    {
+      "op": "lifecycle.readOnuConfig 1/1/2:1",
+      "ok": true,
+      "result": {
+        "exists": true,
+        "serial": "ZTEG993A9618",
+        "admin_up": true,
+        "online": true,
+        "line_profile": "100M",
+        "flows": [
+          {
+            "gemport": 1,
+            "cvlan": 100,
+            "svlan": 100
+          }
+        ]
+      }
+    },
+    {
+      "op": "telemetry.readOnuStatus",
+      "ok": true,
+      "result": [
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 2
+          },
+          "state": "los"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 3
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 2
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 3
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 3
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 4
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 4
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 5
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 5
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 6
+            },
+            "onu_id": 1
+          },
+          "state": "dying_gasp"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 6
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 7
+            },
+            "onu_id": 1
+          },
+          "state": "los"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 7
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 8
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 8
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 4
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 2
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 3
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 2
+          },
+          "state": "online"
+        }
+      ]
+    },
+    {
+      "op": "telemetry.readOptical",
+      "ok": true,
+      "result": [
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 2
+          },
+          "onu_rx_dbm": null
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 6
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": null
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 7
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": null
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -19.4,
+          "olt_rx_dbm": -20.9
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 3
+          },
+          "onu_rx_dbm": -19.72,
+          "olt_rx_dbm": -21.22
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 4
+          },
+          "onu_rx_dbm": -21.19,
+          "olt_rx_dbm": -22.69
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -19.4,
+          "olt_rx_dbm": -20.9
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 2
+          },
+          "onu_rx_dbm": -19.67,
+          "olt_rx_dbm": -21.17
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 3
+          },
+          "onu_rx_dbm": -16.65,
+          "olt_rx_dbm": -18.15
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -22.28,
+          "olt_rx_dbm": -23.78
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 2
+          },
+          "onu_rx_dbm": -14.28,
+          "olt_rx_dbm": -15.78
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -17.16,
+          "olt_rx_dbm": -18.66
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 2
+          },
+          "onu_rx_dbm": -22.06,
+          "olt_rx_dbm": -23.56
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 3
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -21.39,
+          "olt_rx_dbm": -22.89
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 3
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -15.15,
+          "olt_rx_dbm": -16.65
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 4
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -23.24,
+          "olt_rx_dbm": -24.74
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 4
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -27.26,
+          "olt_rx_dbm": -28.76
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 5
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -24.59,
+          "olt_rx_dbm": -26.09
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 5
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -17.71,
+          "olt_rx_dbm": -19.21
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 6
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -16.99,
+          "olt_rx_dbm": -18.49
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 7
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -21.72,
+          "olt_rx_dbm": -23.22
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 1,
+              "port": 8
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -16.53,
+          "olt_rx_dbm": -18.03
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 1,
+              "slot": 2,
+              "port": 8
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -24.1,
+          "olt_rx_dbm": -25.6
+        }
+      ]
+    },
+    {
+      "op": "telemetry.readOltHealth",
+      "ok": true,
+      "result": {
+        "uptime_s": 1047845
+      }
+    },
+    {
+      "op": "config.backup",
+      "ok": true,
+      "result": {
+        "format": "text",
+        "content": {
+          "bytes": 6775,
+          "sha256": "5af41fa4e8061a174206039b19b00093538ee1c22ecbda0a4422ccec96d1370b"
+        },
+        "volatile_patterns": [
+          "^! Time:"
+        ]
+      }
+    }
+  ]
+}

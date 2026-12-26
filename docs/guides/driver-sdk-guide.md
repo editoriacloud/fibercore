@@ -111,7 +111,7 @@ The core runs the CLI engine (`CliEngine`) with your dialect: it logs in, runs `
 
 ## 6. Walk-through: adding a vendor
 
-1. **Collect fixtures** from a real device (or the vendor manual): login banner, prompts in each mode, the output of every read command you parse, error messages. Keep them next to the tests (the Huawei tests in `packages/drivers/test/huawei.test.ts` run against the Huawei simulator, which answers in the format of the MA5800 CLI). Never commit customer data or real passwords; anonymise serial numbers.
+1. **Collect fixtures** from a real device (or the vendor manual): login banner, prompts in each mode, the output of every read command you parse, error messages. Once the driver reads anything, record a real device with `driver-record` (§9): it anonymises the output for you. Keep hand-made fixtures next to the tests (the Huawei tests in `packages/drivers/test/huawei.test.ts` run against the Huawei simulator, which answers in the format of the MA5800 CLI). Never commit customer data or real passwords.
 2. **Create** `packages/drivers/src/<vendor>/` with `driver.ts` (manifest, detect, open), `parse.ts` (pure functions from text to typed records) and, ideally, `simulator.ts` (a `ScriptedDevice` script answering like the device).
 3. **Start read-only:** `identity`, `inventory`, `discovery`, `telemetry`. Declare only those capabilities. Operators can already add the OLT, import its ONUs, see them on the dashboard and get alarms.
 4. **Write parser tests** against the fixtures, and session tests against the simulator:
@@ -120,7 +120,7 @@ The core runs the CLI engine (`CliEngine`) with your dialect: it logs in, runs `
    ```
 5. **Add lifecycle** (provision, delete, actions) as plans with compensations, and `readOnuConfig` for verification. Test the generated command text and run the plan through `PlanExecutor` with `MemoryExecutionStore` and a failing step to check the rollback.
 6. **Register** the driver: add it to `BUNDLED_DRIVERS` in [`packages/drivers/src/index.ts`](../../packages/drivers/src/index.ts). The registry refuses a driver whose `sdk` range does not match `SDK_VERSION`, and the server logs why.
-7. **Certification:** start at `experimental`. Move to `community` when it has run on real hardware for a while, and to `certified` when the conformance tests pass against recorded fixtures and a real device (FC-P5-001 §11.4).
+7. **Certification:** start at `experimental`. A family may be marked `certified` only with recordings from two real devices or firmware versions in `packages/drivers/recordings/`; a test enforces it (§9, FC-P10-015 §6).
 8. Run `npm test` at the root and `npm run verify`, then try it in the UI against your simulator: `node server/dist/server.js simulate-olt` shows how the Huawei one is wired.
 
 ## 7. Bundled drivers
@@ -138,3 +138,22 @@ The ZTE driver ([`packages/drivers/src/zte/`](../../packages/drivers/src/zte/)) 
 ## 8. Compatibility promise
 
 SDK minor versions only add optional facets, methods and capabilities. Removing or changing a signature is a major version, announced at least one minor release before. Build against a caret range (`^1.2.0`).
+
+## 9. Recording a real OLT and certifying a family
+
+Anyone with access to an OLT can help a driver become `certified`, without changing anything on the device (FC-P10-015).
+
+1. **Record** from any host that reaches the OLT's management address. FiberCore need not be installed against it; the release's `server.js` and Node.js are enough:
+   ```sh
+   FC_RECORD_PASSWORD='…' node server.js driver-record --host 10.20.0.5 --user noc-read
+   # SNMP too:   FC_RECORD_SNMP_COMMUNITY='…' … --snmp-port 161
+   # Telnet:     … --telnet [--telnet-port 23]
+   # Old SSH:    … --ssh-legacy
+   ```
+   It sends only `display`/`show` commands (plus the mode changes needed to reach them) and SNMP reads, and runs every read operation of the detected driver. It prints what worked and what failed, and writes `recording-<driver>-<model>-<firmware>.json`. An account with read-only rights on the OLT is enough, and best.
+2. **Read the file.** Serials, descriptions, ONU names, host names, addresses and secrets are replaced with stand-ins of the same shape. Free text the tool cannot recognise is kept.
+3. **Share it**, for example in an issue or a pull request that adds it under `packages/drivers/recordings/<vendor>/`. A failing operation is the most useful case: its answer is in the file.
+4. **Fix the driver** against it: `node server.js driver-replay FILE` (or `node server/src/main.ts driver-replay FILE` from a clone) replays it into the current driver and shows each difference. After a deliberate fix, `--update` stores the new results.
+5. **Certify:** with recordings of two real devices or firmware versions replaying cleanly, set the family's `certification` to `certified` and run `npm run support-matrix`. `npm test` checks both.
+
+The [support matrix](support-matrix.md) shows each family's level and the devices recorded so far.

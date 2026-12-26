@@ -11,7 +11,7 @@
  * printed (`gpon-olt_1/2/3` → frame 1, slot 2, port 3), ONU ids start at 1.
  */
 import type { CardInfo, DiscoveredOnu, OnuOperState, OpticalSample, PonRef } from '../../../driver-sdk/src/index.ts';
-import { vendorSerial } from '../serial.ts';
+import { vendorSerial } from '../../../driver-sdk/src/index.ts';
 
 export interface ZteVersion { model: string | null; firmware: string | null; uptime_s: number | null }
 

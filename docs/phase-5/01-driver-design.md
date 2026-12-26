@@ -382,7 +382,7 @@ Parsers are written to be tolerant: column positions are found from headers, unk
 
 ### 11.2 Recorder
 
-`fibercore driver record --olt <id>` records a read-only session (and SNMP walks) with secrets, serials and customer descriptions anonymised consistently, so operators can contribute fixtures for unsupported firmware without exposing customer data. Recordings replay through `ScriptedDevice` ([`simulator.ts`](../../packages/driver-sdk/src/simulator.ts)), which reproduces chunking, pagers, confirmations and hangs.
+Built in FC-P10-015 as `node server.js driver-record --host …` (standalone, so it runs wherever the OLT is reachable; D228). `fibercore driver record --olt <id>` records a read-only session (and SNMP walks) with secrets, serials and customer descriptions anonymised consistently, so operators can contribute fixtures for unsupported firmware without exposing customer data. Recordings replay through `ScriptedDevice` ([`simulator.ts`](../../packages/driver-sdk/src/simulator.ts)), which reproduces chunking, pagers, confirmations and hangs.
 
 ### 11.3 Conformance suite
 

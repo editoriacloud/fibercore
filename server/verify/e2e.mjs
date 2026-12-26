@@ -5,7 +5,7 @@
  * of dist/ with no node_modules anywhere above it.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -481,6 +481,32 @@ try {
       return `unwrapped at start in ${r.ms} ms; another key exits 78 (migrate still runs); the endpoint gone exits 69`;
     }, 120_000);
   } else console.log('SKIP external key store: AWS KMS (no moto_server on PATH)');
+
+  await check('field recording: driver-record reads a ZTE OLT over SSH, hides customer data, and driver-replay matches', async () => {
+    const sim = startApp(0, {}, APP, ['server.js', 'simulate-olt', '--vendor', 'zte', '--ssh-port', '3724', '--onus', '10']);
+    assert.ok(await waitFor(() => sim.logs.some((l) => /simulated OLT ready/.test(l.msg ?? '')), 10_000), 'simulator started');
+    const dir = mkdtempSync(join(tmpdir(), 'fc-e2e-rec-'));
+    const file = join(dir, 'c320.json');
+    const env = { DATABASE_URL: '', FC_MASTER_KEY: '', FC_DEVICE_HOST_ALLOW: '127.0.0.1', FC_RECORD_PASSWORD: 'admin' };
+    const r = cli(['driver-record', '--host', '127.0.0.1', '--ssh-port', '3724', '--user', 'admin', '--simulator', '--out', file], env);
+    sim.kill('SIGTERM'); await sim.exited;
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /15\/15 operations worked/);
+    const text = readFileSync(file, 'utf8');
+    for (const s of ['C0FFEE', 'Cust 2001', 'Shop 12']) assert.equal(text.includes(s), false, `${s} is not in the recording`);
+    const rec = JSON.parse(text);
+    assert.equal(rec.source.driver.id, '@fibercore/driver-zte');
+    assert.ok(rec.cli.every((c) => /^(show|display) /.test(c.command)), 'only read commands were sent');
+    const same = cli(['driver-replay', file], {});
+    assert.equal(same.status, 0, same.stdout + same.stderr);
+    rec.expected.find((e) => e.op === 'inventory.readOnus').result[0].admin_up = !rec.expected.find((e) => e.op === 'inventory.readOnus').result[0].admin_up;
+    writeFileSync(file, JSON.stringify(rec));
+    const diff = cli(['driver-replay', file], {});
+    assert.equal(diff.status, 1);
+    assert.match(diff.stdout, /differs: inventory.readOnus: result differs at \[0\]\.admin_up/);
+    rmSync(dir, { recursive: true, force: true });
+    return `${rec.cli.length} commands, ${Object.values(rec.anonymised).reduce((x, y) => x + y, 0)} values replaced, no customer data left; replay identical, a changed result reported`;
+  });
 
   await check('master-key rotation: rotate-key re-wraps everything, then the old key can go', async () => {
     const NEW = randomBytes(32).toString('base64');

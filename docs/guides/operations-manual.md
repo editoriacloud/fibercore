@@ -35,6 +35,8 @@ Every command is run with the same `server.js` and reads the same configuration 
 | `node server.js backup list` | List the backups in the backup folder |
 | `node server.js restore <file> --yes` | Replace the database contents with an encrypted backup (needs `pg_restore`) |
 | `node server.js backup-decrypt <file> <out.dump>` | Write the plain `pg_dump` archive, e.g. to restore on another server |
+| `node server.js driver-record --host H --user U [--telnet] [--snmp-port 161] [--out FILE]` | Record a real OLT's answers to every read operation of its driver, read-only, with customer data replaced, for a driver fix or certification ([Driver SDK guide](driver-sdk-guide.md) §9). Password in `FC_RECORD_PASSWORD` or `--password-file`. Needs no configuration or database |
+| `node server.js driver-replay FILE [--update]` | Replay a recording into the installed driver and show what reads differently |
 | `node server.js simulate-olt [--vendor huawei\|zte] [--ssh-port 2222] [--telnet-port N] [--onus N] [--olts N] [--chaos] [--key-dir DIR] [--new-host-key]` | Run a simulated Huawei MA5800 (default) or ZTE C320 (`--vendor zte`) for training and tests (no hardware needed). `--olts N` runs a fleet of N on consecutive ports, for load tests. Its SSH host key is kept in `<data dir>/simulator/` (or `--key-dir`), so a restarted simulator is the same device to FiberCore's pinned key; `--new-host-key` replaces it, after which an administrator clears the OLT's pinned key |
 
 An unknown command prints the list. Exit codes: `0` success, `1` failure, `64` wrong usage, `78` configuration error.
