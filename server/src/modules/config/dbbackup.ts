@@ -9,11 +9,11 @@
  */
 import { spawn } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { closeSync, createReadStream, createWriteStream, fstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { closeSync, createReadStream, createWriteStream, fstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, statSync, unlinkSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { keyId, open, seal, type Sealed } from '../../platform/crypto.ts';
+import { type Keyring, type Sealed } from '../../platform/crypto.ts';
 
 const CONTEXT = 'fibercore:db-backup:v1';
 const PREFIX = 'fibercore-db-';
@@ -48,13 +48,13 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv, stdin?: Readab
 }
 const bin = (name: string) => (process.env.FC_PG_BIN ? join(process.env.FC_PG_BIN, name) : name);
 
-export async function backupDatabase(o: { url: string; master: Buffer; dir: string; keep: number; withoutTelemetry?: boolean; now?: Date }): Promise<{ file: string; bytes: number; removed: string[] }> {
+export async function backupDatabase(o: { url: string; master: Keyring; dir: string; keep: number; withoutTelemetry?: boolean; now?: Date }): Promise<{ file: string; bytes: number; removed: string[] }> {
   mkdirSync(o.dir, { recursive: true, mode: 0o700 });
   const at = o.now ?? new Date();
   const name = `${PREFIX}${at.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}${EXT}`;
   const file = join(o.dir, name), tmp = `${file}.partial`;
   const dataKey = randomBytes(32), iv = randomBytes(12);
-  const header: BackupHeader = { fibercore_backup: 1, created_at: at.toISOString(), format: 'pg_dump-custom', kid: keyId(o.master), key: seal(o.master, dataKey.toString('base64'), CONTEXT), without_telemetry: o.withoutTelemetry === true };
+  const header: BackupHeader = { fibercore_backup: 1, created_at: at.toISOString(), format: 'pg_dump-custom', kid: o.master.kid, key: o.master.seal(dataKey.toString('base64'), CONTEXT), without_telemetry: o.withoutTelemetry === true };
   const args = ['--format=custom', '--no-owner', '--no-privileges', '--enable-row-security', ...(o.withoutTelemetry ? ['--exclude-table-data=tel.*'] : [])];
   const dump = run(bin('pg_dump'), args, pgEnv(o.url));
   const cipher = createCipheriv('aes-256-gcm', dataKey, iv);
@@ -88,10 +88,10 @@ export function readHeader(file: string): { header: BackupHeader; offset: number
 }
 
 /** A stream of the decrypted pg_dump archive; it errors at the end if the file was altered. */
-export function decryptStream(file: string, master: Buffer): Readable {
+export function decryptStream(file: string, master: Keyring): Readable {
   const { header, offset, size } = readHeader(file);
-  if (header.kid !== keyId(master)) throw new Error(`This backup was encrypted with master key ${header.kid}; the configured key is ${keyId(master)}.`);
-  const dataKey = Buffer.from(open(new Map([[keyId(master), master]]), header.key, CONTEXT), 'base64');
+  if (!master.keys.has(header.kid)) throw new Error(`This backup was encrypted with master key ${header.kid}; this process holds ${master.kids.join(', ')}. Put that key in FC_MASTER_KEY_PREVIOUS.`);
+  const dataKey = Buffer.from(master.open(header.key, CONTEXT), 'base64');
   const fd = openSync(file, 'r');
   const iv = Buffer.alloc(12), tag = Buffer.alloc(16);
   readSync(fd, iv, 0, 12, offset);
@@ -105,12 +105,31 @@ export function decryptStream(file: string, master: Buffer): Readable {
   return out;
 }
 
-export async function decryptToFile(file: string, master: Buffer, outFile: string) {
+export async function decryptToFile(file: string, master: Keyring, outFile: string) {
   await pipeline(decryptStream(file, master), createWriteStream(outFile, { mode: 0o600 }));
 }
 
-export async function restoreDatabase(file: string, master: Buffer, url: string) {
+export async function restoreDatabase(file: string, master: Keyring, url: string) {
   const env = pgEnv(url);
   const r = run(bin('pg_restore'), ['--clean', '--if-exists', '--no-owner', '--no-privileges', '--enable-row-security', '--single-transaction', '--exit-on-error', `--dbname=${env.PGDATABASE}`], env, decryptStream(file, master));
   await r.done;
+}
+
+/**
+ * Master-key rotation (FC-P10-013): re-wrap the backup's data key under the
+ * current key. Only the header line changes; the encrypted dump is copied as
+ * is, and the file keeps its time so the backup schedule is unaffected.
+ * Returns false when the file already uses the current key.
+ */
+export async function rewrapBackup(file: string, master: Keyring): Promise<boolean> {
+  const { header, offset } = readHeader(file);
+  const key = master.rewrap(header.key, CONTEXT);
+  if (!key) return false;
+  const tmp = `${file}.rewrap`, st = statSync(file);
+  const out = createWriteStream(tmp, { mode: 0o600 });
+  out.write(JSON.stringify({ ...header, kid: master.kid, key }) + '\n');
+  try { await pipeline(createReadStream(file, { start: offset }), out); } catch (e) { try { unlinkSync(tmp); } catch { /* gone */ } throw e; }
+  utimesSync(tmp, st.atimeMs / 1000, st.mtimeMs / 1000);
+  renameSync(tmp, file);
+  return true;
 }

@@ -36,11 +36,13 @@ secrets:
   keys:
     databaseUrl: DATABASE_URL
     masterKey: FC_MASTER_KEY
+    masterKeyPrevious: ""      # during a master-key rotation: old key(s), open only (operations manual §4.5)
     databaseSessionUrl: ""     # set when DATABASE_URL goes through PgBouncer in transaction mode
     metricsToken: ""           # bearer token for /metrics
   # Used only without existingSecret.
   databaseUrl: ""              # postgres://fibercore:<password>@<host>:5432/fibercore
   masterKey: ""
+  masterKeyPrevious: ""
   databaseSessionUrl: ""
   metricsToken: ""
 

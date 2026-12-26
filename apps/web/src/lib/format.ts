@@ -129,3 +129,6 @@ export function jobKind(k: string): string {
 export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 }
+
+/** What an ONU is: its catalogue model, else the equipment id it reports. */
+export const onuModel = (o: { model: { model: string } | null; equipment_id: string | null }): string | null => o.model?.model ?? o.equipment_id ?? null;

@@ -7,7 +7,10 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign as edSign, verify as edVerify, type KeyObject } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Database } from '../../platform/db.ts';
-import { open, seal, keyId, type Sealed } from '../../platform/crypto.ts';
+import { type Keyring, type Sealed } from '../../platform/crypto.ts';
+
+/** AAD context of the sealed value (crypto.seal); also used by master-key rotation. */
+export const signingKeyContext = (id: string) => `iam.signing_key:${id}`;
 
 export interface AccessClaims {
   iss: string; aud: string; sub: string; tid: string; typ: 'user'; sid: string;
@@ -31,12 +34,12 @@ export class SigningKeys {
   private loadedAt = 0;
   private lastMissReload = 0;
   private readonly db: Database;
-  private readonly master: Buffer;
+  private readonly master: Keyring;
   readonly issuer: string;
   readonly ttl: number;
   private readonly rotateMs: number;
 
-  constructor(db: Database, master: Buffer, o: TokenOptions) {
+  constructor(db: Database, master: Keyring, o: TokenOptions) {
     this.db = db; this.master = master; this.issuer = o.issuer; this.ttl = o.ttlSeconds ?? 900; this.rotateMs = (o.rotateDays ?? 90) * 86_400_000;
   }
 
@@ -53,11 +56,10 @@ export class SigningKeys {
     const rows = await this.db.system(async (tx) => (await sql<{ kid: string; public_jwk: Record<string, string>; private_key_sealed: Sealed; sign_until: Date; expires_at: Date }>`
       SELECT kid, public_jwk, private_key_sealed, sign_until, expires_at FROM iam.signing_key WHERE expires_at > now()`.execute(tx)).rows);
     const next = new Map<string, Key>();
-    const masters = new Map([[keyId(this.master), this.master]]);
     for (const r of rows) {
       const pub = createPublicKey({ key: r.public_jwk, format: 'jwk' });
       let priv: KeyObject | null = null;
-      try { priv = createPrivateKey({ key: Buffer.from(open(masters, r.private_key_sealed, `iam.signing_key:${r.kid}`), 'base64'), format: 'der', type: 'pkcs8' }); } catch { priv = null; /* sealed with a previous master key: verify-only */ }
+      try { priv = createPrivateKey({ key: Buffer.from(this.master.open(r.private_key_sealed, signingKeyContext(r.kid)), 'base64'), format: 'der', type: 'pkcs8' }); } catch { priv = null; /* sealed with a master key no longer held: verify-only */ }
       next.set(r.kid, { kid: r.kid, pub, priv, signUntil: r.sign_until.getTime(), expiresAt: r.expires_at.getTime(), jwk: r.public_jwk });
     }
     this.keys = next;
@@ -68,7 +70,7 @@ export class SigningKeys {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519');
     const kid = b64u(randomBytes(9));
     const jwk = { ...(publicKey.export({ format: 'jwk' }) as Record<string, string>), kid, alg: 'EdDSA', use: 'sig' };
-    const sealed = seal(this.master, (privateKey.export({ format: 'der', type: 'pkcs8' }) as Buffer).toString('base64'), `iam.signing_key:${kid}`);
+    const sealed = this.master.seal((privateKey.export({ format: 'der', type: 'pkcs8' }) as Buffer).toString('base64'), signingKeyContext(kid));
     const signUntil = new Date(Date.now() + this.rotateMs);
     const expiresAt = new Date(signUntil.getTime() + this.ttl * 1000 + 86_400_000);
     await this.db.system((tx) => sql`INSERT INTO iam.signing_key (kid, public_jwk, private_key_sealed, sign_until, expires_at)

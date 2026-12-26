@@ -5,21 +5,28 @@
  */
 import { join } from 'node:path';
 import { readFileSync, statSync } from 'node:fs';
-import type { FcModule, ModuleContext } from '../../platform/modules.ts';
+import type { FcModule } from '../../platform/modules.ts';
+import type { Config } from '../../platform/config.ts';
 import { Cursors } from '../../platform/pagination.ts';
 import { registry } from '../drivers/index.ts';
 import { backupOlt, pruneSnapshots, scheduleBackups } from './backup.ts';
-import { backupDatabase, decryptToFile, listBackups, readHeader, restoreDatabase } from './dbbackup.ts';
+import { backupDatabase, decryptToFile, listBackups, readHeader, restoreDatabase, rewrapBackup } from './dbbackup.ts';
+import { masterKeys } from '../../platform/config.ts';
 import { configRoutes } from './routes.ts';
 
 export { recordSnapshot, normalize } from './backup.ts';
 export { unifiedDiff } from './diff.ts';
 
-const backupDir = (ctx: ModuleContext) => join(ctx.cfg.dataDir, 'backups');
+const backupDir = (cfg: Config) => join(cfg.dataDir, 'backups');
 const flag = (args: readonly string[], n: string) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
 
 export const configModule: FcModule = {
   name: 'config',
+  sealed: { files: [{
+    label: 'database backups (FC_DATA_DIR/backups)',
+    list: (cfg) => { const dir = backupDir(cfg); return listBackups(dir).flatMap((name) => { try { return [{ name, kid: readHeader(join(dir, name)).header.kid }]; } catch { return []; } }); },
+    rewrap: (cfg, keys, name) => rewrapBackup(join(backupDir(cfg), name), keys),
+  }] },
   register(ctx) {
     const deps = { db: ctx.db, registry, master: ctx.cfg.masterKey!, log: ctx.log };
     ctx.routes(configRoutes(ctx.db, new Cursors(ctx.cfg.masterKey!), () => {}));
@@ -33,9 +40,9 @@ export const configModule: FcModule = {
     ctx.periodic('config.prune', 6 * 60 * 60_000, async () => { const r = await pruneSnapshots(ctx.db); if (r.snapshots || r.blobs) ctx.log.info(r, 'configuration snapshots pruned'); });
     if (ctx.cfg.backups.dbHours > 0) {
       ctx.periodic('db.backup', 15 * 60_000, async () => {
-        const last = listBackups(backupDir(ctx))[0];
-        if (last && statSync(join(backupDir(ctx), last)).mtimeMs > Date.now() - ctx.cfg.backups.dbHours * 3600_000) return;
-        const r = await backupDatabase({ url: ctx.cfg.databaseSessionUrl!, master: ctx.cfg.masterKey!, dir: backupDir(ctx), keep: ctx.cfg.backups.dbKeep });
+        const last = listBackups(backupDir(ctx.cfg))[0];
+        if (last && statSync(join(backupDir(ctx.cfg), last)).mtimeMs > Date.now() - ctx.cfg.backups.dbHours * 3600_000) return;
+        const r = await backupDatabase({ url: ctx.cfg.databaseSessionUrl!, master: ctx.cfg.masterKey!, dir: backupDir(ctx.cfg), keep: ctx.cfg.backups.dbKeep });
         ctx.log.info({ file: r.file, bytes: r.bytes, removed: r.removed.length }, 'database backup written');
       });
     }
@@ -44,7 +51,7 @@ export const configModule: FcModule = {
     backup: {
       help: 'backup [--dir DIR] [--keep N] [--without-telemetry] | backup list: write an encrypted database dump (needs pg_dump) to FC_DATA_DIR/backups, keeping the newest N (FC_DB_BACKUP_KEEP).',
       async run(ctx, args) {
-        const dir = flag(args, 'dir') ?? backupDir(ctx);
+        const dir = flag(args, 'dir') ?? backupDir(ctx.cfg);
         if (args[0] === 'list') {
           for (const f of listBackups(dir)) { const h = readHeader(join(dir, f)); process.stdout.write(`${f}  ${(h.size / 1048576).toFixed(1)} MiB  key ${h.header.kid}${h.header.without_telemetry ? '  (no telemetry)' : ''}\n`); }
           return 0;
@@ -72,11 +79,11 @@ export const configModule: FcModule = {
       help: 'backup-decrypt <file> <out.dump>: write the plain pg_dump archive (for pg_restore on another server).',
       async run(_ctx, args) {
         if (args.length < 2) { process.stderr.write('usage: backup-decrypt <file> <out.dump>\n'); return 64; }
-        // Runs without the full configuration (e.g. on another machine): only the master key is needed.
-        const raw = process.env.FC_MASTER_KEY_FILE ? readFileSync(process.env.FC_MASTER_KEY_FILE, 'utf8').trim() : process.env.FC_MASTER_KEY;
-        const key = raw ? Buffer.from(raw, 'base64') : null;
-        if (key?.length !== 32) { process.stderr.write('Set FC_MASTER_KEY (or FC_MASTER_KEY_FILE) to the key the backup was made with.\n'); return 78; }
-        await decryptToFile(args[0]!, key, args[1]!);
+        // Runs without the full configuration (e.g. on another machine): only the master keys are needed.
+        const env = (n: string) => { const f = process.env[`${n}_FILE`]; return f ? readFileSync(f, 'utf8').trim() : process.env[n] ?? null; };
+        const { keys, problems } = masterKeys(env('FC_MASTER_KEY'), env('FC_MASTER_KEY_PREVIOUS'));
+        if (!keys) { process.stderr.write(`${problems.join('\n')}\nSet FC_MASTER_KEY (or FC_MASTER_KEY_FILE) to the key the backup was made with, or list it in FC_MASTER_KEY_PREVIOUS.\n`); return 78; }
+        await decryptToFile(args[0]!, keys, args[1]!);
         process.stdout.write(`${args[1]}\n`);
         return 0;
       },

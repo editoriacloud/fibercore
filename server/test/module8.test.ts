@@ -32,9 +32,11 @@ import { addressProblem, runDue, signature, typeMatches, webhookSink } from '../
 import { odnModule } from '../src/modules/odn/index.ts';
 import { reportsModule, searchModule, toCsv } from '../src/modules/reports/index.ts';
 import { collectorModule, startCollectorAgent } from '../src/modules/collector/index.ts';
+import { loadCollectorKeys, newCollectorKeys, signRequest, type CollectorKeys, type CollectorOp } from '../src/modules/collector/identity.ts';
+import { keyFingerprint } from '../src/platform/crypto.ts';
 import { startSimulator, type SimServer } from '../src/modules/drivers/simulator-server.ts';
 import { needsDb, openDb, quietLog, resetDatabase, TEST_URL, until } from './helpers/db.ts';
-import { buildTestApp, client, MASTER, setupAdmin } from './helpers/app.ts';
+import { buildTestApp, client, KEYS, setupAdmin } from './helpers/app.ts';
 
 test('unified diff: hunks, counts and changed sections', () => {
   const a = ['#', '[vlan-config]', ' vlan 100 smart', ' vlan 200 smart', '#', '[gpon]', ' ont add 0 1', '#', 'return'].join('\n');
@@ -180,7 +182,7 @@ describe('module 8', needsDb, () => {
     const row = await db.system(async (tx) => (await sql<OutboxRow>`SELECT * FROM intg.outbox_event WHERE event_id = ${ev.eventId}`.execute(tx)).rows[0]!);
     await db.system((tx) => webhookSink(() => {}).deliver(tx, [toCloudEvent(row, installation)]));
     const n = received.length;
-    assert.equal(await runDue(db, MASTER, installation, 't'), 1);
+    assert.equal(await runDue(db, KEYS, installation, 't'), 1);
     assert.equal(received.length, n + 1);
     assert.equal(JSON.parse(received.at(-1)!.body).id, ev.eventId);
     assert.equal(received.at(-1)!.headers['fibercore-delivery-attempt'], '1');
@@ -190,7 +192,7 @@ describe('module 8', needsDb, () => {
     const ev2 = await db.tenant(tenant, (tx) => emit(tx, { tenantId: tenant, type: 'onu.offline', subjectType: 'onu', subjectId: onu.HWTCA1B2C3D4!, data: { olt_id: olt } }));
     const row2 = await db.system(async (tx) => (await sql<OutboxRow>`SELECT * FROM intg.outbox_event WHERE event_id = ${ev2.eventId}`.execute(tx)).rows[0]!);
     await db.system((tx) => webhookSink(() => {}).deliver(tx, [toCloudEvent(row2, installation)]));
-    await runDue(db, MASTER, installation, 't');
+    await runDue(db, KEYS, installation, 't');
     let dl = (await call('GET', `/webhooks/${wh.id}/deliveries?status=retrying`, admin)).json().data;
     assert.equal(dl.length, 1);
     assert.equal(dl[0].last_response_status, 503);
@@ -202,7 +204,7 @@ describe('module 8', needsDb, () => {
     hookStatus = 200;
     const re = await call('POST', `/webhooks/${wh.id}/deliveries/${dl[0].id}/redeliver`, admin);
     assert.equal(re.statusCode, 202);
-    await runDue(db, MASTER, installation, 't');
+    await runDue(db, KEYS, installation, 't');
     dl = (await call('GET', `/webhooks/${wh.id}/deliveries?event_type=onu.offline`, admin)).json().data;
     assert.deepEqual(dl.map((x: any) => x.status).sort(), ['retrying', 'succeeded']);
     assert.equal((await call('GET', `/webhooks/${wh.id}`, admin)).json().consecutive_failures, 0);
@@ -345,21 +347,92 @@ describe('module 8', needsDb, () => {
   test('database backup: encrypted dump, retention, authenticated decryption', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'fc-bk-'));
     try {
-      for (let i = 0; i < 3; i++) await backupDatabase({ url: TEST_URL!, master: MASTER, dir, keep: 2, withoutTelemetry: true, now: new Date(Date.UTC(2026, 0, 1 + i)) });
+      for (let i = 0; i < 3; i++) await backupDatabase({ url: TEST_URL!, master: KEYS, dir, keep: 2, withoutTelemetry: true, now: new Date(Date.UTC(2026, 0, 1 + i)) });
       const files = listBackups(dir);
       assert.equal(files.length, 2);
       assert.equal(files[0], 'fibercore-db-20260103T000000Z.dump.enc');
       const enc = readFileSync(join(dir, files[0]!));
       assert.ok(!enc.includes(Buffer.from('PGDMP')), 'encrypted');
-      await decryptToFile(join(dir, files[0]!), MASTER, join(dir, 'plain.dump'));
+      await decryptToFile(join(dir, files[0]!), KEYS, join(dir, 'plain.dump'));
       assert.equal(readFileSync(join(dir, 'plain.dump')).subarray(0, 5).toString(), 'PGDMP');
       enc.writeUInt8(enc[enc.length - 40]! ^ 1, enc.length - 40);
       writeFileSync(join(dir, 'bad.enc'), enc);
-      await assert.rejects(decryptToFile(join(dir, 'bad.enc'), MASTER, join(dir, 'bad.dump')), /authentication failed|unable to authenticate/i);
+      await assert.rejects(decryptToFile(join(dir, 'bad.enc'), KEYS, join(dir, 'bad.dump')), /authentication failed|unable to authenticate/i);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   // ---------------------------------------------------------------- collector
+  /** A collector request signed as the agent signs it (FC-P10-012). */
+  const signed = (token: string, id: string, keys: CollectorKeys, op: CollectorOp, body: unknown, opts: { t?: number; text?: string; signOp?: CollectorOp } = {}) => {
+    const text = JSON.stringify(body);
+    return app.inject({ method: 'POST', url: `/api/v1/collector/${op}`, payload: text,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'fc-signature': signRequest(keys, id, opts.signOp ?? op, opts.text ?? text, opts.t ?? Date.now()) } });
+  };
+  const enrollBody = (k: CollectorKeys) => ({ signing_key: k.signPublicKey, public_key: k.publicKey, hostname: 'edge' });
+
+  test('collector: keys are pinned at enrollment; a stolen token, another key, a replay or a stale or changed request is refused', async () => {
+    const c = (await call('POST', '/collectors', admin, { name: 'edge-keys' })).json();
+    const a = newCollectorKeys(), b = newCollectorKeys();
+    const row = async () => (await call('GET', '/collectors', admin)).json().data.find((x: { id: string }) => x.id === c.id);
+    const audits = async (outcome: string) => db.system(async (tx) => Number((await sql<{ n: string }>`SELECT count(*) AS n FROM audit.entry WHERE action = 'collector.enroll' AND target_id = ${c.id} AND outcome = ${outcome}`.execute(tx)).rows[0]!.n));
+
+    // Before enrolling, nothing but enroll is served.
+    const early = await signed(c.token, c.id, a, 'heartbeat', {});
+    assert.equal(early.statusCode, 401);
+    assert.equal(early.json().reason, 'not_enrolled');
+    // Enrolling proves possession: signed by the key being enrolled.
+    const forged = await app.inject({ method: 'POST', url: '/api/v1/collector/enroll', payload: JSON.stringify(enrollBody(a)),
+      headers: { authorization: `Bearer ${c.token}`, 'content-type': 'application/json', 'fc-signature': signRequest(b, c.id, 'enroll', JSON.stringify(enrollBody(a)), Date.now()) } });
+    assert.equal(forged.statusCode, 401);
+    assert.equal(forged.json().reason, 'bad_signature');
+    const en = await signed(c.token, c.id, a, 'enroll', enrollBody(a));
+    assert.equal(en.statusCode, 200, en.body);
+    assert.equal(en.json().fingerprint, keyFingerprint(a.signPublicKey));
+    assert.equal((await signed(c.token, c.id, a, 'enroll', enrollBody(a))).statusCode, 200, 'enrolling the same keys again (every start) is fine');
+    assert.equal(await audits('success'), 1);
+    let r = await row();
+    assert.equal(r.status, 'connected');
+    assert.equal(r.key_fingerprint, keyFingerprint(a.signPublicKey));
+    assert.ok(r.enrolled_at);
+
+    // The token with another key: refused, shown, audited once per ten minutes.
+    const thief = await signed(c.token, c.id, b, 'enroll', enrollBody(b));
+    assert.equal(thief.statusCode, 409);
+    assert.equal(thief.json().reason, 'another_key');
+    assert.equal((await signed(c.token, c.id, b, 'enroll', enrollBody(b))).statusCode, 409);
+    assert.equal(await audits('denied'), 1);
+    r = await row();
+    assert.equal(r.key_fingerprint, keyFingerprint(a.signPublicKey), 'the pinned key stays');
+    assert.equal(r.key_rejected_fingerprint, keyFingerprint(b.signPublicKey));
+    assert.ok(r.key_rejected_at);
+    const pinned = await db.system(async (tx) => (await sql<{ public_key: string }>`SELECT public_key FROM ops.collector WHERE id = ${c.id}`.execute(tx)).rows[0]!.public_key);
+    assert.equal(pinned, a.publicKey, 'credentials stay sealed to the enrolled key');
+    assert.equal((await signed(c.token, c.id, b, 'heartbeat', {})).json().reason, 'bad_signature');
+
+    // Stale, replayed, changed body, another endpoint's signature.
+    const stale = await signed(c.token, c.id, a, 'heartbeat', {}, { t: Date.now() - 600_000 });
+    assert.equal(stale.statusCode, 401);
+    assert.equal(stale.json().reason, 'clock_skew');
+    assert.ok(stale.json().server_time);
+    const t = Date.now();
+    assert.equal((await signed(c.token, c.id, a, 'heartbeat', { version: 'x' }, { t })).statusCode, 200);
+    assert.equal((await signed(c.token, c.id, a, 'heartbeat', { version: 'x' }, { t })).json().reason, 'replayed');
+    assert.equal((await signed(c.token, c.id, a, 'heartbeat', { version: 'y' }, { text: JSON.stringify({ version: 'z' }) })).json().reason, 'bad_signature');
+    assert.equal((await signed(c.token, c.id, a, 'calls/next', { wait_ms: 0 }, { signOp: 'heartbeat' })).json().reason, 'bad_signature');
+    assert.equal((await signed(c.token, c.id, a, 'calls/next', { wait_ms: 0 })).statusCode, 200);
+
+    // A new token forgets the keys: the next collector to start with it (a rebuilt host) enrolls its own.
+    const nt = (await call('POST', `/collectors/${c.id}/rotate-token`, admin)).json().token;
+    r = await row();
+    assert.equal(r.status, 'pending_enrollment');
+    assert.equal(r.key_fingerprint, null);
+    assert.equal(r.key_rejected_at, null);
+    assert.equal((await signed(c.token, c.id, a, 'heartbeat', {})).statusCode, 401, 'the old token is gone');
+    assert.equal((await signed(nt, c.id, b, 'enroll', enrollBody(b))).statusCode, 200);
+    assert.equal((await row()).key_fingerprint, keyFingerprint(b.signPublicKey));
+    assert.equal((await call('DELETE', `/collectors/${c.id}`, admin)).statusCode, 204);
+  });
+
   test('collector: registration, an agent forwarding a trap, revocation', async () => {
     const c = (await call('POST', '/collectors', admin, { name: 'edge-1' })).json();
     assert.match(c.token, /^fcc_[0-9a-f-]{36}\./);
@@ -379,10 +452,14 @@ describe('module 8', needsDb, () => {
       assert.deepEqual(ev.map((e) => e.type), ['olt.link_up']);
       await until(async () => (await db.system(async (tx) => (await sql`SELECT 1 FROM ops.job WHERE olt_id = ${olt} AND kind = 'olt.poll_status' AND input->>'trigger' = 'trap'`.execute(tx)).rows.length)) === 1);
     } finally { await agent.stop(); }
-    const hb = await app.inject({ method: 'POST', url: '/api/v1/collector/heartbeat', headers: { authorization: `Bearer ${c.token}` }, payload: {} });
-    assert.equal(hb.statusCode, 200);
+    // The token alone (a stolen one) is refused; the collector's own key signs.
+    const stolen = await app.inject({ method: 'POST', url: '/api/v1/collector/heartbeat', headers: { authorization: `Bearer ${c.token}` }, payload: {} });
+    assert.equal(stolen.statusCode, 401);
+    assert.equal(stolen.json().reason, 'no_signature');
+    const keys = loadCollectorKeys(collectorDir, null);
+    assert.equal((await signed(c.token, c.id, keys, 'heartbeat', {})).statusCode, 200);
     assert.equal((await call('DELETE', `/collectors/${c.id}`, admin)).statusCode, 204);
-    assert.equal((await app.inject({ method: 'POST', url: '/api/v1/collector/heartbeat', headers: { authorization: `Bearer ${c.token}` }, payload: {} })).statusCode, 401);
+    assert.equal((await signed(c.token, c.id, keys, 'heartbeat', {})).statusCode, 401);
   });
 
   test('collector: OLTs assigned to it are synced and polled through it, credentials sealed', async () => {
@@ -400,7 +477,7 @@ describe('module 8', needsDb, () => {
     try {
       await until(async () => (await keyOf()).public_key !== null);
       const first = await keyOf();
-      assert.equal(first.capabilities.polling, true);
+      assert.equal(first.capabilities.polling, true, 'the capabilities are set with the key');
       assert.equal((readFileSync(join(dir, 'collector-key.json')).length > 50), true);
       await setCollector(c.id);
 

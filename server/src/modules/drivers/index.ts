@@ -8,7 +8,7 @@ import type { FcModule } from '../../platform/modules.ts';
 import { enqueue } from '../../platform/jobs.ts';
 import { registry } from './registry.ts';
 import { driverRoutes } from './routes.ts';
-import { scheduleSyncs, syncOlt, testConnection } from './service.ts';
+import { scheduleSyncs, SEALED_TEST_INPUT, syncOlt, testConnection } from './service.ts';
 import { defaultHuaweiState, defaultZteState, type HuaweiSimState, type ZteSimState } from './sdk.ts';
 import { persistentHostKey, startSimulator, startZteSimulator } from './simulator-server.ts';
 
@@ -18,6 +18,7 @@ export { connect, type Target } from './runtime.ts';
 
 export const driversModule: FcModule = {
   name: 'drivers',
+  sealed: { columns: [SEALED_TEST_INPUT] },
   register(ctx) {
     const master = ctx.cfg.masterKey!;
     const deps = { db: ctx.db, registry, master, log: ctx.log };

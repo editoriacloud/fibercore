@@ -34,7 +34,17 @@ app.kubernetes.io/component: collector
 {{- default (printf "%s-token" (include "collector.fullname" .)) .Values.token.existingSecret -}}
 {{- end -}}
 
+{{- define "collector.keySecretName" -}}
+{{- default (printf "%s-key" (include "collector.fullname" .)) .Values.collectorKey.existingSecret -}}
+{{- end -}}
+
+{{/* True when the keys come from a Secret rather than the data volume. */}}
+{{- define "collector.keyFromSecret" -}}
+{{- if or .Values.collectorKey.existingSecret .Values.collectorKey.value }}true{{ end -}}
+{{- end -}}
+
 {{- define "collector.check" -}}
 {{- if not .Values.coreUrl }}{{ fail "coreUrl is required: the core's address, e.g. https://noc.example.net" }}{{ end -}}
 {{- if and (not .Values.token.existingSecret) (not .Values.token.value) }}{{ fail "set token.existingSecret, or token.value (the token shown when the collector was registered)" }}{{ end -}}
+{{- if and (not (include "collector.keyFromSecret" .)) (not .Values.persistence.enabled) }}{{ fail "set collectorKey.existingSecret or collectorKey.value (from: node server.js collector-keygen), or keep persistence.enabled: the core pins the collector's key, and a new key at every restart would be refused" }}{{ end -}}
 {{- end -}}

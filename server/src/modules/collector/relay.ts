@@ -81,13 +81,14 @@ export class CollectorRelay {
   /** Opens a device link through the OLT's collector. Fails fast when the collector cannot take it. */
   openLink = async (t: Target, signal: AbortSignal): Promise<DeviceLink> => {
     const collectorId = t.collectorId!;
-    const c = await this.db.tenant(t.tenantId, async (tx) => (await sql<{ name: string; status: string; seen_ms: number | null; polling: boolean; public_key: string | null }>`
-      SELECT name, status, (extract(epoch FROM now() - last_seen_at) * 1000)::float8 AS seen_ms, coalesce((capabilities->>'polling')::boolean, false) AS polling, public_key
+    const c = await this.db.tenant(t.tenantId, async (tx) => (await sql<{ name: string; status: string; seen_ms: number | null; polling: boolean; public_key: string | null; enrolled: boolean }>`
+      SELECT name, status, (extract(epoch FROM now() - last_seen_at) * 1000)::float8 AS seen_ms, coalesce((capabilities->>'polling')::boolean, false) AS polling, public_key, signing_key IS NOT NULL AS enrolled
         FROM ops.collector WHERE id = ${collectorId}`.execute(tx)).rows[0]);
     if (!c) throw new DriverError('device_unreachable', 'The OLT\'s collector no longer exists.');
     if (c.status === 'revoked') throw new DriverError('device_unreachable', `Collector "${c.name}" is revoked; give the OLT another collector or none.`, { retryable: false });
     if (c.seen_ms === null || c.seen_ms > OFFLINE_AFTER_MS) throw new DriverError('device_unreachable', `Collector "${c.name}" is offline (${c.seen_ms === null ? 'never connected' : `last heard from ${Math.round(c.seen_ms / 1000)} s ago`}).`);
-    if (!c.polling || !c.public_key) throw new DriverError('unsupported', `Collector "${c.name}" cannot poll OLTs; upgrade it to this FiberCore version.`, { retryable: false });
+    if (!c.enrolled || !c.public_key) throw new DriverError('device_unreachable', `Collector "${c.name}" has not enrolled its key; it does so when it starts with its token (FC-P10-012).`);
+    if (!c.polling) throw new DriverError('unsupported', `Collector "${c.name}" cannot poll OLTs; upgrade it to this FiberCore version.`, { retryable: false });
 
     const session = randomUUID();
     const who = { tenantId: t.tenantId, collectorId };

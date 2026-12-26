@@ -50,6 +50,9 @@ are checked here so a bad install fails at render time, not in a pod.
 {{- if not $s.keys.masterKey }}{{ fail "secrets.keys.masterKey must name the FC_MASTER_KEY key in secrets.existingSecret" }}{{ end }}
 DATABASE_URL={{ $s.keys.databaseUrl }}
 FC_MASTER_KEY={{ $s.keys.masterKey }}
+{{- with $s.keys.masterKeyPrevious }}
+FC_MASTER_KEY_PREVIOUS={{ . }}
+{{- end }}
 {{- with $s.keys.databaseSessionUrl }}
 DATABASE_SESSION_URL={{ . }}
 {{- end }}
@@ -61,6 +64,9 @@ FC_METRICS_TOKEN={{ . }}
 {{- if not $s.masterKey }}{{ fail "secrets.masterKey is required (create one with: node server.js keygen); the chart never generates it" }}{{ end }}
 DATABASE_URL=DATABASE_URL
 FC_MASTER_KEY=FC_MASTER_KEY
+{{- if $s.masterKeyPrevious }}
+FC_MASTER_KEY_PREVIOUS=FC_MASTER_KEY_PREVIOUS
+{{- end }}
 {{- if $s.databaseSessionUrl }}
 DATABASE_SESSION_URL=DATABASE_SESSION_URL
 {{- end }}

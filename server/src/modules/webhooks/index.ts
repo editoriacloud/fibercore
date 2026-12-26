@@ -5,7 +5,7 @@
 import { sql } from 'kysely';
 import type { FcModule } from '../../platform/modules.ts';
 import { Cursors } from '../../platform/pagination.ts';
-import { runDue, webhookSink } from './delivery.ts';
+import { runDue, SEALED_WEBHOOK_SECRETS, webhookSink } from './delivery.ts';
 import { webhookRoutes } from './routes.ts';
 
 declare const __FC_VERSION__: string;
@@ -15,6 +15,7 @@ export { signature, typeMatches, addressProblem } from './delivery.ts';
 
 export const webhooksModule: FcModule = {
   name: 'webhooks',
+  sealed: { columns: [SEALED_WEBHOOK_SECRETS] },
   register(ctx) {
     const master = ctx.cfg.masterKey!;
     let wakeUp: (() => void) | null = null;

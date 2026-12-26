@@ -3,8 +3,8 @@
 # connects out to the core; nothing needs to reach it except SNMP traps.
 #
 # Always ONE pod: the core relays a device session to the process that
-# registered the session key, and two pods with one token would race for
-# calls and replace each other's key. The Deployment uses Recreate.
+# holds the enrolled key, and two pods with one token would race for calls.
+# The Deployment uses Recreate.
 
 image:
   # The same image as the core.
@@ -34,9 +34,23 @@ resources:
   requests: { cpu: 100m, memory: 128Mi }
   limits: { memory: 512Mi }
 
-# FC_DATA_DIR holds the session key (collector-key.json). An emptyDir is
-# enough: a new pod makes a new key and announces it with its next heartbeat.
-dataVolume: {}
+# The collector's keys (FC-P10-012). The core pins them the first time the
+# collector connects and refuses any other key for this token, so they must
+# survive pod restarts. Either give them as a Secret (recommended: make the
+# JSON with `node server.js collector-keygen`, mounted as FC_COLLECTOR_KEY_FILE),
+# or leave persistence on and the collector keeps them in FC_DATA_DIR.
+collectorKey:
+  existingSecret: ""     # recommended
+  key: FC_COLLECTOR_KEY
+  value: ""              # the collector-keygen JSON; used only without existingSecret
+
+# FC_DATA_DIR on a small volume, used when no collectorKey is given. Kept on
+# uninstall, so a reinstall with the same token keeps the enrolled key.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""       # "" = the cluster's default
+  size: 16Mi
 
 podAnnotations: {}
 podLabels: {}

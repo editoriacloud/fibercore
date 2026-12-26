@@ -9,7 +9,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { api, type Page } from '../lib/api.ts';
-import { ago, dbm, num, onuState, signalLevel, SIGNAL } from '../lib/format.ts';
+import { ago, dbm, num, onuModel, onuState, signalLevel, SIGNAL } from '../lib/format.ts';
 import type { Olt, Onu } from '../lib/types.ts';
 import { Badge, Button, Confirm, Drawer, ErrorBox, PageHead, toast } from '../components/ui.tsx';
 import { useSession } from '../lib/session.tsx';
@@ -46,7 +46,7 @@ function cell(key: string, o: Onu) {
     case 'customer': return <><Link to="/onus/$onuId" params={{ onuId: o.id }} onClick={(e) => e.stopPropagation()}>{o.external_ref ?? o.description ?? o.serial_number ?? o.id.slice(0, 8)}</Link>{o.external_ref && o.description ? <div className="sub">{o.description}</div> : null}</>;
     case 'serial': return o.serial_number ?? '—';
     case 'location': return `${o.olt_name} · ${o.pon_port_name}:${o.onu_index}`;
-    case 'model': return o.model ?? o.equipment_id ?? '—';
+    case 'model': return onuModel(o) ?? '—';
     case 'rx': { const sig = SIGNAL[signalLevel(o.latest?.onu_rx_dbm, o.latest?.signal_level)]!; return <Badge level={sig.level} label={o.latest?.onu_rx_dbm != null ? dbm(o.latest.onu_rx_dbm) : sig.label} plain />; }
     case 'changed': return ago(o.oper_state_changed_at ?? o.updated_at);
     case 'olt_rx': return dbm(o.latest?.olt_rx_dbm);

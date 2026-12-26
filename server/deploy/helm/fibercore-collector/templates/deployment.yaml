@@ -20,6 +20,7 @@ spec:
         {{- with .Values.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
       annotations:
         checksum/token: {{ printf "%s/%s/%s" .Values.token.existingSecret .Values.token.key .Values.token.value | sha256sum }}
+        checksum/key: {{ printf "%s/%s/%s" .Values.collectorKey.existingSecret .Values.collectorKey.key .Values.collectorKey.value | sha256sum }}
         {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
     spec:
       automountServiceAccountToken: false
@@ -42,6 +43,9 @@ spec:
             - { name: LOG_LEVEL, value: {{ .Values.logLevel | quote }} }
             - { name: FC_COLLECTOR_CORE_URL, value: {{ .Values.coreUrl | quote }} }
             - { name: FC_COLLECTOR_TOKEN_FILE, value: /var/run/secrets/fibercore/FC_COLLECTOR_TOKEN }
+            {{- if include "collector.keyFromSecret" . }}
+            - { name: FC_COLLECTOR_KEY_FILE, value: /var/run/secrets/fibercore-key/FC_COLLECTOR_KEY }
+            {{- end }}
             - { name: FC_DATA_DIR, value: /var/lib/fibercore }
             - { name: FC_SNMP_TRAP_PORT, value: "1162" }
             {{- range $k, $v := .Values.env }}
@@ -68,6 +72,9 @@ spec:
           resources: {{ toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - { name: token, mountPath: /var/run/secrets/fibercore, readOnly: true }
+            {{- if include "collector.keyFromSecret" . }}
+            - { name: key, mountPath: /var/run/secrets/fibercore-key, readOnly: true }
+            {{- end }}
             - { name: data, mountPath: /var/lib/fibercore }
             - { name: tmp, mountPath: /tmp }
       volumes:
@@ -77,12 +84,20 @@ spec:
             defaultMode: 0440
             items:
               - { key: {{ .Values.token.key }}, path: FC_COLLECTOR_TOKEN }
+        {{- if include "collector.keyFromSecret" . }}
+        - name: key
+          secret:
+            secretName: {{ include "collector.keySecretName" . }}
+            defaultMode: 0440
+            items:
+              - { key: {{ .Values.collectorKey.key }}, path: FC_COLLECTOR_KEY }
         - name: data
-          {{- if .Values.dataVolume }}
-          {{- toYaml .Values.dataVolume | nindent 10 }}
-          {{- else }}
           emptyDir: {}
-          {{- end }}
+        {{- else }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-data" (include "collector.fullname" .)) .Values.persistence.existingClaim }}
+        {{- end }}
         - name: tmp
           emptyDir: { medium: Memory, sizeLimit: 64Mi }
       {{- with .Values.nodeSelector }}

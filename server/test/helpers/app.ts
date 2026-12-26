@@ -1,5 +1,6 @@
 /** Build an API app with the given modules against the test database, the way main.ts wires them. */
 import { randomBytes } from 'node:crypto';
+import { Keyring } from '../../src/platform/crypto.ts';
 import assert from 'node:assert/strict';
 import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
@@ -13,6 +14,7 @@ import { PgListener } from '../../src/platform/listen.ts';
 import { TEST_URL, quietLog } from './db.ts';
 
 export const MASTER = randomBytes(32);
+export const KEYS = new Keyring(MASTER);
 export const PW = 'correct horse battery staple';
 
 /** Job handlers registered by the modules are put in `jobs` when given (tests run their own JobRunner). */

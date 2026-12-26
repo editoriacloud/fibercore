@@ -6,16 +6,15 @@
  * assigned to it (FC-P10-009): it long-polls the core for calls, runs them
  * with its bundled drivers' transports and posts the results. It has no
  * database and keeps no device credentials: they arrive per session, sealed
- * to the X25519 key it generates and keeps in FC_DATA_DIR. A heartbeat
- * reports its health and public key.
+ * to the X25519 key it generates and keeps in FC_DATA_DIR. At start it
+ * enrolls that key and its Ed25519 signing key with its token, and signs
+ * every request (FC-P10-012). A heartbeat reports its health.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
-import { newBoxKeyPair } from '../../platform/crypto.ts';
 import { registry } from '../drivers/registry.ts';
 import { CallExecutor, type CallOutcome } from './executor.ts';
 import type { WireCall } from './wire.ts';
+import { fingerprintOf, loadCollectorKeys, signRequest, SIGNATURE_HEADER, type CollectorOp } from './identity.ts';
 import netSnmp from 'net-snmp';
 import type { Config } from '../../platform/config.ts';
 import type { Notification } from '../faults/traps.ts';
@@ -27,24 +26,20 @@ const MAX_BUFFER = 10_000;
 /** Calls running at once; the long poll pauses while this many are in flight. */
 const MAX_IN_FLIGHT = 64;
 
-/** The collector's key pair, created on first start and kept (0600) in the data directory. */
-export function collectorKeys(dataDir: string): { publicKey: string; privateKey: string } {
-  const file = join(dataDir, 'collector-key.json');
-  try { return JSON.parse(readFileSync(file, 'utf8')) as { publicKey: string; privateKey: string }; } catch { /* first start */ }
-  const k = newBoxKeyPair();
-  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  writeFileSync(file, JSON.stringify(k), { mode: 0o600, flag: 'wx' });
-  return k;
-}
+/** What this collector does, reported at enrollment and in every heartbeat. */
+const CAPABILITIES = { traps: true, polling: true };
+/** After the core refuses this collector's key (another is enrolled), it tries again this often. */
+const REJECTED_RETRY_MS = 300_000;
 const str = (v: unknown) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v));
 
 export async function startCollectorAgent(cfg: Config, log: Log, version: string, opts: { flushMs?: number; heartbeatMs?: number; pollWaitMs?: number } = {}) {
   const base = cfg.collector.coreUrl!.replace(/\/+$/, '');
   const collectorId = /^fcc_([0-9a-f-]{36})\./.exec(cfg.collector.token ?? '')?.[1];
   if (!collectorId) throw new Error('FC_COLLECTOR_TOKEN is not a collector token (fcc_<id>.<secret>).');
-  const keys = collectorKeys(cfg.dataDir);
+  const keys = loadCollectorKeys(cfg.dataDir, cfg.collector.key);
+  const fingerprint = fingerprintOf(keys);
   const executor = new CallExecutor(collectorId, keys.privateKey, registry);
-  const auth = { authorization: `Bearer ${cfg.collector.token}`, 'content-type': 'application/json', 'user-agent': `FiberCore-Collector/${version}` };
+  const headers = { authorization: `Bearer ${cfg.collector.token}`, 'content-type': 'application/json', 'user-agent': `FiberCore-Collector/${version}` };
   const stats = { received: 0, forwarded: 0, dropped_overflow: 0, failed_posts: 0, buffered: 0, last_forward_at: null as string | null, last_error: null as string | null };
   const buffer: ForwardedTrap[] = [];
   const port = cfg.traps.port || 1162;
@@ -56,15 +51,55 @@ export async function startCollectorAgent(cfg: Config, log: Log, version: string
     buffer.push({ source: n.rinfo.address, received_at: new Date().toISOString(),
       pdu: { type: n.pdu.type, enterprise: n.pdu.enterprise, genericTrap: n.pdu.genericTrap, specificTrap: n.pdu.specificTrap, varbinds: (n.pdu.varbinds ?? []).slice(0, 50).map((v) => ({ oid: v.oid, value: str(v.value) })) } });
   });
-  log.info({ port, host: cfg.traps.host, core: base }, 'collector: SNMP trap receiver listening; forwarding to the core');
+  log.info({ port, host: cfg.traps.host, core: base, fingerprint }, 'collector: SNMP trap receiver listening; forwarding to the core. Compare this key fingerprint with the one on the Collectors page.');
 
   const halt = new AbortController();
-  const post = async (path: string, body: unknown, timeoutMs = 15_000) => {
-    const r = await fetch(`${base}/api/v1/collector/${path}`, { method: 'POST', headers: auth, body: JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), halt.signal]) });
-    if (!r.ok) throw new Error(`HTTP ${r.status}${r.status === 401 ? ' (token revoked or wrong)' : ''}`);
-    return r.json() as Promise<Record<string, unknown>>;
-  };
   let stopped = false, backoff = 0;
+  /** The core's clock minus ours, learnt from its answers: signatures carry the core's time. */
+  let offset = 0;
+  const learnTime = (t: unknown) => { const ms = Date.parse(String(t ?? '')); if (Number.isFinite(ms)) offset = ms - Date.now(); };
+  /** Settles once the core has this collector's keys; every other call waits for it. */
+  let enrolled: Promise<void> | null = null;
+  const send = async (op: CollectorOp, body: unknown, timeoutMs: number) => {
+    const text = JSON.stringify(body);
+    const r = await fetch(`${base}/api/v1/collector/${op}`, { method: 'POST', headers: { ...headers, [SIGNATURE_HEADER]: signRequest(keys, collectorId, op, text, Date.now() + offset) }, body: text,
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), halt.signal]) });
+    const out = await r.json().catch(() => ({})) as Record<string, unknown>;
+    if (r.ok) return out;
+    if (out.reason === 'clock_skew') learnTime(out.server_time);
+    // The core lost our keys (a restored database): enroll again before the next call.
+    if (out.reason === 'not_enrolled' && op !== 'enroll') enrolled = null;
+    throw Object.assign(new Error(`HTTP ${r.status}${out.detail ? `: ${String(out.detail)}` : ''}`), { status: r.status, reason: out.reason });
+  };
+  /** A wait that ends early when the agent stops. */
+  const pause = (ms: number) => new Promise<void>((r) => { const t = setTimeout(r, ms); halt.signal.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
+  const enroll = async () => {
+    let skewRetried = false;
+    for (let wait = 1000; !stopped;) {
+      try {
+        const r = await send('enroll', { signing_key: keys.signPublicKey, public_key: keys.publicKey, version, hostname: hostname(), capabilities: CAPABILITIES }, 15_000);
+        learnTime(r.server_time);
+        log.info({ fingerprint }, 'collector: key enrolled with the core');
+        return;
+      } catch (e) {
+        if (stopped) return;
+        const err = e as Error & { reason?: string };
+        // Retried at once: the clock offset is now known.
+        if (err.reason === 'clock_skew' && !skewRetried) { skewRetried = true; continue; }
+        const another = err.reason === 'another_key';
+        wait = another ? REJECTED_RETRY_MS : Math.min(60_000, wait * 2);
+        stats.last_error = err.message;
+        log.warn({ err: err.message, fingerprint, retry_ms: wait }, another
+          ? 'collector: the core has another key for this collector and refused this one. If this machine replaces the old collector, issue a new token for it in Administration → Collectors.'
+          : 'collector: enrolling the key failed');
+        await pause(wait);
+      }
+    }
+  };
+  const post = async (op: Exclude<CollectorOp, 'enroll'>, body: unknown, timeoutMs = 15_000) => {
+    await (enrolled ??= enroll());
+    return send(op, body, timeoutMs);
+  };
   let flushTimer: NodeJS.Timeout | null = null;
   const flush = async () => {
     flushTimer = null;
@@ -85,7 +120,7 @@ export async function startCollectorAgent(cfg: Config, log: Log, version: string
     if (!stopped) flushTimer = setTimeout(() => void flush(), backoff || (opts.flushMs ?? 1000));
   };
   const beat = async () => {
-    try { await post('heartbeat', { version, hostname: hostname(), stats: { ...stats, buffered: buffer.length, calls: executor.stats.calls, calls_failed: executor.stats.failed, sessions: executor.openSessions }, capabilities: { traps: true, polling: true }, public_key: keys.publicKey }); }
+    try { await post('heartbeat', { version, hostname: hostname(), stats: { ...stats, buffered: buffer.length, calls: executor.stats.calls, calls_failed: executor.stats.failed, sessions: executor.openSessions }, capabilities: CAPABILITIES }).then((r) => learnTime(r.server_time)); }
     catch (e) { log.warn({ err: (e as Error).message }, 'collector: heartbeat failed'); }
   };
   // ---- Relayed device calls ----

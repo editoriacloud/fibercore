@@ -34,7 +34,8 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { generateKeyPairSync } from 'node:crypto';
+import { newCollectorKeys, signRequest } from '../../../server/src/modules/collector/identity.ts';
+import { keyFingerprint } from '../../../server/src/platform/crypto.ts';
 import { startIdp } from '../../../server/test/helpers/oidc-idp.mjs';
 
 const require = createRequire(import.meta.url);
@@ -362,7 +363,7 @@ async function admin(page) {
     const r2 = await fetch(`${BASE}/api/v1/olts?limit=1`, { headers: { authorization: `Bearer ${secret}` } });
     if (r2.status !== 401) throw new Error(`revoked key still answers ${r2.status}`);
   });
-  await step('collectors: create with the token shown once, it calls in, offered on the OLT page, then revoke', async () => {
+  await step('collectors: create with the token shown once, it enrolls its key and calls in, another key is refused and shown, offered on the OLT page, new token forgets the key, then revoke', async () => {
     await page.goto(`${BASE}/admin/collectors`); await settle(page);
     await page.getByRole('button', { name: 'New collector' }).click();
     await page.locator('#c-name').fill(`E2E edge ${stamp}`);
@@ -371,12 +372,23 @@ async function admin(page) {
     if (!/^fcc_[0-9a-f-]{36}\./.test(token ?? '')) throw new Error(`token ${token}`);
     if (shots) await page.screenshot({ path: join(shots, 'collector-token.png') });
     await page.getByRole('button', { name: 'Done' }).click();
-    // A collector calling in with its key and the polling capability.
-    const publicKey = generateKeyPairSync('x25519').publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
-    const hb = await fetch(`${BASE}/api/v1/collector/heartbeat`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ version: 'e2e', hostname: 'edge-box', capabilities: { traps: true, polling: true }, public_key: publicKey }) });
+    // A collector enrolling its keys and calling in with the polling capability, signed as the agent signs (FC-P10-012).
+    const id = /^fcc_([0-9a-f-]{36})\./.exec(token)[1];
+    const collectorCall = (tok, keys, op, body) => { const text = JSON.stringify(body); return fetch(`${BASE}/api/v1/collector/${op}`, { method: 'POST', body: text,
+      headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json', 'fc-signature': signRequest(keys, id, op, text, Date.now()) } }); };
+    const mine = newCollectorKeys(), other = newCollectorKeys();
+    const en = await collectorCall(token, mine, 'enroll', { signing_key: mine.signPublicKey, public_key: mine.publicKey, hostname: 'edge-box' });
+    if (en.status !== 200) throw new Error(`enroll ${en.status} ${await en.text()}`);
+    const hb = await collectorCall(token, mine, 'heartbeat', { version: 'e2e', hostname: 'edge-box', capabilities: { traps: true, polling: true } });
     if (hb.status !== 200) throw new Error(`heartbeat ${hb.status}`);
+    // The same token with another key (a stolen token): refused, and the page says so.
+    const thief = await collectorCall(token, other, 'enroll', { signing_key: other.signPublicKey, public_key: other.publicKey, hostname: 'elsewhere' });
+    if (thief.status !== 409) throw new Error(`another key got ${thief.status}`);
     await page.reload(); await settle(page);
-    await page.getByRole('row', { name: new RegExp(`E2E edge ${stamp}.*Connected.*traps, polling.*edge-box`) }).waitFor({ timeout: 5000 });
+    const row = page.getByRole('row', { name: new RegExp(`E2E edge ${stamp}.*Connected.*traps, polling.*edge-box`) });
+    await row.waitFor({ timeout: 5000 });
+    for (const want of [keyFingerprint(mine.signPublicKey), 'Another key refused', keyFingerprint(other.signPublicKey)]) if (!(await row.textContent()).includes(want)) throw new Error(`row lacks ${want}`);
+    if (shots) await page.screenshot({ path: join(shots, 'collector-keys.png') });
     if (olt) {
       await page.goto(`${BASE}/olts/${olt.id}`); await settle(page);
       await page.getByRole('button', { name: 'Collector', exact: true }).click();
@@ -386,11 +398,19 @@ async function admin(page) {
       await page.locator('.drawer-foot').getByRole('button', { name: 'Cancel' }).click();
     }
     await page.goto(`${BASE}/admin/collectors`); await settle(page);
+    // A new token forgets the enrolled key, and the old token stops working.
+    await page.getByRole('button', { name: `New token for E2E edge ${stamp}` }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Issue token' }).click();
+    const token2 = await page.locator('.secret-row code').textContent({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('row', { name: new RegExp(`E2E edge ${stamp}.*Not yet connected.*Not enrolled yet`) }).waitFor({ timeout: 5000 });
+    if ((await collectorCall(token, mine, 'heartbeat', {})).status !== 401) throw new Error('the old token still works');
+    if ((await collectorCall(token2, other, 'enroll', { signing_key: other.signPublicKey, public_key: other.publicKey })).status !== 200) throw new Error('the new token does not enroll a new key');
     await page.getByRole('button', { name: `Revoke E2E edge ${stamp}` }).click();
     await page.getByRole('dialog').getByRole('textbox').fill(`E2E edge ${stamp}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click();
     await page.waitForTimeout(800);
-    const hb2 = await fetch(`${BASE}/api/v1/collector/heartbeat`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
+    const hb2 = await collectorCall(token2, other, 'heartbeat', {});
     if (hb2.status !== 401) throw new Error(`revoked collector still answers ${hb2.status}`);
   });
   await step('drawer: typing straight into a later field keeps focus there', async () => {

@@ -2,7 +2,7 @@
 // realtime invalidation map and URL search sanitising. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, dbm, duration, jobKind, num, onuState, signalLevel, SIGNAL, SEVERITY, initials } from '../src/lib/format.ts';
+import { ago, dbm, duration, jobKind, num, onuModel, onuState, signalLevel, SIGNAL, SEVERITY, initials } from '../src/lib/format.ts';
 import { qs } from '../src/lib/api.ts';
 
 test('numbers use a true minus sign and units', () => {
@@ -50,4 +50,10 @@ test('job kinds read as words; initials', () => {
 test('query strings drop empty values', () => {
   assert.equal(qs({ a: 'x', b: undefined, c: '', d: 0, e: null, f: false }), '?a=x&d=0&f=false');
   assert.equal(qs({}), '');
+});
+
+test('onuModel: the catalogue model (an object in the API), else the reported equipment id', () => {
+  assert.equal(onuModel({ model: { model: 'HG8310M' }, equipment_id: 'EG8145V5' }), 'HG8310M');
+  assert.equal(onuModel({ model: null, equipment_id: 'EG8145V5' }), 'EG8145V5');
+  assert.equal(onuModel({ model: null, equipment_id: null }), null);
 });

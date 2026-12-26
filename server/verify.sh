@@ -31,7 +31,7 @@ npx tsc -p .
 node build.mjs
 
 PW=$(node -e "console.log(require('crypto').randomBytes(12).toString('hex'))")
-admin_psql -c "DROP DATABASE IF EXISTS fc_verify_unit" -c "DROP DATABASE IF EXISTS fc_verify_e2e" -c "DROP ROLE IF EXISTS fc_verify"
+admin_psql -c "DROP DATABASE IF EXISTS fc_verify_unit" -c "DROP DATABASE IF EXISTS fc_verify_e2e" -c "DROP DATABASE IF EXISTS fc_verify_chart" -c "DROP ROLE IF EXISTS fc_verify"
 admin_psql -c "CREATE ROLE fc_verify LOGIN PASSWORD '$PW' NOSUPERUSER NOCREATEDB NOCREATEROLE"
 admin_psql -c "CREATE DATABASE fc_verify_unit OWNER fc_verify" -c "CREATE DATABASE fc_verify_e2e OWNER fc_verify"
 FC_TEST_DATABASE_URL="postgres://fc_verify:$PW@localhost/fc_verify_unit" node --test --test-concurrency=1 "test/**/*.test.ts"
@@ -82,10 +82,13 @@ if [[ "${FC_VERIFY_HELM:-1}" == 1 ]] && "$HELM" version >/dev/null 2>&1; then
   "$HELM" lint deploy/helm/fibercore --set secrets.databaseUrl=postgres://x@db/x --set secrets.masterKey=x
   "$HELM" lint deploy/helm/fibercore-collector --set coreUrl=https://noc.example.net --set token.value=x
   if kubeconform -v >/dev/null 2>&1; then
+    printf '{"k":1}' > "$WORK/collector-key.json"
     { "$HELM" template fc deploy/helm/fibercore --kube-version 1.29.0 --set secrets.existingSecret=s --set secrets.keys.metricsToken=m \
         --set ingress.enabled=true --set traps.enabled=true --set networkPolicy.enabled=true --set autoscaling.api.enabled=true --set serviceMonitor.enabled=true
       echo "---"
       "$HELM" template c deploy/helm/fibercore-collector --kube-version 1.29.0 --set coreUrl=https://noc.example.net --set token.existingSecret=t --set networkPolicy.enabled=true
+      echo "---"
+      "$HELM" template k deploy/helm/fibercore-collector --kube-version 1.29.0 --set coreUrl=https://noc.example.net --set token.value=t --set-file collectorKey.value="$WORK/collector-key.json"
     } | kubeconform -strict -summary -kubernetes-version 1.29.0 -schema-location default \
         -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
   else echo "  kubeconform not installed: schema validation skipped"; fi

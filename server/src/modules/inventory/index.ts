@@ -7,7 +7,7 @@
  */
 import type { FcModule } from '../../platform/modules.ts';
 import { Cursors } from '../../platform/pagination.ts';
-import { credentialRoutes } from './credentials.ts';
+import { credentialRoutes, SEALED_CREDENTIALS } from './credentials.ts';
 import { modelRoutes, syncBuiltinModels } from './models.ts';
 import { oltRoutes } from './olts.ts';
 import { onuRoutes } from './onus.ts';
@@ -23,6 +23,7 @@ export { deviceHostProblem } from './olts.ts';
 
 export const inventoryModule: FcModule = {
   name: 'inventory',
+  sealed: { columns: [SEALED_CREDENTIALS] },
   async register(ctx) {
     const master = ctx.cfg.masterKey!;
     await syncBuiltinModels(ctx.db);

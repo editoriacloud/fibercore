@@ -12,6 +12,7 @@
 import { availableParallelism } from 'node:os';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { Keyring, parseCollectorKeys } from './crypto.ts';
 
 export const ROLES = ['api', 'worker', 'poller', 'scheduler', 'collector'] as const;
 export type Role = (typeof ROLES)[number];
@@ -38,7 +39,8 @@ export interface Config {
   /** API processes sharing the port (FC-P10-008); 1 = this process serves the API itself. */
   readonly apiProcesses: number;
   readonly redisUrl: string | null;
-  readonly masterKey: Buffer | null;
+  /** FC_MASTER_KEY seals; FC_MASTER_KEY_PREVIOUS keys only open (rotation, FC-P10-013). */
+  readonly masterKey: Keyring | null;
   readonly publicUrl: string | null;
   readonly migrateOnStart: boolean;
   readonly shutdownTimeoutMs: number;
@@ -46,7 +48,7 @@ export interface Config {
   readonly trustProxy: boolean;
   readonly metricsToken: string | null;
   readonly dataDir: string;
-  readonly collector: { readonly coreUrl: string | null; readonly token: string | null };
+  readonly collector: { readonly coreUrl: string | null; readonly token: string | null; readonly key: string | null };
   readonly testRoutes: boolean;
   /** SNMP trap receiver (poller role): UDP port, 0 = off; bind address. */
   readonly traps: { readonly port: number; readonly host: string };
@@ -54,6 +56,22 @@ export interface Config {
   readonly backups: { readonly configHours: number; readonly dbHours: number; readonly dbKeep: number };
   /** Optional map background for the web UI: an XYZ tile URL template ({z}/{x}/{y}) and its attribution. Null = no tiles, markers only. */
   readonly map: { readonly tileUrl: string | null; readonly attribution: string | null };
+}
+
+const key32 = (v: string) => { const b = Buffer.from(v, 'base64'); return b.length === 32 && b.toString('base64').replace(/=+$/, '') === v.replace(/=+$/, '') ? b : null; };
+
+/** FC_MASTER_KEY seals and opens; FC_MASTER_KEY_PREVIOUS (comma or line separated) only opens: a rotation in progress (FC-P10-013). */
+export function masterKeys(current: string | null, previous: string | null): { keys: Keyring | null; problems: string[] } {
+  const problems: string[] = [];
+  const cur = current ? key32(current) : null;
+  if (!current) problems.push('FC_MASTER_KEY (or FC_MASTER_KEY_FILE) is required: 32 random bytes, base64. Generate one with: node server.js keygen');
+  else if (!cur) problems.push('FC_MASTER_KEY must be exactly 32 bytes encoded as base64 (44 characters).');
+  const prev: Buffer[] = [];
+  for (const v of (previous ?? '').split(/[\s,]+/).filter(Boolean)) {
+    const b = key32(v);
+    if (b) prev.push(b); else { problems.push('FC_MASTER_KEY_PREVIOUS must list 32-byte base64 keys, separated by commas or new lines.'); break; }
+  }
+  return { keys: cur && !problems.length ? new Keyring(cur, prev) : null, problems };
 }
 
 /** Per-tier defaults (FC-P7-001 §4). Explicit variables always win. */
@@ -194,15 +212,11 @@ export function loadConfig(opts: LoadOptions): Config {
   const databaseSessionUrl = secret('DATABASE_SESSION_URL');
   if (databaseSessionUrl && !/^postgres(ql)?:\/\//.test(databaseSessionUrl)) problems.push('DATABASE_SESSION_URL must start with postgres:// or postgresql://.');
 
-  let masterKey: Buffer | null = null;
-  const mk = secret('FC_MASTER_KEY');
+  let masterKey: Keyring | null = null;
   if (!roles.has('collector')) {
-    if (!mk) problems.push('FC_MASTER_KEY (or FC_MASTER_KEY_FILE) is required: 32 random bytes, base64. Generate one with: node server.js keygen');
-    else {
-      const b = Buffer.from(mk, 'base64');
-      if (b.length !== 32 || b.toString('base64').replace(/=+$/, '') !== mk.replace(/=+$/, '')) problems.push('FC_MASTER_KEY must be exactly 32 bytes encoded as base64 (44 characters).');
-      else masterKey = b;
-    }
+    const m = masterKeys(secret('FC_MASTER_KEY'), secret('FC_MASTER_KEY_PREVIOUS'));
+    problems.push(...m.problems);
+    masterKey = m.keys;
   }
 
   const publicUrl = str('FC_PUBLIC_URL');
@@ -214,7 +228,8 @@ export function loadConfig(opts: LoadOptions): Config {
   const tileUrl = str('FC_MAP_TILE_URL');
   if (tileUrl && !/^https:\/\/[^/{}]+\/.*\{z\}.*\{x\}.*\{y\}/.test(tileUrl)) problems.push('FC_MAP_TILE_URL must be an https:// tile URL template with {z}, {x} and {y}, e.g. https://tile.openstreetmap.org/{z}/{x}/{y}.png.');
 
-  const collector = { coreUrl: str('FC_COLLECTOR_CORE_URL'), token: secret('FC_COLLECTOR_TOKEN') };
+  const collector = { coreUrl: str('FC_COLLECTOR_CORE_URL'), token: secret('FC_COLLECTOR_TOKEN'), key: secret('FC_COLLECTOR_KEY') };
+  if (collector.key) { try { parseCollectorKeys(collector.key); } catch (e) { problems.push(`FC_COLLECTOR_KEY ${(e as Error).message}; make one with: node server.js collector-keygen`); } }
   if (roles.has('collector') && (!collector.coreUrl || !collector.token)) problems.push('FC_ROLE=collector needs FC_COLLECTOR_CORE_URL and FC_COLLECTOR_TOKEN (or FC_COLLECTOR_TOKEN_FILE).');
 
   const dataDirRaw = str('FC_DATA_DIR') ?? 'data';
@@ -278,7 +293,7 @@ export function redacted(cfg: Config): Record<string, unknown> {
     trustProxy: cfg.trustProxy,
     metricsToken: cfg.metricsToken ? '***' : null,
     dataDir: cfg.dataDir,
-    collector: { coreUrl: cfg.collector.coreUrl, token: cfg.collector.token ? '***' : null },
+    collector: { coreUrl: cfg.collector.coreUrl, token: cfg.collector.token ? '***' : null, key: cfg.collector.key ? '***' : null },
     map: cfg.map,
   };
 }

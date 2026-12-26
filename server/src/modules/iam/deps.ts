@@ -1,3 +1,4 @@
+import type { Keyring } from '../../platform/crypto.ts';
 import type { Database } from '../../platform/db.ts';
 import type { Cursors } from '../../platform/pagination.ts';
 import type { AuthService } from './auth.ts';
@@ -14,7 +15,7 @@ export interface IamDeps {
   readonly keys: SigningKeys;
   readonly hasher: Hasher;
   readonly cursors: Cursors;
-  readonly master: Buffer;
+  readonly master: Keyring;
   readonly secureCookies: boolean;
   readonly issuerName: string;
   readonly limits: { readonly loginPerMinute: number };

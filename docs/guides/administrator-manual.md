@@ -92,10 +92,12 @@ Webhooks push events (ONU online/offline, signal low, provisioning finished, ala
 
 ## 6. Remote collectors
 
-**Administration → Collectors** lists the collectors: small FiberCore installations inside your network that forward SNMP traps and reach OLTs the server cannot (they connect out to the server; nothing needs to reach them). It shows whether each is connected, what it can do (traps, polling), its host and version, and when it was last heard from.
+**Administration → Collectors** lists the collectors: small FiberCore installations inside your network that forward SNMP traps and reach OLTs the server cannot (they connect out to the server; nothing needs to reach them). It shows whether each is connected, its **key** (the fingerprint of the key it enrolled), what it can do (traps, polling), its host and version, and when it was last heard from.
 
 - **New collector:** a name (where it runs). The **token** is shown once, with how to start the collector; the server operator installs it ([Deployment guide](deployment-guide.md) §9).
-- **New token** replaces the token (the old one stops at once); on a revoked collector the same button is **Enable** and issues a token. **Revoke** stops it at once.
+- **The key.** On its first connection the collector enrolls a key, and from then on every request it makes is signed with it, so its token alone is not enough ([FC-P10-012](../phase-10/12-collector-keys.md)). Check once that the fingerprint shown matches the one in the collector's log (or the one `collector-keygen` printed).
+- **Another key refused** means something started with this collector's token but a different key. It was refused, and the audit log has a `collector.enroll` entry. If you did not just replace the collector's machine, treat the token as leaked: issue a new one.
+- **New token** replaces the token (the old one stops at once) and forgets the enrolled key: the next collector to start with the new token enrolls its own. Use it when a token may have leaked or the collector moved to a new machine. On a revoked collector the same button is **Enable** and issues a token. **Revoke** stops it at once.
 - To manage an OLT through a collector, choose it under **Reach it through** when adding the OLT, or with **Collector** on the OLT's page. Polls, syncs, backups and provisioning of that OLT then run through it; the commands still appear in the audit log. If the collector is offline or revoked, that OLT's jobs fail at once and say why.
 
 ## 7. Single sign-on

@@ -23,7 +23,7 @@
     "env": {
       "type": "object",
       "additionalProperties": { "type": ["string", "number", "boolean"] },
-      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$", "not": { "enum": ["FC_ROLE", "DATABASE_URL", "FC_MASTER_KEY", "DATABASE_SESSION_URL", "FC_METRICS_TOKEN", "FC_MIGRATE_ON_START", "PORT"] } }
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$", "not": { "enum": ["FC_ROLE", "DATABASE_URL", "FC_MASTER_KEY", "FC_MASTER_KEY_PREVIOUS", "DATABASE_SESSION_URL", "FC_METRICS_TOKEN", "FC_MIGRATE_ON_START", "PORT"] } }
     },
     "secrets": {
       "type": "object",
@@ -34,12 +34,14 @@
           "properties": {
             "databaseUrl": { "type": "string" },
             "masterKey": { "type": "string" },
+            "masterKeyPrevious": { "type": "string" },
             "databaseSessionUrl": { "type": "string" },
             "metricsToken": { "type": "string" }
           }
         },
         "databaseUrl": { "type": "string", "pattern": "^(|postgres(ql)?://.+)$" },
         "masterKey": { "type": "string" },
+        "masterKeyPrevious": { "type": "string" },
         "databaseSessionUrl": { "type": "string", "pattern": "^(|postgres(ql)?://.+)$" },
         "metricsToken": { "type": "string" }
       }

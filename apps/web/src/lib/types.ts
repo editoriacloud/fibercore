@@ -15,13 +15,19 @@ export interface Collector {
   id: string; name: string; site_id: string | null; status: 'pending_enrollment' | 'connected' | 'disconnected' | 'revoked';
   software_version: string | null; hostname: string | null; last_ip: string | null; last_seen_at: string | null;
   capabilities: { traps?: boolean; polling?: boolean }; stats: Record<string, unknown>; created_at: string; revoked_at: string | null;
+  /** The enrolled signing key (FC-P10-012), and the last other key refused for this collector's token. */
+  key_fingerprint: string | null; enrolled_at: string | null; key_rejected_at: string | null; key_rejected_fingerprint: string | null;
 }
 
 export interface OnuLatest { onu_rx_dbm?: number | null; olt_rx_dbm?: number | null; onu_tx_dbm?: number | null; temperature_c?: number | null; distance_m?: number | null; signal_level?: string | null; measured_at?: string | null }
 
+export interface OnuModelRef { id: string; vendor: string; model: string; device_type: string }
+
 export interface Onu {
   id: string; olt_id: string; olt_name: string; pon_port_id: string; pon_port_name: string; onu_index: number;
-  serial_number: string | null; mac_address: string | null; model: string | null; vendor_code: string | null; equipment_id: string | null; firmware_version: string | null;
+  serial_number: string | null; mac_address: string | null;
+  /** The catalogue model the ONU matched (by serial prefix or as set), or null. */
+  model: OnuModelRef | null; vendor_code: string | null; equipment_id: string | null; firmware_version: string | null;
   description: string | null; external_ref: string | null; address: string | null;
   admin_state: string; oper_state: string; oper_state_changed_at: string | null; last_down_cause: string | null; last_online_at: string | null; last_offline_at: string | null;
   management_mode: string; provisioning_status: string; tags: string[]; created_at: string; updated_at: string; version: number;

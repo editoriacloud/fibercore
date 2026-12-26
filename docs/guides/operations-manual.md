@@ -23,8 +23,11 @@ Every command is run with the same `server.js` and reads the same configuration 
 | `node server.js selftest` | Check the bundled SSH and SNMP transports and the encryption, then exit |
 | `node server.js health` | Exit 0 if `/health/live` answers (used by container health checks) |
 | `node server.js keygen` | Print a new random `FC_MASTER_KEY` |
+| `node server.js rotate-key` | Re-wrap every stored secret and backup header under `FC_MASTER_KEY`, opening them with `FC_MASTER_KEY_PREVIOUS` (§4.5). Safe to run while FiberCore runs and to run again. Exit 1 while anything remains |
+| `node server.js key-status [--check] [--json]` | Show which master key wraps how many values, per table and for the backups. With `--check`, exit 1 while anything is under another key |
 | `node server.js setup-token` | Print the first-run setup token (only useful before the first administrator exists) |
 | `node server.js reset-password <email>` | Set a temporary password for a user, unlock the account and end their sessions |
+| `node server.js collector-keygen` | Print a new remote-collector key as JSON (for `FC_COLLECTOR_KEY_FILE`, e.g. a Kubernetes Secret) and its fingerprint on standard error. Needs no configuration |
 | `node server.js sso-disable <key>` | Turn off a single sign-on provider (when it is broken and enforced), so its users can sign in with a password again |
 | `node server.js audit-verify [tenant-slug]` | Seal pending audit entries, then check every tenant's audit hash chain. Exit 1 on any problem |
 | `node server.js backup [--dir DIR] [--keep N] [--without-telemetry]` | Write an encrypted database dump (needs `pg_dump`) |
@@ -52,7 +55,7 @@ Metrics exported in this release:
 | `fc_http_requests_total` | Requests served |
 | `fc_db_pool_connections{state}` | Pool total / idle / waiting. "waiting" above 0 for long means the pool is too small (`DATABASE_POOL_MAX`) or queries are slow |
 | `fc_db_prepared_statements`, `fc_db_parameterised_queries_total{prepared}` | Prepared statements in use (at most 500 per process) and parameterised queries run prepared or not. Most should run prepared; a high `prepared="false"` share means `DATABASE_PREPARE` is off or many one-off queries |
-| `fc_collector_relay_calls_total`, `fc_collector_relay_failures_total`, `fc_collector_relay_timeouts_total`, `fc_collector_relay_sessions_total`, `fc_collector_calls_served_total`, `fc_collector_long_polls` | Device commands sent through remote collectors (in the worker), how many failed or timed out, the sessions opened, the calls handed to collectors and the collectors waiting (in the API). Timeouts rising mean a collector is overloaded or its link is poor |
+| `fc_collector_relay_calls_total`, `fc_collector_relay_failures_total`, `fc_collector_relay_timeouts_total`, `fc_collector_relay_sessions_total`, `fc_collector_calls_served_total`, `fc_collector_long_polls`, `fc_collector_auth_failures_total` | Device commands sent through remote collectors (in the worker), how many failed or timed out, the sessions opened, the calls handed to collectors and the collectors waiting (in the API). Timeouts rising mean a collector is overloaded or its link is poor |
 | `fc_cluster_processes`, `fc_cluster_restarts_total` | With `FC_API_PROCESSES` above 1: the processes the supervisor runs, and how often one died and was restarted. Every other metric then carries a `process` label (`api:0`, `api:1`, …, `jobs`, `supervisor`). Restarts that keep rising mean a process is crashing: check the log for its `child` |
 | `fc_snmp_traps_total{outcome}` | Traps received, by outcome |
 | `fc_webhook_attempts_total` | Webhook deliveries |
@@ -95,7 +98,7 @@ Separate from the database backups: FiberCore saves each OLT's running configura
 ### 4.1 Same server or a new server with FiberCore
 
 1. Stop **all** FiberCore processes (every role, every host).
-2. Make sure `FC_MASTER_KEY` is the key the backup was made with.
+2. Make sure `FC_MASTER_KEY` is the key the backup was made with, or list that key in `FC_MASTER_KEY_PREVIOUS` (then run `rotate-key` after starting).
 3. `node server.js restore /path/to/backup.dump.enc --yes`
 4. Start FiberCore. Migrations bring an older backup up to the running version.
 5. Run `node server.js audit-verify` to confirm the audit chains are intact.
@@ -113,7 +116,20 @@ Restore a backup into a scratch database once a month (`DATABASE_URL` pointing a
 
 ### 4.4 Lost master key
 
-The database still restores, and everything works except what was encrypted: OLT passwords and SNMP communities, webhook secrets, TOTP secrets. Set a new key, then re-enter each OLT's credentials (OLT → Edit), rotate each webhook's secret, and ask users with two-step sign-in to set it up again (an administrator can reset it). Encrypted backups made with the old key cannot be read.
+The database still restores, and everything works except what was encrypted: OLT passwords and SNMP communities, webhook secrets, TOTP secrets. Set a new key, then re-enter each OLT's credentials (OLT → Edit), rotate each webhook's secret, and ask users with two-step sign-in to set it up again (an administrator can reset it). Encrypted backups made with the old key cannot be read. (While you still have the old key, rotate instead: §4.5.)
+
+### 4.5 Rotating the master key
+
+Rotation replaces the master key without re-entering any secret: only the wrapped data keys change (FC-P10-013).
+
+1. `node server.js keygen`, and store the new key next to the old one.
+2. **Several hosts or replicas only:** first add the new key as `FC_MASTER_KEY_PREVIOUS` everywhere (the old key stays in `FC_MASTER_KEY`) and restart them all, so every process can open both.
+3. Set `FC_MASTER_KEY` to the new key and `FC_MASTER_KEY_PREVIOUS` to the old one. Restart.
+4. `node server.js rotate-key` (Kubernetes: `kubectl exec deploy/<release>-fibercore-api -- node server.js rotate-key`). It re-wraps the database values and the backup headers in `FC_DATA_DIR/backups`, and writes `system.master_key_rotated` to each tenant's audit trail.
+5. `node server.js key-status --check` must say that every value uses the current key.
+6. Remove `FC_MASTER_KEY_PREVIOUS` and restart.
+
+Keep the old key for as long as you keep backup copies made before step 4 elsewhere. If the old key leaked, also change the OLT passwords and rotate the webhook secrets: rotation protects new copies of the database, not the ones already taken.
 
 ## 5. Upgrades
 
@@ -122,7 +138,7 @@ The database still restores, and everything works except what was encrypted: OLT
 3. Restart. Migrations run at start under an advisory lock; with several processes, one migrates and the others wait.
 4. Check `/health/ready`, sign in, open the Jobs page.
 
-Migrations only add (expand/contract), so the previous version still runs on the new schema: rolling restarts are safe, and **rolling back means deploying the previous release** — the schema is never rolled back. A migration that was already applied must never be edited; the server refuses to start if a checksum changes.
+Migrations only add (expand/contract), or drop columns no released code reads, so the previous version still runs on the new schema: rolling restarts are safe, and **rolling back means deploying the previous release** — the schema is never rolled back. A migration that was already applied must never be edited; the server refuses to start if a checksum changes.
 
 For split roles, run `node server.js migrate` once from the pipeline, with `FC_MIGRATE_ON_START=false` on the services. They wait (up to 10 minutes) until the schema they need is there, so the order does not matter. On Kubernetes the Helm chart does this for you: `helm upgrade` runs the migration Job first (deployment guide §8).
 
@@ -161,6 +177,8 @@ Several processes need no extra infrastructure: jobs and poll assignments are le
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | Exits at start with code 78 | Configuration | Read the listed problems; `node server.js config` |
+| `rotate-key` reports values FAILED with "no master key with id …" | They were sealed with a key that is in neither `FC_MASTER_KEY` nor `FC_MASTER_KEY_PREVIOUS` (often a restored older backup) | Add that key to `FC_MASTER_KEY_PREVIOUS` and run it again; if the key is lost, re-enter those secrets (§4.4) |
+| `key-status` lists a column "no module declares" | A sealed column holds values the rotation cannot reach | Report it as a bug; keep the old key until it is fixed |
 | "PostgreSQL 15 or newer is required" | Old database server | Upgrade, or use an external PostgreSQL in `DATABASE_URL` |
 | "superuser" refused | App connects as a superuser | Create a normal owner role (deployment guide §6) |
 | "applied migration … changed" | A migration file was edited | Restore the original file; add a new migration instead |
@@ -169,6 +187,9 @@ Several processes need no extra infrastructure: jobs and poll assignments are le
 | OLT "unreachable" | Firewall, wrong credentials, SSH host key changed | Jobs page → the failed sync job shows the error. For `host_key_mismatch`, confirm the OLT really changed (e.g. a board swap), then clear the stored key (`DELETE /api/v1/olts/{id}/ssh-host-key`) and sync again |
 | No traps arrive | UDP 162 not open, wrong trap destination on the OLT, cPanel | Check `fc_snmp_traps_total`; set `FC_SNMP_TRAP_PORT`; use a collector |
 | Jobs of an OLT fail with "Collector … is offline" | The OLT is reached through a collector that has not called in for 3 minutes | Administration → Collectors shows when it was last heard from. Check the collector's log and its outbound HTTPS to the core. "cannot poll OLTs" means it runs an older release: upgrade it |
+| Jobs fail with "Collector … has not enrolled its key", or the collector logs `HTTP 401` with `no_signature` or `not_enrolled` | A collector of an earlier release, or one that has not started since its token was renewed | Upgrade it to the core's release and restart it; it enrolls at start (FC-P10-012) |
+| The collector logs "the core has another key for this collector" | It lost its key (a new machine, an emptied `FC_DATA_DIR`), or someone else enrolled first with its token | Administration → Collectors → **New token**, and start the collector with the new token. If you did not expect this, treat the old token as leaked |
+| The collector logs `clock_skew` | Its clock is more than 5 minutes off and it could not correct for it | Run NTP on the collector host |
 | "The collector did not answer in time" | Collector overloaded or its link to the core is slow | `fc_collector_relay_timeouts_total`; the collector's `calls_failed` in its heartbeat statistics |
 | Webhook endpoint disabled | Receiver failed for 24 h | Fix the receiver, then re-enable the endpoint in Administration → Webhooks (an event `webhook.disabled` was sent) |
 | A user is locked out | 5 wrong passwords in a row | The lock lasts 1 minute, doubling with each further wrong password up to 60 minutes. To unlock at once, `node server.js reset-password <email>` (sets a temporary password) |

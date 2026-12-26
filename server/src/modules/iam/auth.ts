@@ -11,11 +11,14 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Database, Tx } from '../../platform/db.ts';
 import { Problem } from '../../platform/errors.ts';
-import { open, seal, keyId, type Sealed } from '../../platform/crypto.ts';
+import { type Keyring, type Sealed } from '../../platform/crypto.ts';
 import type { SigningKeys } from './tokens.ts';
 import type { Hasher } from './passwords.ts';
 import { verifyTotp } from './totp.ts';
 import { recordAudit, type Outcome } from '../audit/service.ts';
+
+/** AAD context of the sealed value (crypto.seal); also used by master-key rotation. */
+export const mfaContext = (id: string) => `iam.mfa_factor:${id}`;
 
 export const sha256 = (s: string | Buffer) => createHash('sha256').update(s).digest();
 export const newToken = () => randomBytes(32).toString('base64url');
@@ -41,12 +44,12 @@ export class AuthService {
   private readonly db: Database;
   private readonly keys: SigningKeys;
   private readonly hasher: Hasher;
-  private readonly master: Buffer;
+  private readonly master: Keyring;
   readonly refreshTtlDays: number;
   /** Parallel refreshes from two tabs within this window are not treated as theft. */
   readonly reuseGraceS: number;
 
-  constructor(db: Database, keys: SigningKeys, hasher: Hasher, master: Buffer, o: { refreshTtlDays?: number; reuseGraceS?: number } = {}) {
+  constructor(db: Database, keys: SigningKeys, hasher: Hasher, master: Keyring, o: { refreshTtlDays?: number; reuseGraceS?: number } = {}) {
     this.db = db; this.keys = keys; this.hasher = hasher; this.master = master; this.refreshTtlDays = o.refreshTtlDays ?? 14; this.reuseGraceS = o.reuseGraceS ?? 10;
   }
 
@@ -152,9 +155,9 @@ export class AuthService {
     return Number(r.numAffectedRows ?? 0) === 1;
   }
 
-  sealSecret(secret: string, factorId: string): Buffer { return Buffer.from(JSON.stringify(seal(this.master, secret, `iam.mfa_factor:${factorId}`))); }
+  sealSecret(secret: string, factorId: string): Buffer { return Buffer.from(JSON.stringify(this.master.seal(secret, mfaContext(factorId)))); }
   openSecret(enc: Buffer, factorId: string): string {
-    return open(new Map([[keyId(this.master), this.master]]), JSON.parse(enc.toString()) as Sealed, `iam.mfa_factor:${factorId}`);
+    return this.master.open(JSON.parse(enc.toString()) as Sealed, mfaContext(factorId));
   }
 
   /** New session (one refresh-token family) and its first token pair. */
