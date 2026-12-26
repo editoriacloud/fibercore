@@ -17,7 +17,7 @@ import {
   cmd, description, DriverError, ident, int, serial, vlan, zteName,
   type LifecycleFacet, type SafeCommand, type OnuAction, type OnuConfigSnapshot, type OnuTarget, type Plan, type PlanningContext, type PlanStep, type PonRef, type ProvisionIntent,
 } from '../../../driver-sdk/src/index.ts';
-import { vendorSerial } from '../serial.ts';
+import { vendorSerial } from '../../../driver-sdk/src/index.ts';
 
 export const ZTE_ONU_ID = { min: 1, max: 128 } as const;
 

@@ -20,6 +20,7 @@ Back up `FC_MASTER_KEY` outside the cluster: the chart never generates it.
 | `image.*` | The FiberCore image (`server/deploy/Dockerfile`); the tag defaults to the chart's appVersion |
 | `publicUrl`, `tier`, `trustProxy`, `logLevel`, `env` | Configuration (deployment guide §3); secrets are refused in `env` |
 | `secrets.existingSecret` + `secrets.keys.*` | Your Secret and its key names; or `secrets.databaseUrl`, `secrets.masterKey`, … for a Secret the chart creates and keeps on uninstall. `masterKeyPrevious` only while rotating the master key (operations manual §4.5) |
+| `serviceAccount.*`, `secrets.kms` | An external key store for the master key (deployment guide §10): annotations for EKS IRSA, GKE or AKS Workload Identity, `automountToken` for Vault's Kubernetes sign-in, and the Vault or Azure credential files when there is no workload identity. Defaults: the namespace's default account, no token |
 | `migrations.mode` | `job` (a hook Job before install and upgrade; pods wait for the schema) or `start` (pods migrate themselves; for tools without Helm hooks) |
 | `workloads.<name>` | One Deployment each: `roles`, `replicas`, `apiProcesses`, `workerConcurrency`, `resources`, `env`, scheduling, `dataVolume` |
 | `service`, `ingress` | HTTP; see the affinity note in `values.yaml` for several api pods |

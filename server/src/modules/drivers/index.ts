@@ -3,6 +3,7 @@
  * Telnet / SNMP transports, managed sessions with device-command audit,
  * connection tests, OLT sync jobs and the scheduled sync.
  */
+import { recordCommand, replayCommand, RECORD_HELP, REPLAY_HELP } from './record.ts';
 import { dirname, join, resolve } from 'node:path';
 import type { FcModule } from '../../platform/modules.ts';
 import { enqueue } from '../../platform/jobs.ts';
@@ -34,6 +35,8 @@ export const driversModule: FcModule = {
     });
   },
   commands: {
+    'driver-record': { noDatabase: true, help: RECORD_HELP, run: (_ctx, args) => recordCommand(args) },
+    'driver-replay': { noDatabase: true, help: REPLAY_HELP, run: (_ctx, args) => replayCommand(args) },
     'simulate-olt': {
       noDatabase: true,
       help: 'Run a simulated OLT on SSH (and Telnet) for trying FiberCore without hardware: simulate-olt [--vendor huawei|zte] [--ssh-port 2222] [--telnet-port 2323] [--host 127.0.0.1] [--user admin] [--password admin] [--onus N] [--olts N] [--chaos] [--key-dir DIR] [--new-host-key]. --vendor zte runs a ZTE ZXA10 C320 instead of a Huawei MA5800. --onus adds N ONUs (a few LOS, offline or weak) and 4 waiting for authorization; --olts runs N OLTs on consecutive ports from --ssh-port (and --telnet-port), with serial numbers unique across them, for load tests; --chaos changes one ONU\'s state on each OLT every 15 s. The SSH host key is kept per port in FC_DATA_DIR/simulator (or --key-dir), so a restarted simulator is the same device; --new-host-key replaces it, as after a controller swap.',

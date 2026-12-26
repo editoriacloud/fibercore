@@ -1,0 +1,2504 @@
+{
+  "format": 1,
+  "recorded_at": "2026-12-26T18:32:28.544Z",
+  "tool": "fibercore 0.0.0-dev",
+  "source": {
+    "kind": "simulator",
+    "driver": {
+      "id": "@fibercore/driver-huawei",
+      "version": "0.5.0"
+    },
+    "family": "ma5800",
+    "model": "MA5800-X7",
+    "firmware": "MA5800V100R019C10",
+    "device_id": null,
+    "transport": "ssh",
+    "note": "FiberCore Huawei simulator"
+  },
+  "settings": {},
+  "facts": {
+    "cli_banner": "\r\nHuawei Integrated Access Software (MA5800).\r\nCopyright(C) Huawei Technologies Co., Ltd. 2002-2020. All rights reserved.\r\n\r\nJN1144-GJA>"
+  },
+  "cli": [
+    {
+      "mode": "privileged",
+      "command": "display version",
+      "output": "Huawei Integrated Access Software (MA5800).\nCopyright(C) Huawei Technologies Co., Ltd. 2002-2020. All rights reserved.\n  -------------------------------------------------------------------------\n  VERSION : MA5800V100R019C10\n  PATCH   : SPC200\n  PRODUCT : MA5800-X7\n  Uptime is 12 day(s), 3 hour(s), 4 minute(s), 5 second(s)\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display version",
+      "output": "Huawei Integrated Access Software (MA5800).\nCopyright(C) Huawei Technologies Co., Ltd. 2002-2020. All rights reserved.\n  -------------------------------------------------------------------------\n  VERSION : MA5800V100R019C10\n  PATCH   : SPC200\n  PRODUCT : MA5800-X7\n  Uptime is 12 day(s), 3 hour(s), 4 minute(s), 5 second(s)\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0",
+      "output": "  -------------------------------------------------------------------------\n  SlotID  BoardName  Status          SubType0 SubType1    Online/Offline\n  -------------------------------------------------------------------------\n  0\n  1       H901GPHF   Normal          \n  2       H901GPHF   Normal          \n  3       H901XSHF   Failed          \n  4\n  5\n  6\n  7\n  8       H901MPLA   Active_normal   \n  9       H901MPLA   Standby_normal  \n  10      H901PILA   Normal          \n  11\n  12      H901NXED   Normal          \n  13\n  14\n  15\n  16\n  17\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/1",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901GPHF\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  GPON       Online       0                 20                In port\n     1  GPON       Online       0                 20                In port\n     2  GPON       Online       0                 20                In port\n     3  GPON       Online       0                 20                In port\n     4  GPON       Online       0                 20                In port\n     5  GPON       Online       0                 20                In port\n     6  GPON       Online       0                 20                In port\n     7  GPON       Online       0                 20                In port\n     8  GPON       Online       0                 20                In port\n     9  GPON       Online       0                 20                In port\n    10  GPON       Online       0                 20                In port\n    11  GPON       Online       0                 20                In port\n    12  GPON       Online       0                 20                In port\n    13  GPON       Online       0                 20                In port\n    14  GPON       Online       0                 20                In port\n    15  GPON       Online       0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/2",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901GPHF\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  GPON       Online       0                 20                In port\n     1  GPON       Online       0                 20                In port\n     2  GPON       Online       0                 20                In port\n     3  GPON       Online       0                 20                In port\n     4  GPON       Online       0                 20                In port\n     5  GPON       Online       0                 20                In port\n     6  GPON       Online       0                 20                In port\n     7  GPON       Online       0                 20                In port\n     8  GPON       Online       0                 20                In port\n     9  GPON       Online       0                 20                In port\n    10  GPON       Online       0                 20                In port\n    11  GPON       Online       0                 20                In port\n    12  GPON       Online       0                 20                In port\n    13  GPON       Online       0                 20                In port\n    14  GPON       Online       0                 20                In port\n    15  GPON       Online       0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/12",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901NXED\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  10GE       Up           0                 20                In port\n     1  10GE       Up           0                 20                In port\n     2  GE         Down         0                 20                In port\n     3  GE         Down         0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display version",
+      "output": "Huawei Integrated Access Software (MA5800).\nCopyright(C) Huawei Technologies Co., Ltd. 2002-2020. All rights reserved.\n  -------------------------------------------------------------------------\n  VERSION : MA5800V100R019C10\n  PATCH   : SPC200\n  PRODUCT : MA5800-X7\n  Uptime is 12 day(s), 3 hour(s), 4 minute(s), 5 second(s)\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0",
+      "output": "  -------------------------------------------------------------------------\n  SlotID  BoardName  Status          SubType0 SubType1    Online/Offline\n  -------------------------------------------------------------------------\n  0\n  1       H901GPHF   Normal          \n  2       H901GPHF   Normal          \n  3       H901XSHF   Failed          \n  4\n  5\n  6\n  7\n  8       H901MPLA   Active_normal   \n  9       H901MPLA   Standby_normal  \n  10      H901PILA   Normal          \n  11\n  12      H901NXED   Normal          \n  13\n  14\n  15\n  16\n  17\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/1",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901GPHF\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  GPON       Online       0                 20                In port\n     1  GPON       Online       0                 20                In port\n     2  GPON       Online       0                 20                In port\n     3  GPON       Online       0                 20                In port\n     4  GPON       Online       0                 20                In port\n     5  GPON       Online       0                 20                In port\n     6  GPON       Online       0                 20                In port\n     7  GPON       Online       0                 20                In port\n     8  GPON       Online       0                 20                In port\n     9  GPON       Online       0                 20                In port\n    10  GPON       Online       0                 20                In port\n    11  GPON       Online       0                 20                In port\n    12  GPON       Online       0                 20                In port\n    13  GPON       Online       0                 20                In port\n    14  GPON       Online       0                 20                In port\n    15  GPON       Online       0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/2",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901GPHF\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  GPON       Online       0                 20                In port\n     1  GPON       Online       0                 20                In port\n     2  GPON       Online       0                 20                In port\n     3  GPON       Online       0                 20                In port\n     4  GPON       Online       0                 20                In port\n     5  GPON       Online       0                 20                In port\n     6  GPON       Online       0                 20                In port\n     7  GPON       Online       0                 20                In port\n     8  GPON       Online       0                 20                In port\n     9  GPON       Online       0                 20                In port\n    10  GPON       Online       0                 20                In port\n    11  GPON       Online       0                 20                In port\n    12  GPON       Online       0                 20                In port\n    13  GPON       Online       0                 20                In port\n    14  GPON       Online       0                 20                In port\n    15  GPON       Online       0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/12",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901NXED\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  10GE       Up           0                 20                In port\n     1  10GE       Up           0                 20                In port\n     2  GE         Down         0                 20                In port\n     3  GE         Down         0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display version",
+      "output": "Huawei Integrated Access Software (MA5800).\nCopyright(C) Huawei Technologies Co., Ltd. 2002-2020. All rights reserved.\n  -------------------------------------------------------------------------\n  VERSION : MA5800V100R019C10\n  PATCH   : SPC200\n  PRODUCT : MA5800-X7\n  Uptime is 12 day(s), 3 hour(s), 4 minute(s), 5 second(s)\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0",
+      "output": "  -------------------------------------------------------------------------\n  SlotID  BoardName  Status          SubType0 SubType1    Online/Offline\n  -------------------------------------------------------------------------\n  0\n  1       H901GPHF   Normal          \n  2       H901GPHF   Normal          \n  3       H901XSHF   Failed          \n  4\n  5\n  6\n  7\n  8       H901MPLA   Active_normal   \n  9       H901MPLA   Standby_normal  \n  10      H901PILA   Normal          \n  11\n  12      H901NXED   Normal          \n  13\n  14\n  15\n  16\n  17\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/1",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901GPHF\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  GPON       Online       0                 20                In port\n     1  GPON       Online       0                 20                In port\n     2  GPON       Online       0                 20                In port\n     3  GPON       Online       0                 20                In port\n     4  GPON       Online       0                 20                In port\n     5  GPON       Online       0                 20                In port\n     6  GPON       Online       0                 20                In port\n     7  GPON       Online       0                 20                In port\n     8  GPON       Online       0                 20                In port\n     9  GPON       Online       0                 20                In port\n    10  GPON       Online       0                 20                In port\n    11  GPON       Online       0                 20                In port\n    12  GPON       Online       0                 20                In port\n    13  GPON       Online       0                 20                In port\n    14  GPON       Online       0                 20                In port\n    15  GPON       Online       0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/2",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901GPHF\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  GPON       Online       0                 20                In port\n     1  GPON       Online       0                 20                In port\n     2  GPON       Online       0                 20                In port\n     3  GPON       Online       0                 20                In port\n     4  GPON       Online       0                 20                In port\n     5  GPON       Online       0                 20                In port\n     6  GPON       Online       0                 20                In port\n     7  GPON       Online       0                 20                In port\n     8  GPON       Online       0                 20                In port\n     9  GPON       Online       0                 20                In port\n    10  GPON       Online       0                 20                In port\n    11  GPON       Online       0                 20                In port\n    12  GPON       Online       0                 20                In port\n    13  GPON       Online       0                 20                In port\n    14  GPON       Online       0                 20                In port\n    15  GPON       Online       0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display board 0/12",
+      "output": "  -------------------------------------------------------------------------\n  Board Name        : H901NXED\n  Board Status      : Normal\n  -------------------------------------------------------------------------\n  Port  Port Type  Port Status  Min Distance(km)  Max Distance(km)  Optical-module status\n  -------------------------------------------------------------------------\n     0  10GE       Up           0                 20                In port\n     1  10GE       Up           0                 20                In port\n     2  GE         Down         0                 20                In port\n     3  GE         Down         0                 20                In port\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 all",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P   ONT         SN         Control     Run      Config   Match    Protect\n          ID                     flag        state    state    state    side\n  -------------------------------------------------------------------------\n  0/ 1/0    0  485754432085ADD3  active      online   normal   match    no\n  0/ 1/0    1  4857544385EC5157  active      offline  normal   match    no\n  0/ 1/1    0  5A54454735B3203E  active      online   normal   match    no\n  0/ 1/0    2  48575443D529BBEE  active      online   normal   match    no\n  0/ 2/0    0  485754433A99761D  active      online   normal   match    no\n  0/ 1/1    1  48575443C7F674FB  active      online   normal   match    no\n  0/ 2/1    0  4857544385E5DE53  active      online   normal   match    no\n  0/ 1/2    0  485754436C87EDA6  active      online   normal   match    no\n  0/ 2/2    0  485754438B38B397  active      online   normal   match    no\n  0/ 1/3    0  48575443CE2CFCA4  active      online   normal   match    no\n  0/ 2/3    0  48575443FCB8FE30  active      online   normal   match    no\n  0/ 1/4    0  485754437B7D0B9C  active      online   normal   match    no\n  0/ 2/4    0  485754432D0C9CA0  active      online   normal   match    no\n  0/ 1/5    0  48575443410B51AB  active      offline  normal   match    no\n  0/ 2/5    0  48575443DA367A73  active      online   normal   match    no\n  0/ 1/6    0  4857544317F2C77B  active      LOS      normal   match    no\n  0/ 2/6    0  4857544390AE2998  active      online   normal   match    no\n  0/ 1/7    0  485754430D3880BA  active      online   normal   match    no\n  0/ 2/7    0  485754438A7C3E8C  active      online   normal   match    no\n  0/ 1/8    0  4857544308AADE61  active      online   normal   match    no\n  0/ 2/8    0  48575443914CE16A  active      online   normal   match    no\n  0/ 1/9    0  48575443AF78A862  active      online   normal   match    no\n  0/ 2/9    0  48575443E0F9FFE1  active      online   normal   match    no\n  -------------------------------------------------------------------------\n  F/S/P   ONT-ID   Description\n  -------------------------------------------------------------------------\n  0/ 1/0       0   Tuie 3562\n  0/ 1/1       0   Uskj 5\n  0/ 1/0       2   Lhsl 4043\n  0/ 2/0       0   Mloj 9391\n  0/ 1/1       1   Kvjt 7652\n  0/ 2/1       0   Hwmp 9560\n  0/ 1/2       0   Cpyq 3763\n  0/ 2/2       0   Owlx 9453\n  0/ 1/3       0   Cgia 0559\n  0/ 2/3       0   Akrf 0676\n  0/ 1/4       0   Plwl 7035\n  0/ 2/4       0   Ahwa 4527\n  0/ 1/5       0   Qwql 7352\n  0/ 2/5       0   Qlqu 4900\n  0/ 1/6       0   Mtzo 7992\n  0/ 2/6       0   Iovj 1085\n  0/ 1/7       0   Ehth 8498\n  0/ 2/7       0   Bxqp 9665\n  0/ 1/8       0   Wnve 5040\n  0/ 2/8       0   Pcis 7459\n  0/ 1/9       0   Hyqm 6066\n  0/ 2/9       0   Fulu 5532\n  -------------------------------------------------------------------------\n  In port 0/ 1/0 , the total of ONTs are: 23, online: 20"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont-lineprofile gpon all",
+      "output": "  -------------------------------------------------------------------------\n  Profile-ID  Profile-name\n  -------------------------------------------------------------------------\n  0           line-profile_default_0\n  10          FTTH_LINE\n  -------------------------------------------------------------------------\n  Total: 2"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont-srvprofile gpon all",
+      "output": "  -------------------------------------------------------------------------\n  Profile-ID  Profile-name\n  -------------------------------------------------------------------------\n  0           srv-profile_default_0\n  10          FTTH_SRV\n  -------------------------------------------------------------------------\n  Total: 2"
+    },
+    {
+      "mode": "privileged",
+      "command": "display service-port all",
+      "output": "  ---------------------------------------------------------------------------\n  INDEX VLAN VLAN     PORT F/ S/ P VPI  VCI   FLOW  FLOW       RX   TX   STATE\n        ID   ATTR     TYPE                    TYPE  PARA\n  ---------------------------------------------------------------------------\n      0  100 common   gpon 0/1 /0  0    1     vlan  100        6    6    up\n  ---------------------------------------------------------------------------\n  Total : 1  (Up/Down :    1/0)"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 all",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P   ONT         SN         Control     Run      Config   Match    Protect\n          ID                     flag        state    state    state    side\n  -------------------------------------------------------------------------\n  0/ 1/0    0  485754432085ADD3  active      online   normal   match    no\n  0/ 1/0    1  4857544385EC5157  active      offline  normal   match    no\n  0/ 1/1    0  5A54454735B3203E  active      online   normal   match    no\n  0/ 1/0    2  48575443D529BBEE  active      online   normal   match    no\n  0/ 2/0    0  485754433A99761D  active      online   normal   match    no\n  0/ 1/1    1  48575443C7F674FB  active      online   normal   match    no\n  0/ 2/1    0  4857544385E5DE53  active      online   normal   match    no\n  0/ 1/2    0  485754436C87EDA6  active      online   normal   match    no\n  0/ 2/2    0  485754438B38B397  active      online   normal   match    no\n  0/ 1/3    0  48575443CE2CFCA4  active      online   normal   match    no\n  0/ 2/3    0  48575443FCB8FE30  active      online   normal   match    no\n  0/ 1/4    0  485754437B7D0B9C  active      online   normal   match    no\n  0/ 2/4    0  485754432D0C9CA0  active      online   normal   match    no\n  0/ 1/5    0  48575443410B51AB  active      offline  normal   match    no\n  0/ 2/5    0  48575443DA367A73  active      online   normal   match    no\n  0/ 1/6    0  4857544317F2C77B  active      LOS      normal   match    no\n  0/ 2/6    0  4857544390AE2998  active      online   normal   match    no\n  0/ 1/7    0  485754430D3880BA  active      online   normal   match    no\n  0/ 2/7    0  485754438A7C3E8C  active      online   normal   match    no\n  0/ 1/8    0  4857544308AADE61  active      online   normal   match    no\n  0/ 2/8    0  48575443914CE16A  active      online   normal   match    no\n  0/ 1/9    0  48575443AF78A862  active      online   normal   match    no\n  0/ 2/9    0  48575443E0F9FFE1  active      online   normal   match    no\n  -------------------------------------------------------------------------\n  F/S/P   ONT-ID   Description\n  -------------------------------------------------------------------------\n  0/ 1/0       0   Tuie 3562\n  0/ 1/1       0   Uskj 5\n  0/ 1/0       2   Lhsl 4043\n  0/ 2/0       0   Mloj 9391\n  0/ 1/1       1   Kvjt 7652\n  0/ 2/1       0   Hwmp 9560\n  0/ 1/2       0   Cpyq 3763\n  0/ 2/2       0   Owlx 9453\n  0/ 1/3       0   Cgia 0559\n  0/ 2/3       0   Akrf 0676\n  0/ 1/4       0   Plwl 7035\n  0/ 2/4       0   Ahwa 4527\n  0/ 1/5       0   Qwql 7352\n  0/ 2/5       0   Qlqu 4900\n  0/ 1/6       0   Mtzo 7992\n  0/ 2/6       0   Iovj 1085\n  0/ 1/7       0   Ehth 8498\n  0/ 2/7       0   Bxqp 9665\n  0/ 1/8       0   Wnve 5040\n  0/ 2/8       0   Pcis 7459\n  0/ 1/9       0   Hyqm 6066\n  0/ 2/9       0   Fulu 5532\n  -------------------------------------------------------------------------\n  In port 0/ 1/0 , the total of ONTs are: 23, online: 20"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont autofind all",
+      "output": "   ----------------------------------------------------------------------------\n   Number              : 1\n   F/S/P               : 0/1/1\n   Ont SN              : 4857544375EB055A (HWTC-75EB055A)\n   Password            : 0x00000000000000000000\n   Loid                : \n   VenderID            : HWTC\n   Ont SoftwareVersion : V5R019C10S125\n   Ont EquipmentID     : EG8145V5\n   ----------------------------------------------------------------------------\n   Number              : 2\n   F/S/P               : 0/2/0\n   Ont SN              : 485754435F13C2FB (HWTC-5F13C2FB)\n   Password            : 0x00000000000000000000\n   Loid                : \n   VenderID            : HWTC\n   Ont SoftwareVersion : V5R020C00S100\n   Ont EquipmentID     : EG8145V5\n   ----------------------------------------------------------------------------\n   Number              : 3\n   F/S/P               : 0/2/1\n   Ont SN              : 48575443CDA2BDAC (HWTC-CDA2BDAC)\n   Password            : 0x00000000000000000000\n   Loid                : \n   VenderID            : HWTC\n   Ont SoftwareVersion : V5R020C00S100\n   Ont EquipmentID     : HG8245H\n   ----------------------------------------------------------------------------\n   Number              : 4\n   F/S/P               : 0/2/2\n   Ont SN              : 485754439BE153AD (HWTC-9BE153AD)\n   Password            : 0x00000000000000000000\n   Loid                : \n   VenderID            : HWTC\n   Ont SoftwareVersion : V5R020C00S100\n   Ont EquipmentID     : EG8141A5\n   ----------------------------------------------------------------------------\n   Number              : 5\n   F/S/P               : 0/2/3\n   Ont SN              : 485754438C2227EE (HWTC-8C2227EE)\n   Password            : 0x00000000000000000000\n   Loid                : \n   VenderID            : HWTC\n   Ont SoftwareVersion : V5R020C00S100\n   Ont EquipmentID     : HG8310M\n   ----------------------------------------------------------------------------\n   The number of GPON autofind ONT is 5"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 1 0 0",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P                   : 0/1/0\n  ONT-ID                  : 0\n  Control flag            : active\n  Run state               : online\n  Config state            : normal\n  SN                      : 485754432085ADD3 (HWTC-2085ADD3)\n  Description             : Tuie 3562\n  Last down cause         : -\n  Line profile name       : FTTH_LINE\n  Service profile name    : FTTH_SRV\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display service-port port 0/1/0 ont 0",
+      "output": "  ---------------------------------------------------------------------------\n  INDEX VLAN VLAN     PORT F/ S/ P VPI  VCI   FLOW  FLOW       RX   TX   STATE\n        ID   ATTR     TYPE                    TYPE  PARA\n  ---------------------------------------------------------------------------\n      0  100 common   gpon 0/1 /0  0    1     vlan  100        6    6    up\n  ---------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 1 0 1",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P                   : 0/1/0\n  ONT-ID                  : 1\n  Control flag            : active\n  Run state               : offline\n  Config state            : normal\n  SN                      : 4857544385EC5157 (HWTC-85EC5157)\n  Description             : \n  Last down cause         : -\n  Line profile name       : FTTH_LINE\n  Service profile name    : FTTH_SRV\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display service-port port 0/1/0 ont 1",
+      "error": {
+        "code": "command_rejected",
+        "message": "device rejected \"display service-port port 0/1/0 ont 1\"",
+        "detail": {
+          "output": "Failure: No service virtual port can be operated"
+        }
+      }
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 1 1 0",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P                   : 0/1/1\n  ONT-ID                  : 0\n  Control flag            : active\n  Run state               : online\n  Config state            : normal\n  SN                      : 5A54454735B3203E (ZTEG-35B3203E)\n  Description             : Uskj 5\n  Last down cause         : -\n  Line profile name       : FTTH_LINE\n  Service profile name    : FTTH_SRV\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display service-port port 0/1/1 ont 0",
+      "error": {
+        "code": "command_rejected",
+        "message": "device rejected \"display service-port port 0/1/1 ont 0\"",
+        "detail": {
+          "output": "Failure: No service virtual port can be operated"
+        }
+      }
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 all",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P   ONT         SN         Control     Run      Config   Match    Protect\n          ID                     flag        state    state    state    side\n  -------------------------------------------------------------------------\n  0/ 1/0    0  485754432085ADD3  active      online   normal   match    no\n  0/ 1/0    1  4857544385EC5157  active      offline  normal   match    no\n  0/ 1/1    0  5A54454735B3203E  active      online   normal   match    no\n  0/ 1/0    2  48575443D529BBEE  active      online   normal   match    no\n  0/ 2/0    0  485754433A99761D  active      online   normal   match    no\n  0/ 1/1    1  48575443C7F674FB  active      online   normal   match    no\n  0/ 2/1    0  4857544385E5DE53  active      online   normal   match    no\n  0/ 1/2    0  485754436C87EDA6  active      online   normal   match    no\n  0/ 2/2    0  485754438B38B397  active      online   normal   match    no\n  0/ 1/3    0  48575443CE2CFCA4  active      online   normal   match    no\n  0/ 2/3    0  48575443FCB8FE30  active      online   normal   match    no\n  0/ 1/4    0  485754437B7D0B9C  active      online   normal   match    no\n  0/ 2/4    0  485754432D0C9CA0  active      online   normal   match    no\n  0/ 1/5    0  48575443410B51AB  active      offline  normal   match    no\n  0/ 2/5    0  48575443DA367A73  active      online   normal   match    no\n  0/ 1/6    0  4857544317F2C77B  active      LOS      normal   match    no\n  0/ 2/6    0  4857544390AE2998  active      online   normal   match    no\n  0/ 1/7    0  485754430D3880BA  active      online   normal   match    no\n  0/ 2/7    0  485754438A7C3E8C  active      online   normal   match    no\n  0/ 1/8    0  4857544308AADE61  active      online   normal   match    no\n  0/ 2/8    0  48575443914CE16A  active      online   normal   match    no\n  0/ 1/9    0  48575443AF78A862  active      online   normal   match    no\n  0/ 2/9    0  48575443E0F9FFE1  active      online   normal   match    no\n  -------------------------------------------------------------------------\n  F/S/P   ONT-ID   Description\n  -------------------------------------------------------------------------\n  0/ 1/0       0   Tuie 3562\n  0/ 1/1       0   Uskj 5\n  0/ 1/0       2   Lhsl 4043\n  0/ 2/0       0   Mloj 9391\n  0/ 1/1       1   Kvjt 7652\n  0/ 2/1       0   Hwmp 9560\n  0/ 1/2       0   Cpyq 3763\n  0/ 2/2       0   Owlx 9453\n  0/ 1/3       0   Cgia 0559\n  0/ 2/3       0   Akrf 0676\n  0/ 1/4       0   Plwl 7035\n  0/ 2/4       0   Ahwa 4527\n  0/ 1/5       0   Qwql 7352\n  0/ 2/5       0   Qlqu 4900\n  0/ 1/6       0   Mtzo 7992\n  0/ 2/6       0   Iovj 1085\n  0/ 1/7       0   Ehth 8498\n  0/ 2/7       0   Bxqp 9665\n  0/ 1/8       0   Wnve 5040\n  0/ 2/8       0   Pcis 7459\n  0/ 1/9       0   Hyqm 6066\n  0/ 2/9       0   Fulu 5532\n  -------------------------------------------------------------------------\n  In port 0/ 1/0 , the total of ONTs are: 23, online: 20"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 1 0 1",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P                   : 0/1/0\n  ONT-ID                  : 1\n  Control flag            : active\n  Run state               : offline\n  Config state            : normal\n  SN                      : 4857544385EC5157 (HWTC-85EC5157)\n  Description             : \n  Last down cause         : -\n  Line profile name       : FTTH_LINE\n  Service profile name    : FTTH_SRV\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 1 5 0",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P                   : 0/1/5\n  ONT-ID                  : 0\n  Control flag            : active\n  Run state               : offline\n  Config state            : normal\n  SN                      : 48575443410B51AB (HWTC-410B51AB)\n  Description             : Qwql 7352\n  Last down cause         : dying-gasp\n  Line profile name       : FTTH_LINE\n  Service profile name    : FTTH_SRV\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display ont info 0 all",
+      "output": "  -------------------------------------------------------------------------\n  F/S/P   ONT         SN         Control     Run      Config   Match    Protect\n          ID                     flag        state    state    state    side\n  -------------------------------------------------------------------------\n  0/ 1/0    0  485754432085ADD3  active      online   normal   match    no\n  0/ 1/0    1  4857544385EC5157  active      offline  normal   match    no\n  0/ 1/1    0  5A54454735B3203E  active      online   normal   match    no\n  0/ 1/0    2  48575443D529BBEE  active      online   normal   match    no\n  0/ 2/0    0  485754433A99761D  active      online   normal   match    no\n  0/ 1/1    1  48575443C7F674FB  active      online   normal   match    no\n  0/ 2/1    0  4857544385E5DE53  active      online   normal   match    no\n  0/ 1/2    0  485754436C87EDA6  active      online   normal   match    no\n  0/ 2/2    0  485754438B38B397  active      online   normal   match    no\n  0/ 1/3    0  48575443CE2CFCA4  active      online   normal   match    no\n  0/ 2/3    0  48575443FCB8FE30  active      online   normal   match    no\n  0/ 1/4    0  485754437B7D0B9C  active      online   normal   match    no\n  0/ 2/4    0  485754432D0C9CA0  active      online   normal   match    no\n  0/ 1/5    0  48575443410B51AB  active      offline  normal   match    no\n  0/ 2/5    0  48575443DA367A73  active      online   normal   match    no\n  0/ 1/6    0  4857544317F2C77B  active      LOS      normal   match    no\n  0/ 2/6    0  4857544390AE2998  active      online   normal   match    no\n  0/ 1/7    0  485754430D3880BA  active      online   normal   match    no\n  0/ 2/7    0  485754438A7C3E8C  active      online   normal   match    no\n  0/ 1/8    0  4857544308AADE61  active      online   normal   match    no\n  0/ 2/8    0  48575443914CE16A  active      online   normal   match    no\n  0/ 1/9    0  48575443AF78A862  active      online   normal   match    no\n  0/ 2/9    0  48575443E0F9FFE1  active      online   normal   match    no\n  -------------------------------------------------------------------------\n  F/S/P   ONT-ID   Description\n  -------------------------------------------------------------------------\n  0/ 1/0       0   Tuie 3562\n  0/ 1/1       0   Uskj 5\n  0/ 1/0       2   Lhsl 4043\n  0/ 2/0       0   Mloj 9391\n  0/ 1/1       1   Kvjt 7652\n  0/ 2/1       0   Hwmp 9560\n  0/ 1/2       0   Cpyq 3763\n  0/ 2/2       0   Owlx 9453\n  0/ 1/3       0   Cgia 0559\n  0/ 2/3       0   Akrf 0676\n  0/ 1/4       0   Plwl 7035\n  0/ 2/4       0   Ahwa 4527\n  0/ 1/5       0   Qwql 7352\n  0/ 2/5       0   Qlqu 4900\n  0/ 1/6       0   Mtzo 7992\n  0/ 2/6       0   Iovj 1085\n  0/ 1/7       0   Ehth 8498\n  0/ 2/7       0   Bxqp 9665\n  0/ 1/8       0   Wnve 5040\n  0/ 2/8       0   Pcis 7459\n  0/ 1/9       0   Hyqm 6066\n  0/ 2/9       0   Fulu 5532\n  -------------------------------------------------------------------------\n  In port 0/ 1/0 , the total of ONTs are: 23, online: 20"
+    },
+    {
+      "mode": "interface gpon 0/1",
+      "command": "display ont optical-info 0 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -18.50    2.13      -20.10      45           3.300    12       1500\n  2    -19.72    2.13      -21.32      45           3.300    12       1574\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/1",
+      "command": "display ont optical-info 1 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -18.50    2.13      -20.10      45           3.300    12       1500\n  1    -19.67    2.13      -21.27      45           3.300    12       1537\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 0 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -22.28    2.13      -23.88      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 1 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -17.16    2.13      -18.76      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/1",
+      "command": "display ont optical-info 2 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -21.39    2.13      -22.99      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 2 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -15.15    2.13      -16.75      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/1",
+      "command": "display ont optical-info 3 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -23.24    2.13      -24.84      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 3 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -27.26    2.13      -28.86      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/1",
+      "command": "display ont optical-info 4 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -24.59    2.13      -26.19      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 4 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -17.71    2.13      -19.31      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 5 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -16.99    2.13      -18.59      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 6 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -21.72    2.13      -23.32      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/1",
+      "command": "display ont optical-info 7 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -16.53    2.13      -18.13      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 7 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -24.10    2.13      -25.70      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/1",
+      "command": "display ont optical-info 8 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -21.19    2.13      -22.79      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 8 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -14.28    2.13      -15.88      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/1",
+      "command": "display ont optical-info 9 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -16.65    2.13      -18.25      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "interface gpon 0/2",
+      "command": "display ont optical-info 9 all",
+      "output": "  -----------------------------------------------------------------------------\n  ONT  Rx Power  Tx Power  OLT Rx ONT  Temperature  Voltage  Current  Distance\n  ID   (dBm)     (dBm)     Power(dBm)  (C)          (V)      (mA)     (m)\n  -----------------------------------------------------------------------------\n  0    -22.06    2.13      -23.66      45           3.300    12       1500\n  -----------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display version",
+      "output": "Huawei Integrated Access Software (MA5800).\nCopyright(C) Huawei Technologies Co., Ltd. 2002-2020. All rights reserved.\n  -------------------------------------------------------------------------\n  VERSION : MA5800V100R019C10\n  PATCH   : SPC200\n  PRODUCT : MA5800-X7\n  Uptime is 12 day(s), 3 hour(s), 4 minute(s), 5 second(s)\n  -------------------------------------------------------------------------"
+    },
+    {
+      "mode": "privileged",
+      "command": "display current-configuration",
+      "output": "[MA5800MA5800V100R019C10: 1798309948]\n#\n[global-config]\n <global-config>\n  sysname JN1144-GJA\n  ont-lineprofile gpon profile-id 10 profile-name \"FTTH_LINE\"\n   tcont 1 dba-profile-id 10\n   gem add 1 eth tcont 1\n   commit\n   quit\n  ont-srvprofile gpon profile-id 10 profile-name \"FTTH_SRV\"\n   ont-port eth adaptive pots adaptive\n   commit\n   quit\n#\n[vlan-config]\n <vlan-config>\n  vlan 100 smart\n  vlan 200 smart\n  vlan 300 smart\n#\n[gpon]\n <gpon-0/1>\n  interface gpon 0/1\n   ont add 0 0 sn-auth \"485754432085ADD3\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Tuie 3562\"\n   ont add 0 1 sn-auth \"4857544385EC5157\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"\"\n   ont add 1 0 sn-auth \"5A54454735B3203E\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Uskj 5\"\n   ont add 0 2 sn-auth \"48575443D529BBEE\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Lhsl 4043\"\n   ont add 1 1 sn-auth \"48575443C7F674FB\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Kvjt 7652\"\n   ont add 2 0 sn-auth \"485754436C87EDA6\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Cpyq 3763\"\n   ont add 3 0 sn-auth \"48575443CE2CFCA4\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Cgia 0559\"\n   ont add 4 0 sn-auth \"485754437B7D0B9C\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Plwl 7035\"\n   ont add 5 0 sn-auth \"48575443410B51AB\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Qwql 7352\"\n   ont add 6 0 sn-auth \"4857544317F2C77B\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Mtzo 7992\"\n   ont add 7 0 sn-auth \"485754430D3880BA\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Ehth 8498\"\n   ont add 8 0 sn-auth \"4857544308AADE61\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Wnve 5040\"\n   ont add 9 0 sn-auth \"48575443AF78A862\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Hyqm 6066\"\n  quit\n <gpon-0/2>\n  interface gpon 0/2\n   ont add 0 0 sn-auth \"485754433A99761D\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Mloj 9391\"\n   ont add 1 0 sn-auth \"4857544385E5DE53\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Hwmp 9560\"\n   ont add 2 0 sn-auth \"485754438B38B397\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Owlx 9453\"\n   ont add 3 0 sn-auth \"48575443FCB8FE30\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Akrf 0676\"\n   ont add 4 0 sn-auth \"485754432D0C9CA0\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Ahwa 4527\"\n   ont add 5 0 sn-auth \"48575443DA367A73\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Qlqu 4900\"\n   ont add 6 0 sn-auth \"4857544390AE2998\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Iovj 1085\"\n   ont add 7 0 sn-auth \"485754438A7C3E8C\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Bxqp 9665\"\n   ont add 8 0 sn-auth \"48575443914CE16A\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Pcis 7459\"\n   ont add 9 0 sn-auth \"48575443E0F9FFE1\" omci ont-lineprofile-name \"FTTH_LINE\" ont-srvprofile-name \"FTTH_SRV\" desc \"Fulu 5532\"\n  quit\n#\n[bbs-config]\n <bbs-config>\n  service-port 0 vlan 100 gpon 0/1/0 ont 0 gemport 1 multi-service user-vlan 100 tag-transform translate\n#\nreturn"
+    }
+  ],
+  "snmp": [],
+  "anonymised": {
+    "serial": 28,
+    "description": 22,
+    "hostname": 1
+  },
+  "expected": [
+    {
+      "op": "identity",
+      "ok": true,
+      "result": {
+        "identity": {
+          "family_key": "ma5800",
+          "model": "MA5800-X7",
+          "firmware": "MA5800V100R019C10"
+        },
+        "capabilities": {
+          "detect": {
+            "support": "full"
+          },
+          "inventory.read": {
+            "support": "full"
+          },
+          "onu.discover": {
+            "support": "full"
+          },
+          "onu.status.read": {
+            "support": "full",
+            "note": "From the CLI ONU table; the down cause (LOS, dying gasp) is read for ONUs that are down."
+          },
+          "onu.optical.read": {
+            "support": "full",
+            "note": "ONU Rx/Tx, OLT Rx, temperature, voltage, bias and distance per PON port."
+          },
+          "olt.health.read": {
+            "support": "partial",
+            "note": "Uptime only."
+          },
+          "profiles.read": {
+            "support": "full",
+            "note": "GPON line and service profiles."
+          },
+          "onu.provision": {
+            "support": "partial",
+            "note": "SN authentication; tagged flows (service ports with user VLAN translation)."
+          },
+          "onu.delete": {
+            "support": "full"
+          },
+          "onu.enable": {
+            "support": "full"
+          },
+          "onu.disable": {
+            "support": "full"
+          },
+          "onu.reboot": {
+            "support": "full"
+          },
+          "onu.import": {
+            "support": "full"
+          },
+          "config.backup": {
+            "support": "full",
+            "note": "Text of display current-configuration; the header line with the timestamp is ignored when comparing."
+          }
+        }
+      }
+    },
+    {
+      "op": "inventory.readChassis",
+      "ok": true,
+      "result": {
+        "identity": {
+          "model": "MA5800-X7",
+          "firmware": "MA5800V100R019C10 SPC200"
+        },
+        "boards": [
+          {
+            "frame": 0,
+            "slot": 1,
+            "type": "H901GPHF",
+            "status": "normal",
+            "kind": "pon",
+            "vendor_status": "Normal"
+          },
+          {
+            "frame": 0,
+            "slot": 2,
+            "type": "H901GPHF",
+            "status": "normal",
+            "kind": "pon",
+            "vendor_status": "Normal"
+          },
+          {
+            "frame": 0,
+            "slot": 3,
+            "type": "H901XSHF",
+            "status": "fault",
+            "kind": "pon",
+            "vendor_status": "Failed"
+          },
+          {
+            "frame": 0,
+            "slot": 8,
+            "type": "H901MPLA",
+            "status": "normal",
+            "kind": "control",
+            "vendor_status": "Active_normal"
+          },
+          {
+            "frame": 0,
+            "slot": 9,
+            "type": "H901MPLA",
+            "status": "normal",
+            "kind": "control",
+            "vendor_status": "Standby_normal"
+          },
+          {
+            "frame": 0,
+            "slot": 10,
+            "type": "H901PILA",
+            "status": "normal",
+            "kind": "power",
+            "vendor_status": "Normal"
+          },
+          {
+            "frame": 0,
+            "slot": 12,
+            "type": "H901NXED",
+            "status": "normal",
+            "kind": "uplink",
+            "vendor_status": "Normal"
+          }
+        ],
+        "ports": [
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 0,
+            "name": "0/1/0",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 1,
+            "name": "0/1/1",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 2,
+            "name": "0/1/2",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 3,
+            "name": "0/1/3",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 4,
+            "name": "0/1/4",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 5,
+            "name": "0/1/5",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 6,
+            "name": "0/1/6",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 7,
+            "name": "0/1/7",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 8,
+            "name": "0/1/8",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 9,
+            "name": "0/1/9",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 10,
+            "name": "0/1/10",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 11,
+            "name": "0/1/11",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 12,
+            "name": "0/1/12",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 13,
+            "name": "0/1/13",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 14,
+            "name": "0/1/14",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 1,
+            "port": 15,
+            "name": "0/1/15",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 0,
+            "name": "0/2/0",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 1,
+            "name": "0/2/1",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 2,
+            "name": "0/2/2",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 3,
+            "name": "0/2/3",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 4,
+            "name": "0/2/4",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 5,
+            "name": "0/2/5",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 6,
+            "name": "0/2/6",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 7,
+            "name": "0/2/7",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 8,
+            "name": "0/2/8",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 9,
+            "name": "0/2/9",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 10,
+            "name": "0/2/10",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 11,
+            "name": "0/2/11",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 12,
+            "name": "0/2/12",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 13,
+            "name": "0/2/13",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 14,
+            "name": "0/2/14",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "pon",
+            "technology": "gpon",
+            "frame": 0,
+            "slot": 2,
+            "port": 15,
+            "name": "0/2/15",
+            "oper_up": true,
+            "speed_mbps": null,
+            "max_onus": 128,
+            "optical_module": {}
+          },
+          {
+            "kind": "uplink",
+            "technology": "ethernet",
+            "frame": 0,
+            "slot": 12,
+            "port": 0,
+            "name": "0/12/0",
+            "oper_up": true,
+            "speed_mbps": 10000,
+            "max_onus": null,
+            "optical_module": {}
+          },
+          {
+            "kind": "uplink",
+            "technology": "ethernet",
+            "frame": 0,
+            "slot": 12,
+            "port": 1,
+            "name": "0/12/1",
+            "oper_up": true,
+            "speed_mbps": 10000,
+            "max_onus": null,
+            "optical_module": {}
+          },
+          {
+            "kind": "uplink",
+            "technology": "ethernet",
+            "frame": 0,
+            "slot": 12,
+            "port": 2,
+            "name": "0/12/2",
+            "oper_up": false,
+            "speed_mbps": 1000,
+            "max_onus": null,
+            "optical_module": {}
+          },
+          {
+            "kind": "uplink",
+            "technology": "ethernet",
+            "frame": 0,
+            "slot": 12,
+            "port": 3,
+            "name": "0/12/3",
+            "oper_up": false,
+            "speed_mbps": 1000,
+            "max_onus": null,
+            "optical_module": {}
+          }
+        ]
+      }
+    },
+    {
+      "op": "inventory.readCards",
+      "ok": true,
+      "result": [
+        {
+          "frame": 0,
+          "slot": 1,
+          "type": "H901GPHF",
+          "status": "normal",
+          "kind": "pon",
+          "vendor_status": "Normal"
+        },
+        {
+          "frame": 0,
+          "slot": 2,
+          "type": "H901GPHF",
+          "status": "normal",
+          "kind": "pon",
+          "vendor_status": "Normal"
+        },
+        {
+          "frame": 0,
+          "slot": 3,
+          "type": "H901XSHF",
+          "status": "fault",
+          "kind": "pon",
+          "vendor_status": "Failed"
+        },
+        {
+          "frame": 0,
+          "slot": 8,
+          "type": "H901MPLA",
+          "status": "normal",
+          "kind": "control",
+          "vendor_status": "Active_normal"
+        },
+        {
+          "frame": 0,
+          "slot": 9,
+          "type": "H901MPLA",
+          "status": "normal",
+          "kind": "control",
+          "vendor_status": "Standby_normal"
+        },
+        {
+          "frame": 0,
+          "slot": 10,
+          "type": "H901PILA",
+          "status": "normal",
+          "kind": "power",
+          "vendor_status": "Normal"
+        },
+        {
+          "frame": 0,
+          "slot": 12,
+          "type": "H901NXED",
+          "status": "normal",
+          "kind": "uplink",
+          "vendor_status": "Normal"
+        }
+      ]
+    },
+    {
+      "op": "inventory.readPonPorts",
+      "ok": true,
+      "result": [
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 0
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 1
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 2
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 3
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 4
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 5
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 6
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 7
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 8
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 9
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 10
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 11
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 12
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 13
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 14
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 15
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 0
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 1
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 2
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 3
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 4
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 5
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 6
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 7
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 8
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 9
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 10
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 11
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 12
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 13
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 14
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 15
+          },
+          "technology": "gpon",
+          "admin_up": true,
+          "oper_up": true,
+          "max_onus": 128
+        }
+      ]
+    },
+    {
+      "op": "inventory.readOnus",
+      "ok": true,
+      "result": [
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 0,
+            "serial": "HWTC2085ADD3"
+          },
+          "admin_up": true,
+          "description": "Tuie 3562"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 1,
+            "serial": "HWTC85EC5157"
+          },
+          "admin_up": true
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 0,
+            "serial": "ZTEG35B3203E"
+          },
+          "admin_up": true,
+          "description": "Uskj 5"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 2,
+            "serial": "HWTCD529BBEE"
+          },
+          "admin_up": true,
+          "description": "Lhsl 4043"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 0
+            },
+            "onu_id": 0,
+            "serial": "HWTC3A99761D"
+          },
+          "admin_up": true,
+          "description": "Mloj 9391"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 1,
+            "serial": "HWTCC7F674FB"
+          },
+          "admin_up": true,
+          "description": "Kvjt 7652"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 0,
+            "serial": "HWTC85E5DE53"
+          },
+          "admin_up": true,
+          "description": "Hwmp 9560"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 0,
+            "serial": "HWTC6C87EDA6"
+          },
+          "admin_up": true,
+          "description": "Cpyq 3763"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 0,
+            "serial": "HWTC8B38B397"
+          },
+          "admin_up": true,
+          "description": "Owlx 9453"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 3
+            },
+            "onu_id": 0,
+            "serial": "HWTCCE2CFCA4"
+          },
+          "admin_up": true,
+          "description": "Cgia 0559"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 3
+            },
+            "onu_id": 0,
+            "serial": "HWTCFCB8FE30"
+          },
+          "admin_up": true,
+          "description": "Akrf 0676"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 4
+            },
+            "onu_id": 0,
+            "serial": "HWTC7B7D0B9C"
+          },
+          "admin_up": true,
+          "description": "Plwl 7035"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 4
+            },
+            "onu_id": 0,
+            "serial": "HWTC2D0C9CA0"
+          },
+          "admin_up": true,
+          "description": "Ahwa 4527"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 5
+            },
+            "onu_id": 0,
+            "serial": "HWTC410B51AB"
+          },
+          "admin_up": true,
+          "description": "Qwql 7352"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 5
+            },
+            "onu_id": 0,
+            "serial": "HWTCDA367A73"
+          },
+          "admin_up": true,
+          "description": "Qlqu 4900"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 6
+            },
+            "onu_id": 0,
+            "serial": "HWTC17F2C77B"
+          },
+          "admin_up": true,
+          "description": "Mtzo 7992"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 6
+            },
+            "onu_id": 0,
+            "serial": "HWTC90AE2998"
+          },
+          "admin_up": true,
+          "description": "Iovj 1085"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 7
+            },
+            "onu_id": 0,
+            "serial": "HWTC0D3880BA"
+          },
+          "admin_up": true,
+          "description": "Ehth 8498"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 7
+            },
+            "onu_id": 0,
+            "serial": "HWTC8A7C3E8C"
+          },
+          "admin_up": true,
+          "description": "Bxqp 9665"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 8
+            },
+            "onu_id": 0,
+            "serial": "HWTC08AADE61"
+          },
+          "admin_up": true,
+          "description": "Wnve 5040"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 8
+            },
+            "onu_id": 0,
+            "serial": "HWTC914CE16A"
+          },
+          "admin_up": true,
+          "description": "Pcis 7459"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 9
+            },
+            "onu_id": 0,
+            "serial": "HWTCAF78A862"
+          },
+          "admin_up": true,
+          "description": "Hyqm 6066"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 9
+            },
+            "onu_id": 0,
+            "serial": "HWTCE0F9FFE1"
+          },
+          "admin_up": true,
+          "description": "Fulu 5532"
+        }
+      ]
+    },
+    {
+      "op": "inventory.readProfiles",
+      "ok": true,
+      "result": [
+        {
+          "kind": "line",
+          "device_ref": "0",
+          "name": "line-profile_default_0"
+        },
+        {
+          "kind": "line",
+          "device_ref": "10",
+          "name": "FTTH_LINE"
+        },
+        {
+          "kind": "service",
+          "device_ref": "0",
+          "name": "srv-profile_default_0"
+        },
+        {
+          "kind": "service",
+          "device_ref": "10",
+          "name": "FTTH_SRV"
+        }
+      ]
+    },
+    {
+      "op": "inventory.readUsedResources",
+      "ok": true,
+      "result": [
+        {
+          "kind": "service_port",
+          "scope_key": "olt",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/0",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/0",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/1",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/0",
+          "value": 2
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/0",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/1",
+          "value": 1
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/1",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/2",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/2",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/3",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/3",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/4",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/4",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/5",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/5",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/6",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/6",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/7",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/7",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/8",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/8",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/1/9",
+          "value": 0
+        },
+        {
+          "kind": "onu_id",
+          "scope_key": "0/2/9",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "op": "discovery.discover",
+      "ok": true,
+      "result": [
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 1,
+            "port": 1
+          },
+          "serial": "HWTC75EB055A",
+          "model": "EG8145V5",
+          "firmware": "V5R019C10S125"
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 0
+          },
+          "serial": "HWTC5F13C2FB",
+          "model": "EG8145V5",
+          "firmware": "V5R020C00S100"
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 1
+          },
+          "serial": "HWTCCDA2BDAC",
+          "model": "HG8245H",
+          "firmware": "V5R020C00S100"
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 2
+          },
+          "serial": "HWTC9BE153AD",
+          "model": "EG8141A5",
+          "firmware": "V5R020C00S100"
+        },
+        {
+          "pon": {
+            "frame": 0,
+            "slot": 2,
+            "port": 3
+          },
+          "serial": "HWTC8C2227EE",
+          "model": "HG8310M",
+          "firmware": "V5R020C00S100"
+        }
+      ]
+    },
+    {
+      "op": "lifecycle.readOnuConfig 0/1/0:0",
+      "ok": true,
+      "result": {
+        "exists": true,
+        "serial": "HWTC2085ADD3",
+        "admin_up": true,
+        "online": true,
+        "line_profile": "FTTH_LINE",
+        "service_profile": "FTTH_SRV",
+        "flows": [
+          {
+            "svlan": 100,
+            "cvlan": 100,
+            "gemport": 1
+          }
+        ]
+      }
+    },
+    {
+      "op": "lifecycle.readOnuConfig 0/1/0:1",
+      "ok": true,
+      "result": {
+        "exists": true,
+        "serial": "HWTC85EC5157",
+        "admin_up": true,
+        "online": false,
+        "line_profile": "FTTH_LINE",
+        "service_profile": "FTTH_SRV",
+        "flows": []
+      }
+    },
+    {
+      "op": "lifecycle.readOnuConfig 0/1/1:0",
+      "ok": true,
+      "result": {
+        "exists": true,
+        "serial": "ZTEG35B3203E",
+        "admin_up": true,
+        "online": true,
+        "line_profile": "FTTH_LINE",
+        "service_profile": "FTTH_SRV",
+        "flows": []
+      }
+    },
+    {
+      "op": "telemetry.readOnuStatus",
+      "ok": true,
+      "result": [
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 1
+          },
+          "state": "offline"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 2
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 0
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 1
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 3
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 3
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 4
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 4
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 5
+            },
+            "onu_id": 0
+          },
+          "state": "dying_gasp",
+          "last_down_cause": "dying-gasp"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 5
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 6
+            },
+            "onu_id": 0
+          },
+          "state": "los"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 6
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 7
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 7
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 8
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 8
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 9
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 9
+            },
+            "onu_id": 0
+          },
+          "state": "online"
+        }
+      ]
+    },
+    {
+      "op": "telemetry.readOptical",
+      "ok": true,
+      "result": [
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": null
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 5
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": null
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 6
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": null
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -18.5,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -20.1,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 0
+            },
+            "onu_id": 2
+          },
+          "onu_rx_dbm": -19.72,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -21.32,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1574
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -18.5,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -20.1,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 1
+            },
+            "onu_id": 1
+          },
+          "onu_rx_dbm": -19.67,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -21.27,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1537
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 0
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -22.28,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -23.88,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 1
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -17.16,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -18.76,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 2
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -21.39,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -22.99,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 2
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -15.15,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -16.75,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 3
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -23.24,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -24.84,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 3
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -27.26,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -28.86,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 4
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -24.59,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -26.19,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 4
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -17.71,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -19.31,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 5
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -16.99,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -18.59,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 6
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -21.72,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -23.32,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 7
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -16.53,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -18.13,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 7
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -24.1,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -25.7,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 8
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -21.19,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -22.79,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 8
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -14.28,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -15.88,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 1,
+              "port": 9
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -16.65,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -18.25,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        },
+        {
+          "target": {
+            "pon": {
+              "frame": 0,
+              "slot": 2,
+              "port": 9
+            },
+            "onu_id": 0
+          },
+          "onu_rx_dbm": -22.06,
+          "onu_tx_dbm": 2.13,
+          "olt_rx_dbm": -23.66,
+          "temperature_c": 45,
+          "voltage_v": 3.3,
+          "bias_ma": 12,
+          "distance_m": 1500
+        }
+      ]
+    },
+    {
+      "op": "telemetry.readOltHealth",
+      "ok": true,
+      "result": {
+        "uptime_s": 1047845
+      }
+    },
+    {
+      "op": "config.backup",
+      "ok": true,
+      "result": {
+        "format": "text",
+        "content": {
+          "bytes": 3590,
+          "sha256": "b2622ce3034cc45aa6bf67824ef5716409e12ea75305945ac5e2ddddccbf508e"
+        },
+        "volatile_patterns": [
+          "^\\[[^\\]]*: ?\\d+\\]$"
+        ]
+      }
+    }
+  ]
+}

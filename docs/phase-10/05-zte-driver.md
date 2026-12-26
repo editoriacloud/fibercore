@@ -72,4 +72,4 @@ Also in this step:
 
 ## 5. What this does not claim
 
-The ZTE command formats come from ZTE's documentation and common field usage, not from captures of a device in this project. Until a real C320 or C600 has been run against the driver (and its outputs added as fixtures), the families stay `experimental`, and the OLT page says so. EPON and XGS-PON ONUs on ZTE are not provisioned yet.
+The ZTE command formats come from ZTE's documentation and common field usage, not from captures of a device in this project. Until a real C320 or C600 has been run against the driver (and its outputs added as fixtures), the families stay `experimental`, and the OLT page says so. FC-P10-015 adds `driver-record`, which makes that recording read-only and anonymised, and the rule that turns two such recordings into `certified`. EPON and XGS-PON ONUs on ZTE are not provisioned yet.

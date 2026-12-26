@@ -407,7 +407,7 @@ Device credentials, webhook secrets and integration tokens are stored with **env
   3. Remove the old key.
 
   Built in FC-P10-013: the `Keyring`, `rotate-key` and `key-status`, and the procedure for several hosts.
-- **Key sources:** an environment variable or file now. HashiCorp Vault, AWS KMS, GCP KMS and Azure Key Vault adapters (R2) plug in behind the same `open`/`seal` interface.
+- **Key sources:** an environment variable or file, or wrapped by HashiCorp Vault Transit, AWS KMS, Google Cloud KMS or Azure Key Vault (`FC_KMS`), unwrapped once per process at start. Built in FC-P10-014.
 
 **The master key is never stored in the database or in database backups. Back it up separately**, for example in a password manager or a sealed envelope. A restored database without its key keeps everything except the stored device credentials, which would have to be entered again. The first-run wizard makes the operator confirm that the key has been saved.
 

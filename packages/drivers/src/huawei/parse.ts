@@ -8,7 +8,7 @@
  * then the families are `experimental`.
  */
 import type { CardInfo, DiscoveredOnu, OnuOperState, OnuRecord, OpticalSample, PonRef, PonTechnology } from '../../../driver-sdk/src/index.ts';
-import { vendorSerial } from '../serial.ts';
+import { vendorSerial } from '../../../driver-sdk/src/index.ts';
 
 export interface HuaweiVersion { model: string | null; firmware: string | null; patch: string | null; uptime_s: number | null }
 
@@ -148,7 +148,7 @@ export function parseAutofind(text: string): DiscoveredOnu[] {
   return out;
 }
 
-export { hexSerial, vendorSerial } from '../serial.ts';
+export { hexSerial, vendorSerial } from '../../../driver-sdk/src/index.ts';
 
 export interface OntDetail { serial: string; admin_up: boolean; online: boolean; line_profile?: string; service_profile?: string; description?: string; last_down_cause?: string }
 

@@ -6,4 +6,6 @@ export * from './dialects.ts';
 export * from './executor.ts';
 export * from './runner.ts';
 export * from './simulator.ts';
+export * from './serial.ts';
+export * from './recording.ts';
 export { createHuaweiLifecycle } from './reference-huawei.ts';

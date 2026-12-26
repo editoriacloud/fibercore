@@ -5,7 +5,7 @@
  * of dist/ with no node_modules anywhere above it.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -411,6 +411,102 @@ try {
     p.kill('SIGTERM'); await p.exited;
     return `CLI reset took effect in the running server after ${((Date.now() - t0) / 1000).toFixed(0)} s`;
   }, 120_000);
+
+  // External key stores (FC-P10-014), against a real Vault and an AWS KMS emulator when they are installed.
+  const onPath = (bin) => (process.env.PATH ?? '').split(':').some((d) => d && existsSync(join(d, bin)));
+  const cli = (args, env, input) => spawnSync(process.execPath, ['server.js', ...args], { cwd: APP, env: { ...BASE_ENV, ...env }, encoding: 'utf8', input });
+  /** The wrapped key starts the server; key-status proves it is the same key; then the key store refuses and is gone. */
+  async function kmsCheck(env, refuse, stop, afterWrap = () => {}) {
+    const w = cli(['kms-wrap'], env, KEY);
+    assert.equal(w.status, 0, w.stderr);
+    const wrapped = w.stdout.trim();
+    assert.match(wrapped, /^kms:/);
+    assert.equal(wrapped.includes(KEY), false);
+    afterWrap();
+    const run = { ...env, FC_MASTER_KEY: wrapped };
+    const st = cli(['key-status', '--check'], run);
+    assert.equal(st.status, 0, `the unwrapped key opens every stored value: ${st.stdout}${st.stderr}`);
+    const p = startApp(3719, run);
+    await waitReady(3719);
+    const line = p.logs.find((l) => l.msg === 'master key unwrapped');
+    assert.ok(line && line.kms === env.FC_KMS, 'start-up logs the unwrap');
+    p.kill('SIGTERM'); await p.exited;
+    const cfg = cli(['config'], run);
+    assert.equal(cfg.status, 0, cfg.stderr);
+    assert.equal(cfg.stdout.includes(KEY), false, 'config never prints the key');
+    const denied = cli(['config'], { ...run, ...refuse });
+    assert.equal(denied.status, 78, `a refusal is a configuration error: ${denied.stderr}`);
+    assert.match(denied.stderr, /could not be unwrapped/);
+    const mig = cli(['migrate'], { ...run, ...refuse });
+    assert.equal(mig.status, 0, `migrate never asks the key store: ${mig.stderr}`);
+    await stop();
+    const t0 = Date.now();
+    const gone = cli(['config'], run);
+    assert.equal(gone.status, 69, `an unreachable key store is EX_UNAVAILABLE: ${gone.stderr}`);
+    return { ms: line.ms, retriedFor: Date.now() - t0 };
+  }
+  if (onPath('vault')) {
+    await check('external key store: HashiCorp Vault Transit with AppRole (real Vault dev server)', async () => {
+      const vaultEnv = { PATH: process.env.PATH, VAULT_ADDR: 'http://127.0.0.1:8209', VAULT_TOKEN: 'e2e-root' };
+      const v = spawn('vault', ['server', '-dev', '-dev-root-token-id=e2e-root', '-dev-listen-address=127.0.0.1:8209'], { stdio: 'ignore', env: vaultEnv });
+      children.add(v);
+      const vault = (...a) => { const r = spawnSync('vault', a, { env: vaultEnv, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+      assert.ok(await waitFor(() => spawnSync('vault', ['status'], { env: vaultEnv }).status === 0, 15_000), 'vault dev server up');
+      vault('secrets', 'enable', 'transit'); vault('write', '-f', 'transit/keys/fibercore');
+      const dir = mkdtempSync(join(tmpdir(), 'fc-e2e-vault-'));
+      writeFileSync(join(dir, 'policy.hcl'), 'path "transit/encrypt/fibercore" { capabilities = ["update"] }\npath "transit/decrypt/fibercore" { capabilities = ["update"] }\n');
+      vault('policy', 'write', 'fibercore', join(dir, 'policy.hcl'));
+      vault('auth', 'enable', 'approle'); vault('write', 'auth/approle/role/fibercore', 'token_policies=fibercore', 'token_ttl=5m');
+      const roleId = vault('read', '-field=role_id', 'auth/approle/role/fibercore/role-id');
+      writeFileSync(join(dir, 'secret-id'), vault('write', '-f', '-field=secret_id', 'auth/approle/role/fibercore/secret-id'), { mode: 0o600 });
+      const env = { FC_KMS: 'vault-transit', FC_KMS_KEY: 'transit/fibercore', VAULT_ADDR: 'http://127.0.0.1:8209', FC_VAULT_ROLE_ID: roleId, FC_VAULT_SECRET_ID_FILE: join(dir, 'secret-id') };
+      // The Transit key is rotated after wrapping: a value wrapped with v1 still unwraps.
+      const r = await kmsCheck(env, { FC_VAULT_ROLE_ID: 'not-a-role' }, async () => { v.kill('SIGTERM'); await new Promise((x) => v.on('exit', x)); }, () => vault('write', '-f', 'transit/keys/fibercore/rotate'));
+      rmSync(dir, { recursive: true, force: true });
+      return `unwrapped at start in ${r.ms} ms after a Transit key rotation; a wrong AppRole exits 78 (migrate still runs); Vault stopped exits 69 after ${(r.retriedFor / 1000).toFixed(0)} s of retries`;
+    }, 120_000);
+  } else console.log('SKIP external key store: Vault (no vault binary on PATH)');
+  if (onPath('moto_server')) {
+    await check('external key store: AWS KMS through the moto emulator', async () => {
+      const m = spawn('moto_server', ['-p', '5011'], { stdio: 'ignore' });
+      children.add(m);
+      assert.ok(await waitFor(async () => { try { await fetch('http://127.0.0.1:5011/'); return true; } catch { return false; } }, 15_000), 'moto up');
+      const aws = { AWS_REGION: 'eu-west-1', AWS_ENDPOINT_URL_KMS: 'http://127.0.0.1:5011', AWS_ACCESS_KEY_ID: 'AKIDE2E', AWS_SECRET_ACCESS_KEY: 'e2e' };
+      // Create the key with FiberCore's own signer (moto accepts any credentials).
+      const { signV4 } = await import('../src/platform/kms/aws.ts');
+      const body = JSON.stringify({ Description: 'fibercore e2e' });
+      const h = signV4({ method: 'POST', url: 'http://127.0.0.1:5011/', headers: { 'content-type': 'application/x-amz-json-1.1', 'x-amz-target': 'TrentService.CreateKey' }, body, region: 'eu-west-1', service: 'kms', creds: { accessKeyId: 'AKIDE2E', secretAccessKey: 'e2e' } });
+      const arn = (await (await fetch('http://127.0.0.1:5011/', { method: 'POST', headers: h, body })).json()).KeyMetadata.Arn;
+      const r = await kmsCheck({ FC_KMS: 'aws-kms', FC_KMS_KEY: arn, ...aws }, { FC_KMS_KEY: arn.replace(/key\/.*/, 'key/00000000-0000-0000-0000-000000000000') }, async () => { m.kill('SIGTERM'); await new Promise((x) => m.on('exit', x)); });
+      return `unwrapped at start in ${r.ms} ms; another key exits 78 (migrate still runs); the endpoint gone exits 69`;
+    }, 120_000);
+  } else console.log('SKIP external key store: AWS KMS (no moto_server on PATH)');
+
+  await check('field recording: driver-record reads a ZTE OLT over SSH, hides customer data, and driver-replay matches', async () => {
+    const sim = startApp(0, {}, APP, ['server.js', 'simulate-olt', '--vendor', 'zte', '--ssh-port', '3724', '--onus', '10']);
+    assert.ok(await waitFor(() => sim.logs.some((l) => /simulated OLT ready/.test(l.msg ?? '')), 10_000), 'simulator started');
+    const dir = mkdtempSync(join(tmpdir(), 'fc-e2e-rec-'));
+    const file = join(dir, 'c320.json');
+    const env = { DATABASE_URL: '', FC_MASTER_KEY: '', FC_DEVICE_HOST_ALLOW: '127.0.0.1', FC_RECORD_PASSWORD: 'admin' };
+    const r = cli(['driver-record', '--host', '127.0.0.1', '--ssh-port', '3724', '--user', 'admin', '--simulator', '--out', file], env);
+    sim.kill('SIGTERM'); await sim.exited;
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /15\/15 operations worked/);
+    const text = readFileSync(file, 'utf8');
+    for (const s of ['C0FFEE', 'Cust 2001', 'Shop 12']) assert.equal(text.includes(s), false, `${s} is not in the recording`);
+    const rec = JSON.parse(text);
+    assert.equal(rec.source.driver.id, '@fibercore/driver-zte');
+    assert.ok(rec.cli.every((c) => /^(show|display) /.test(c.command)), 'only read commands were sent');
+    const same = cli(['driver-replay', file], {});
+    assert.equal(same.status, 0, same.stdout + same.stderr);
+    rec.expected.find((e) => e.op === 'inventory.readOnus').result[0].admin_up = !rec.expected.find((e) => e.op === 'inventory.readOnus').result[0].admin_up;
+    writeFileSync(file, JSON.stringify(rec));
+    const diff = cli(['driver-replay', file], {});
+    assert.equal(diff.status, 1);
+    assert.match(diff.stdout, /differs: inventory.readOnus: result differs at \[0\]\.admin_up/);
+    rmSync(dir, { recursive: true, force: true });
+    return `${rec.cli.length} commands, ${Object.values(rec.anonymised).reduce((x, y) => x + y, 0)} values replaced, no customer data left; replay identical, a changed result reported`;
+  });
 
   await check('master-key rotation: rotate-key re-wraps everything, then the old key can go', async () => {
     const NEW = randomBytes(32).toString('base64');

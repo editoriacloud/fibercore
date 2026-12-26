@@ -18,6 +18,7 @@
     "typecheck": "for p in server apps/web packages/sdk packages/driver-sdk packages/drivers; do echo \"tsc $p\"; (cd $p && npx --no-install tsc --noEmit -p .) || exit 1; done",
     "verify": "npm run verify --prefix server",
     "dev:web": "npm run dev --prefix apps/web",
-    "sdk:generate": "npm run generate --prefix packages/sdk"
+    "sdk:generate": "npm run generate --prefix packages/sdk",
+    "support-matrix": "node packages/drivers/src/support-matrix.ts > docs/guides/support-matrix.md"
   }
 }

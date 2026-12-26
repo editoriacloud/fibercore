@@ -13,7 +13,7 @@ Start here. The **guides** in this folder are the manuals for people who install
 | Use it (monitoring, authorizing ONUs, fibre network, field work, stock) | [User manual](user-manual.md) |
 | Secure it | [Security guide](security-guide.md) |
 | Connect billing, CRM or monitoring | [Plugin and integration guide](plugin-guide.md), the API reference at `/api/docs/` on your server, [`packages/sdk`](../../packages/sdk/README.md) |
-| Support a new OLT vendor | [Driver SDK guide](driver-sdk-guide.md) |
+| Support a new OLT vendor, or record an OLT for certification | [Driver SDK guide](driver-sdk-guide.md), [support matrix](support-matrix.md) |
 | Change FiberCore itself | [Developer guide](developer-guide.md), [Testing guide](testing-guide.md) |
 | See the architecture | [Diagrams](diagrams.md) (component, ER, sequence, deployment) |
 

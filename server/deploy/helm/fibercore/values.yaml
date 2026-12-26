@@ -10,6 +10,19 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
+# ---------------------------------------------------------------- service account
+# The pods' identity. With an external key store (FC_KMS, FC-P10-014) it can
+# replace every stored credential: EKS IRSA (eks.amazonaws.com/role-arn), GKE
+# Workload Identity (iam.gke.io/gcp-service-account) and AKS Workload
+# Identity (azure.workload.identity/client-id, plus the pod label
+# azure.workload.identity/use: "true") read its annotations; Vault's
+# Kubernetes sign-in (FC_VAULT_KUBERNETES_ROLE) needs its token mounted.
+serviceAccount:
+  create: false       # create <release>-fibercore with the annotations below
+  name: ""            # or use this existing one
+  annotations: {}
+  automountToken: false   # true for Vault's Kubernetes sign-in
+
 nameOverride: ""
 fullnameOverride: ""
 
@@ -39,10 +52,15 @@ secrets:
     masterKeyPrevious: ""      # during a master-key rotation: old key(s), open only (operations manual §4.5)
     databaseSessionUrl: ""     # set when DATABASE_URL goes through PgBouncer in transaction mode
     metricsToken: ""           # bearer token for /metrics
+    # External key store credentials that are files (FC-P10-014): variable -> key,
+    # e.g. { FC_VAULT_SECRET_ID: vault-secret-id }. Prefer workload identity
+    # (serviceAccount below), which needs none.
+    kms: {}
   # Used only without existingSecret.
   databaseUrl: ""              # postgres://fibercore:<password>@<host>:5432/fibercore
   masterKey: ""
   masterKeyPrevious: ""
+  kms: {}                      # { FC_VAULT_TOKEN | FC_VAULT_SECRET_ID | AZURE_CLIENT_SECRET: value }
   databaseSessionUrl: ""
   metricsToken: ""
 

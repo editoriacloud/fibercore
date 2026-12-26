@@ -9,6 +9,7 @@
  *   node server.js keygen     print a new FC_MASTER_KEY
  *   node server.js rotate-key re-wrap stored secrets under FC_MASTER_KEY (FC-P10-013)
  *   node server.js key-status which master key wraps what
+ *   node server.js kms-wrap   wrap a master key with FC_KMS (FC-P10-014)
  *   node server.js config     validate configuration and print it redacted
  *   node server.js health     exit 0 if /health/live answers (container health checks)
  *
@@ -17,7 +18,7 @@
  */
 
 import cluster from 'node:cluster';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -29,7 +30,8 @@ import { MODULES } from './modules/index.ts';
 import { startCollectorAgent } from './modules/collector/index.ts';
 import { maintainPartitions } from './platform/partitions.ts';
 import { testingModule } from './modules/testing.ts';
-import { loadConfig, redacted, ConfigError, type Config } from './platform/config.ts';
+import { loadConfig, redacted, resolveMasterKeys, ConfigError, type Config } from './platform/config.ts';
+import { envRead, KmsError, parseKms, wrapMasterKey } from './platform/kms/index.ts';
 import { Database } from './platform/db.ts';
 import { JobRunner, newNodeId, type JobHandler } from './platform/jobs.ts';
 import { takeLease } from './platform/lease.ts';
@@ -43,7 +45,7 @@ import { LeaderElector } from './platform/leader.ts';
 import { keyStatus, printStatus, rotateSealed } from './platform/keyrotation.ts';
 import { recordAudit } from './modules/audit/service.ts';
 import { sql } from 'kysely';
-import { seal, Keyring, hashPassword, verifyPassword } from './platform/crypto.ts';
+import { seal, Keyring, keyId, hashPassword, verifyPassword } from './platform/crypto.ts';
 
 declare const __FC_VERSION__: string;
 const VERSION = typeof __FC_VERSION__ === 'string' ? __FC_VERSION__ : '0.0.0-dev';
@@ -65,6 +67,45 @@ function config(): Config {
     }
     throw e;
   }
+}
+
+/** Unwraps `kms:` master keys through FC_KMS (FC-P10-014); a failure stops the start with the service's reason. */
+async function withMasterKeys(cfg: Config): Promise<Config> {
+  if (cfg.masterKey || !cfg.masterKeySpec) return cfg;
+  const t0 = Date.now();
+  try {
+    const out = await resolveMasterKeys(cfg);
+    log('info', { kms: cfg.kms!.provider, key: cfg.kms!.key, key_id: out.masterKey!.kid, ms: Date.now() - t0 }, 'master key unwrapped');
+    return out;
+  } catch (e) {
+    process.stderr.write(`\nFiberCore cannot start: the master key could not be unwrapped by ${cfg.kms?.provider ?? 'FC_KMS'} (${cfg.kms?.key ?? '?'}):\n  ${(e as Error).message}\n\n`);
+    // 69 EX_UNAVAILABLE: the key store did not answer (try again later); 78 EX_CONFIG: it refused, or the value is wrong.
+    process.exit(e instanceof KmsError && e.retryable ? 69 : 78);
+  }
+}
+
+/**
+ * `kms-wrap [--new]`: wrap the key read from standard input (or a new random
+ * one) with FC_KMS and print the `kms:` value for FC_MASTER_KEY. Needs only
+ * the FC_KMS settings, not the database.
+ */
+async function kmsWrap(args: string[]): Promise<number> {
+  const problems: string[] = [];
+  const kms = parseKms(envRead(process.env, problems, (p) => readFileSync(p, 'utf8')), problems);
+  if (!kms && !problems.length) problems.push('Set FC_KMS and FC_KMS_KEY (and the key store\'s credentials) first.');
+  let key: Buffer | null = null;
+  if (!args.includes('--new')) {
+    const raw = readFileSync(0, 'utf8').trim();
+    key = Buffer.from(raw, 'base64');
+    if (key.length !== 32 || raw.startsWith('kms:')) problems.push('Give the plain master key (32 bytes, base64) on standard input, or use --new for a new one.');
+  }
+  if (problems.length) { process.stderr.write(`${problems.join('\n')}\n`); return 78; }
+  try {
+    const r = await wrapMasterKey(kms!, key);
+    process.stdout.write(`${r.wrapped}\n`);
+    process.stderr.write(`wrapped key ${keyId(r.key)} with ${kms!.provider} (${kms!.key}); set it as FC_MASTER_KEY.${args.includes('--new') ? ' This key exists only wrapped: if the key store loses its key, the stored secrets are lost too.' : ''}\n`);
+    return 0;
+  } catch (e) { process.stderr.write(`${(e as Error).message}\n`); return e instanceof KmsError && e.retryable ? 69 : 78; }
 }
 
 /** Database version and role check; a failure is a configuration error (exit 78). */
@@ -318,6 +359,7 @@ async function main() {
   const cmd = underPassenger ? 'start' : (process.argv[2] ?? 'start');
   if (cmd === 'keygen') { process.stdout.write(randomBytes(32).toString('base64') + '\n'); return; }
   if (cmd === 'selftest') { await selftest(); return; }
+  if (cmd === 'kms-wrap') process.exit(await kmsWrap(process.argv.slice(3)));
   if (cmd === 'health') {
     // Reads PORT only, so a container health check never depends on the full config.
     const port = process.env.PORT ?? '3000';
@@ -330,14 +372,16 @@ async function main() {
     const noop = () => undefined;
     process.exit(await standalone.run({ cfg: null as never, roles: new Set(), db: null as never, log: { info: noop, warn: noop, error: noop }, routes: noop, http: noop, job: noop, sink: noop, realtimeAuth: noop, metrics: noop, periodic: noop, service: noop, listen: noop }, process.argv.slice(3)));
   }
-  const cfg = config();
+  const loaded = config();
+  // Migrations never read a secret: they run without asking the key store (a migration Job needs no KMS access).
+  if (cmd === 'migrate') { await runMigrations(loaded); return; }
+  const cfg = await withMasterKeys(loaded);
   if (cmd === 'config') { process.stdout.write(JSON.stringify(redacted(cfg), null, 2) + '\n'); return; }
-  if (cmd === 'migrate') { await runMigrations(cfg); return; }
   if (cmd === 'rotate-key' || cmd === 'key-status') process.exit(await keyCommand(cfg, cmd, process.argv.slice(3)));
   if (cmd !== 'start') {
     const rc = await runModuleCommand(cfg, cmd, process.argv.slice(3));
     if (rc >= 0) process.exit(rc);
-    const known = ['start', 'migrate', 'config', 'keygen', 'selftest', 'health', 'rotate-key', 'key-status', ...MODULES.flatMap((m) => Object.keys(m.commands ?? {}))];
+    const known = ['start', 'migrate', 'config', 'keygen', 'kms-wrap', 'selftest', 'health', 'rotate-key', 'key-status', ...MODULES.flatMap((m) => Object.keys(m.commands ?? {}))];
     process.stderr.write(`unknown command "${cmd}" (commands: ${known.join(', ')})\n`); process.exit(64);
   }
   if (cfg.apiProcesses > 1 && cfg.roles.has('api') && cluster.isPrimary) {
