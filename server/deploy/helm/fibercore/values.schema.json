@@ -14,6 +14,16 @@
       }
     },
     "imagePullSecrets": { "type": "array" },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "annotations": { "type": "object", "additionalProperties": { "type": "string" } },
+        "automountToken": { "type": "boolean" }
+      }
+    },
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
     "publicUrl": { "type": "string", "pattern": "^(|https?://[^/]+.*)$" },
@@ -23,7 +33,7 @@
     "env": {
       "type": "object",
       "additionalProperties": { "type": ["string", "number", "boolean"] },
-      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$", "not": { "enum": ["FC_ROLE", "DATABASE_URL", "FC_MASTER_KEY", "FC_MASTER_KEY_PREVIOUS", "DATABASE_SESSION_URL", "FC_METRICS_TOKEN", "FC_MIGRATE_ON_START", "PORT"] } }
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$", "not": { "enum": ["FC_ROLE", "DATABASE_URL", "FC_MASTER_KEY", "FC_MASTER_KEY_PREVIOUS", "VAULT_TOKEN", "FC_VAULT_SECRET_ID", "AZURE_CLIENT_SECRET", "DATABASE_SESSION_URL", "FC_METRICS_TOKEN", "FC_MIGRATE_ON_START", "PORT"] } }
     },
     "secrets": {
       "type": "object",
@@ -35,6 +45,7 @@
             "databaseUrl": { "type": "string" },
             "masterKey": { "type": "string" },
             "masterKeyPrevious": { "type": "string" },
+            "kms": { "type": "object", "propertyNames": { "enum": ["FC_VAULT_TOKEN", "FC_VAULT_SECRET_ID", "AZURE_CLIENT_SECRET"] }, "additionalProperties": { "type": "string", "minLength": 1 } },
             "databaseSessionUrl": { "type": "string" },
             "metricsToken": { "type": "string" }
           }
@@ -42,6 +53,7 @@
         "databaseUrl": { "type": "string", "pattern": "^(|postgres(ql)?://.+)$" },
         "masterKey": { "type": "string" },
         "masterKeyPrevious": { "type": "string" },
+        "kms": { "type": "object", "propertyNames": { "enum": ["FC_VAULT_TOKEN", "FC_VAULT_SECRET_ID", "AZURE_CLIENT_SECRET"] }, "additionalProperties": { "type": "string", "minLength": 1 } },
         "databaseSessionUrl": { "type": "string", "pattern": "^(|postgres(ql)?://.+)$" },
         "metricsToken": { "type": "string" }
       }

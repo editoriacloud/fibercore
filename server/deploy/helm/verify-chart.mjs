@@ -230,6 +230,24 @@ try {
     }
     assert.ok(render([]).filter((x) => x.kind === 'Deployment').every((d) => !d.spec.template.spec.containers[0].env.some((e) => e.name === 'FC_MASTER_KEY_PREVIOUS_FILE')), 'absent outside a rotation');
   });
+  await check('an external key store: workload identity on a service account, credential files from the Secret, none for migrations', () => {
+    const docs = render(['serviceAccount.create=true', 'serviceAccount.automountToken=true', 'serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn=arn:aws:iam::111122223333:role/fibercore', 'secrets.kms.FC_VAULT_SECRET_ID=s-id', 'env.FC_KMS=vault-transit']);
+    const sa = docs.find((x) => x.kind === 'ServiceAccount');
+    assert.equal(sa.metadata.annotations['eks.amazonaws.com/role-arn'], 'arn:aws:iam::111122223333:role/fibercore');
+    assert.equal(docs.find((x) => x.kind === 'Secret').stringData.FC_VAULT_SECRET_ID, 's-id');
+    for (const d of docs.filter((x) => x.kind === 'Deployment')) {
+      const spec = d.spec.template.spec;
+      assert.equal(spec.serviceAccountName, sa.metadata.name);
+      assert.equal(spec.automountServiceAccountToken, true, 'token for Vault Kubernetes sign-in');
+      assert.ok(spec.containers[0].env.some((e) => e.name === 'FC_VAULT_SECRET_ID_FILE'));
+    }
+    const job = docs.find((x) => x.kind === 'Job').spec.template.spec;
+    assert.equal(job.serviceAccountName, undefined, 'the migration Job runs before the account exists and needs no key store');
+    assert.equal(job.automountServiceAccountToken, false);
+    const own = render(['secrets.existingSecret=fc', 'secrets.keys.kms.AZURE_CLIENT_SECRET=azure-secret']);
+    assert.ok(own.filter((x) => x.kind === 'Deployment').every((d) => d.spec.template.spec.volumes.find((v) => v.name === 'secrets').secret.items.some((i) => i.key === 'azure-secret' && i.path === 'AZURE_CLIENT_SECRET')));
+    assert.ok(render([]).filter((x) => x.kind === 'Deployment').every((d) => d.spec.template.spec.serviceAccountName === 'default' && d.spec.template.spec.automountServiceAccountToken === false), 'unchanged by default');
+  });
   await scenario('job');
   await scenario('start');
 } finally {

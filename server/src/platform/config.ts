@@ -13,6 +13,7 @@ import { availableParallelism } from 'node:os';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { Keyring, parseCollectorKeys } from './crypto.ts';
+import { describeKms, isWrapped, parseKms, unwrapKeyring, WRAPPED_PREFIX, type KmsSettings } from './kms/index.ts';
 
 export const ROLES = ['api', 'worker', 'poller', 'scheduler', 'collector'] as const;
 export type Role = (typeof ROLES)[number];
@@ -41,6 +42,10 @@ export interface Config {
   readonly redisUrl: string | null;
   /** FC_MASTER_KEY seals; FC_MASTER_KEY_PREVIOUS keys only open (rotation, FC-P10-013). */
   readonly masterKey: Keyring | null;
+  /** The configured values; with a `kms:` one, masterKey is null until resolveMasterKeys (FC-P10-014). */
+  readonly masterKeySpec: MasterKeySpec | null;
+  /** External key store that wraps the master key (FC_KMS), or null. */
+  readonly kms: KmsSettings | null;
   readonly publicUrl: string | null;
   readonly migrateOnStart: boolean;
   readonly shutdownTimeoutMs: number;
@@ -60,18 +65,38 @@ export interface Config {
 
 const key32 = (v: string) => { const b = Buffer.from(v, 'base64'); return b.length === 32 && b.toString('base64').replace(/=+$/, '') === v.replace(/=+$/, '') ? b : null; };
 
-/** FC_MASTER_KEY seals and opens; FC_MASTER_KEY_PREVIOUS (comma or line separated) only opens: a rotation in progress (FC-P10-013). */
-export function masterKeys(current: string | null, previous: string | null): { keys: Keyring | null; problems: string[] } {
+/** The master keys as configured: each a 32-byte base64 key, or `kms:<ciphertext>` for FC_KMS to unwrap (FC-P10-014). */
+export interface MasterKeySpec { readonly current: string; readonly previous: readonly string[] }
+
+/**
+ * FC_MASTER_KEY seals and opens; FC_MASTER_KEY_PREVIOUS (comma or line
+ * separated) only opens: a rotation in progress (FC-P10-013). `keys` is
+ * ready when no value is wrapped; otherwise `spec` waits for resolveMasterKeys.
+ */
+export function masterKeys(current: string | null, previous: string | null, kms: KmsSettings | null = null): { keys: Keyring | null; spec: MasterKeySpec | null; problems: string[] } {
   const problems: string[] = [];
-  const cur = current ? key32(current) : null;
+  const check = (name: string, v: string, what: string) => {
+    if (isWrapped(v)) {
+      if (!kms) problems.push(`${name} is wrapped ("kms:…") but FC_KMS is not set: set FC_KMS and FC_KMS_KEY to the key store that wrapped it.`);
+      else if (v.length <= WRAPPED_PREFIX.length) problems.push(`${name} is "kms:" with nothing after it.`);
+      return;
+    }
+    if (!key32(v)) problems.push(`${name} must ${what} (or a "kms:" value from node server.js kms-wrap).`);
+  };
   if (!current) problems.push('FC_MASTER_KEY (or FC_MASTER_KEY_FILE) is required: 32 random bytes, base64. Generate one with: node server.js keygen');
-  else if (!cur) problems.push('FC_MASTER_KEY must be exactly 32 bytes encoded as base64 (44 characters).');
-  const prev: Buffer[] = [];
-  for (const v of (previous ?? '').split(/[\s,]+/).filter(Boolean)) {
-    const b = key32(v);
-    if (b) prev.push(b); else { problems.push('FC_MASTER_KEY_PREVIOUS must list 32-byte base64 keys, separated by commas or new lines.'); break; }
-  }
-  return { keys: cur && !problems.length ? new Keyring(cur, prev) : null, problems };
+  else check('FC_MASTER_KEY', current, 'be exactly 32 bytes encoded as base64 (44 characters)');
+  const prev = (previous ?? '').split(/[\s,]+/).filter(Boolean);
+  for (const v of prev) { const n = problems.length; check('FC_MASTER_KEY_PREVIOUS', v, 'list 32-byte base64 keys, separated by commas or new lines'); if (problems.length > n) break; }
+  if (!current || problems.length) return { keys: null, spec: null, problems };
+  const spec = { current, previous: prev };
+  if ([current, ...prev].some(isWrapped)) return { keys: null, spec, problems };
+  return { keys: new Keyring(key32(current)!, prev.map((v) => key32(v)!)), spec, problems };
+}
+
+/** The configuration with its master keys ready: unwraps `kms:` values through FC_KMS (one call per value, at start). */
+export async function resolveMasterKeys(cfg: Config, o: { sleep?: (ms: number) => Promise<void> } = {}): Promise<Config> {
+  if (cfg.masterKey || !cfg.masterKeySpec) return cfg;
+  return { ...cfg, masterKey: await unwrapKeyring({ ...cfg.masterKeySpec, kms: cfg.kms, sleep: o.sleep }) };
 }
 
 /** Per-tier defaults (FC-P7-001 §4). Explicit variables always win. */
@@ -212,11 +237,12 @@ export function loadConfig(opts: LoadOptions): Config {
   const databaseSessionUrl = secret('DATABASE_SESSION_URL');
   if (databaseSessionUrl && !/^postgres(ql)?:\/\//.test(databaseSessionUrl)) problems.push('DATABASE_SESSION_URL must start with postgres:// or postgresql://.');
 
-  let masterKey: Keyring | null = null;
+  let masterKey: Keyring | null = null, masterKeySpec: MasterKeySpec | null = null, kms: KmsSettings | null = null;
   if (!roles.has('collector')) {
-    const m = masterKeys(secret('FC_MASTER_KEY'), secret('FC_MASTER_KEY_PREVIOUS'));
+    kms = parseKms({ str, secret }, problems);
+    const m = masterKeys(secret('FC_MASTER_KEY'), secret('FC_MASTER_KEY_PREVIOUS'), kms);
     problems.push(...m.problems);
-    masterKey = m.keys;
+    masterKey = m.keys; masterKeySpec = m.spec;
   }
 
   const publicUrl = str('FC_PUBLIC_URL');
@@ -249,6 +275,8 @@ export function loadConfig(opts: LoadOptions): Config {
     apiProcesses: str('FC_API_PROCESSES') === 'auto' ? Math.min(64, availableParallelism()) : int('FC_API_PROCESSES', 1, 1, 64),
     redisUrl: secret('REDIS_URL'),
     masterKey,
+    masterKeySpec,
+    kms,
     publicUrl,
     migrateOnStart: bool('FC_MIGRATE_ON_START', true),
     shutdownTimeoutMs: int('FC_SHUTDOWN_TIMEOUT_MS', 30_000, 1_000, 600_000),
@@ -285,7 +313,9 @@ export function redacted(cfg: Config): Record<string, unknown> {
     reportCacheSeconds: cfg.reportCacheSeconds,
     apiProcesses: cfg.apiProcesses,
     redisUrl: url(cfg.redisUrl),
-    masterKey: cfg.masterKey ? '***' : null,
+    masterKey: cfg.masterKeySpec ? (cfg.masterKeySpec.current.startsWith(WRAPPED_PREFIX) ? 'wrapped by FC_KMS' : '***') : null,
+    masterKeyPrevious: cfg.masterKeySpec?.previous.length ?? 0,
+    kms: describeKms(cfg.kms),
     publicUrl: cfg.publicUrl,
     migrateOnStart: cfg.migrateOnStart,
     shutdownTimeoutMs: cfg.shutdownTimeoutMs,

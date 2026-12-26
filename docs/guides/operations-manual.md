@@ -24,6 +24,7 @@ Every command is run with the same `server.js` and reads the same configuration 
 | `node server.js health` | Exit 0 if `/health/live` answers (used by container health checks) |
 | `node server.js keygen` | Print a new random `FC_MASTER_KEY` |
 | `node server.js rotate-key` | Re-wrap every stored secret and backup header under `FC_MASTER_KEY`, opening them with `FC_MASTER_KEY_PREVIOUS` (§4.5). Safe to run while FiberCore runs and to run again. Exit 1 while anything remains |
+| `node server.js kms-wrap [--new]` | Wrap the master key read on standard input (or, with `--new`, a new random one) with the external key store in `FC_KMS`, check it unwraps, and print the `kms:…` value for `FC_MASTER_KEY`. Needs no database ([Deployment guide](deployment-guide.md) §10) |
 | `node server.js key-status [--check] [--json]` | Show which master key wraps how many values, per table and for the backups. With `--check`, exit 1 while anything is under another key |
 | `node server.js setup-token` | Print the first-run setup token (only useful before the first administrator exists) |
 | `node server.js reset-password <email>` | Set a temporary password for a user, unlock the account and end their sessions |
@@ -129,6 +130,8 @@ Rotation replaces the master key without re-entering any secret: only the wrappe
 5. `node server.js key-status --check` must say that every value uses the current key.
 6. Remove `FC_MASTER_KEY_PREVIOUS` and restart.
 
+**With an external key store** (`FC_KMS`), the same steps apply with wrapped values: in step 1, `node server.js keygen | node server.js kms-wrap` prints the new key already wrapped (keep the plain key offline only if your policy wants a break-glass copy), and the old `kms:…` value becomes `FC_MASTER_KEY_PREVIOUS`. Rotating the key store's own key (Vault `transit/keys/<k>/rotate`, AWS automatic rotation, a new Google or Azure key version) needs nothing from FiberCore: values wrapped with older versions still unwrap while the service keeps them. Run `kms-wrap` on the plain key again to move to the newest version.
+
 Keep the old key for as long as you keep backup copies made before step 4 elsewhere. If the old key leaked, also change the OLT passwords and rotate the webhook secrets: rotation protects new copies of the database, not the ones already taken.
 
 ## 5. Upgrades
@@ -178,6 +181,8 @@ Several processes need no extra infrastructure: jobs and poll assignments are le
 |---|---|---|
 | Exits at start with code 78 | Configuration | Read the listed problems; `node server.js config` |
 | `rotate-key` reports values FAILED with "no master key with id …" | They were sealed with a key that is in neither `FC_MASTER_KEY` nor `FC_MASTER_KEY_PREVIOUS` (often a restored older backup) | Add that key to `FC_MASTER_KEY_PREVIOUS` and run it again; if the key is lost, re-enter those secrets (§4.4) |
+| Exits at start with code 69, "the key store … could not be reached" | The external key store is down or unreachable (network, DNS, TLS); FiberCore retried for about 15 s | Restore access to the service; the supervisor starts FiberCore again. Running processes are not affected |
+| Exits at start with code 78, "the master key could not be unwrapped", with the service's reason (HTTP 403, `AccessDeniedException`, `permission denied`) | FiberCore's identity may not use the key, the key was disabled or deleted, or `FC_MASTER_KEY` was wrapped with another key | Grant encrypt and decrypt on the key to the identity in the message; check `FC_KMS_KEY`; `node server.js config` repeats the check |
 | `key-status` lists a column "no module declares" | A sealed column holds values the rotation cannot reach | Report it as a bug; keep the old key until it is fixed |
 | "PostgreSQL 15 or newer is required" | Old database server | Upgrade, or use an external PostgreSQL in `DATABASE_URL` |
 | "superuser" refused | App connects as a superuser | Create a normal owner role (deployment guide §6) |

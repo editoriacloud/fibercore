@@ -59,6 +59,9 @@ DATABASE_SESSION_URL={{ . }}
 {{- with $s.keys.metricsToken }}
 FC_METRICS_TOKEN={{ . }}
 {{- end }}
+{{- range $env, $key := $s.keys.kms }}
+{{ $env }}={{ $key }}
+{{- end }}
 {{- else -}}
 {{- if not $s.databaseUrl }}{{ fail "set secrets.existingSecret, or secrets.databaseUrl and secrets.masterKey" }}{{ end -}}
 {{- if not $s.masterKey }}{{ fail "secrets.masterKey is required (create one with: node server.js keygen); the chart never generates it" }}{{ end }}
@@ -73,7 +76,15 @@ DATABASE_SESSION_URL=DATABASE_SESSION_URL
 {{- if $s.metricsToken }}
 FC_METRICS_TOKEN=FC_METRICS_TOKEN
 {{- end }}
+{{- range $env, $_ := $s.kms }}
+{{ $env }}={{ $env }}
+{{- end }}
 {{- end -}}
+{{- end -}}
+
+{{/* The pods' service account: created, named, or the namespace default. */}}
+{{- define "fibercore.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create -}}{{ default (printf "%s-fibercore" .Release.Name) .Values.serviceAccount.name }}{{- else -}}{{ default "default" .Values.serviceAccount.name }}{{- end -}}
 {{- end -}}
 
 {{/* Environment shared by every FiberCore container. */}}

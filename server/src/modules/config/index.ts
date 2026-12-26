@@ -12,6 +12,7 @@ import { registry } from '../drivers/index.ts';
 import { backupOlt, pruneSnapshots, scheduleBackups } from './backup.ts';
 import { backupDatabase, decryptToFile, listBackups, readHeader, restoreDatabase, rewrapBackup } from './dbbackup.ts';
 import { masterKeys } from '../../platform/config.ts';
+import { envRead, parseKms, unwrapKeyring } from '../../platform/kms/index.ts';
 import { configRoutes } from './routes.ts';
 
 export { recordSnapshot, normalize } from './backup.ts';
@@ -79,10 +80,14 @@ export const configModule: FcModule = {
       help: 'backup-decrypt <file> <out.dump>: write the plain pg_dump archive (for pg_restore on another server).',
       async run(_ctx, args) {
         if (args.length < 2) { process.stderr.write('usage: backup-decrypt <file> <out.dump>\n'); return 64; }
-        // Runs without the full configuration (e.g. on another machine): only the master keys are needed.
-        const env = (n: string) => { const f = process.env[`${n}_FILE`]; return f ? readFileSync(f, 'utf8').trim() : process.env[n] ?? null; };
-        const { keys, problems } = masterKeys(env('FC_MASTER_KEY'), env('FC_MASTER_KEY_PREVIOUS'));
-        if (!keys) { process.stderr.write(`${problems.join('\n')}\nSet FC_MASTER_KEY (or FC_MASTER_KEY_FILE) to the key the backup was made with, or list it in FC_MASTER_KEY_PREVIOUS.\n`); return 78; }
+        // Runs without the full configuration (e.g. on another machine): only the master keys, and FC_KMS if they are wrapped.
+        const problems: string[] = [];
+        const read = envRead(process.env, problems, (f) => readFileSync(f, 'utf8'));
+        const kms = parseKms(read, problems);
+        const m = masterKeys(read.secret('FC_MASTER_KEY'), read.secret('FC_MASTER_KEY_PREVIOUS'), kms);
+        problems.push(...m.problems);
+        if (!m.spec) { process.stderr.write(`${problems.join('\n')}\nSet FC_MASTER_KEY (or FC_MASTER_KEY_FILE) to the key the backup was made with, or list it in FC_MASTER_KEY_PREVIOUS.\n`); return 78; }
+        const keys = m.keys ?? await unwrapKeyring({ ...m.spec, kms });
         await decryptToFile(args[0]!, keys, args[1]!);
         process.stdout.write(`${args[1]}\n`);
         return 0;

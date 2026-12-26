@@ -61,6 +61,7 @@ Copy [`env.example`](../../server/deploy/env.example) to `.env` next to `server.
 |---|---|---|
 | `DATABASE_URL` | yes | `postgres://user:password@host:5432/db` |
 | `FC_MASTER_KEY` | yes | 32 random bytes, base64. Create with `node server.js keygen`. **Back it up separately from the database**: without it, stored OLT passwords and webhook secrets cannot be read |
+| `FC_KMS`, `FC_KMS_KEY` | no | An external key store that wraps the master key: then `FC_MASTER_KEY` is `kms:…` from `node server.js kms-wrap` (§10) |
 | `FC_MASTER_KEY_PREVIOUS` | no | Only while rotating the master key: the old key(s), comma separated. They open stored values but never seal new ones ([operations manual](operations-manual.md) §4.5). Helm: `secrets.masterKeyPrevious` |
 | `FC_PUBLIC_URL` | production | The https address users open. `http://` is refused in production except for localhost. Single sign-on needs it: the callback to register at the identity provider is `<FC_PUBLIC_URL>/api/v1/auth/sso/callback` |
 | `PORT`, `HOST` | no | Default `3000`, `0.0.0.0`. `PORT` may be a socket path |
@@ -201,7 +202,7 @@ kubectl -n fibercore exec deploy/fc-fibercore-api -- node server.js setup-token
 | Workloads | `api` (2 pods, the HTTP API, UI and realtime) and `jobs` (2 pods: worker, poller, scheduler). Add entries under `workloads` to split further; the scheduler elects one leader in PostgreSQL, so replicas are safe |
 | Migrations | A pre-install/pre-upgrade hook Job runs `node server.js migrate`; pods run with `FC_MIGRATE_ON_START=false` and wait for the schema. With tools that skip Helm hooks (some GitOps set-ups), set `migrations.mode=start` |
 | Secrets | Mounted as files (`DATABASE_URL_FILE`, `FC_MASTER_KEY_FILE`, optional `DATABASE_SESSION_URL_FILE`, `FC_METRICS_TOKEN_FILE`) from `secrets.existingSecret`, or from a Secret the chart creates from values and keeps on uninstall |
-| Security | Non-root (uid 1000), read-only root file system, all capabilities dropped, `RuntimeDefault` seccomp, no service-account token |
+| Security | Non-root (uid 1000), read-only root file system, all capabilities dropped, `RuntimeDefault` seccomp, no service-account token unless an external key store needs it (`serviceAccount`, §10) |
 | Health | Startup probe (up to 10 minutes, for the migration Job), readiness `/health/ready`, liveness `/health/live`; 5 s pause before SIGTERM, 45 s grace |
 | Availability | PodDisruptionBudget per workload, pods spread over nodes, optional HorizontalPodAutoscaler for `api` |
 | Ingress | Optional. With several `api` pods, enable cookie affinity at the ingress for clients that fall back to long-polling (`values.yaml` shows the ingress-nginx annotations) |
@@ -242,7 +243,26 @@ When the core cannot reach the OLTs (they are on a private management network) o
 
 What stays in the core: the drivers' logic, the decision which commands to run, and the device-command audit. What the collector does: opens SNMP and SSH/Telnet to the OLT and runs the commands it is sent, over a long poll it keeps open to the core ([FC-P10-009](../phase-10/09-remote-collector-polling.md)). The OLT's credentials are sent for each session sealed to the collector's own key, which it creates on first start in `FC_DATA_DIR` and enrolls with the core; it never stores them. Every request it makes is signed with its enrolled signing key as well as carrying the token, so a copied token alone gets nothing ([FC-P10-012](../phase-10/12-collector-keys.md)). Keep the collector on the same release as the core: it runs its own copy of the drivers' CLI rules. A collector that is offline for 3 minutes, revoked, not enrolled or too old to poll makes the OLT's jobs fail at once with that reason.
 
-## 10. After deployment
+## 10. External key store (Vault, AWS KMS, Google Cloud KMS, Azure Key Vault)
+
+Instead of keeping `FC_MASTER_KEY` in plain text, let a key management service hold a key that wraps it (FC-P10-014). The value in the environment, file or Secret is then useless without access to the service, the service logs every use, and revoking that access stops new starts. FiberCore asks the service once per process start; device work never waits on it.
+
+1. Create a key in the service and give FiberCore's identity permission to encrypt and decrypt with it (Vault: `update` on `transit/encrypt/<key>` and `transit/decrypt/<key>`; AWS: `kms:Encrypt` and `kms:Decrypt`; Google: `roles/cloudkms.cryptoKeyEncrypterDecrypter`; Azure: the *Key Vault Crypto User* role, or `wrapKey` and `unwrapKey`; the Azure key must be RSA).
+2. Set `FC_KMS`, `FC_KMS_KEY` and the service's credentials (table below), then wrap the key you already have: `node server.js kms-wrap < master-key.txt`. It prints `kms:…`.
+3. Set that as `FC_MASTER_KEY`, restart, and check the log for `master key unwrapped`. Remove the plain key from the host; keep one offline copy if your policy wants a break-glass key.
+
+| `FC_KMS` | `FC_KMS_KEY` | Credentials (first found is used) |
+|---|---|---|
+| `vault-transit` | `<key>` or `<mount>/<key>` | `VAULT_ADDR` and one of: `VAULT_TOKEN` or `FC_VAULT_TOKEN_FILE` (e.g. from Vault Agent); `FC_VAULT_ROLE_ID` + `FC_VAULT_SECRET_ID[_FILE]` (AppRole); `FC_VAULT_KUBERNETES_ROLE` (Kubernetes sign-in). Optional `VAULT_NAMESPACE`, `FC_VAULT_AUTH_MOUNT` |
+| `aws-kms` | key ARN, key id or `alias/<name>` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`; EKS IRSA (`AWS_ROLE_ARN`, `AWS_WEB_IDENTITY_TOKEN_FILE`); ECS task role or EKS Pod Identity; EC2 instance role. `AWS_REGION` unless the key is an ARN |
+| `gcp-kms` | `projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>` | `GOOGLE_APPLICATION_CREDENTIALS` (a service-account key file), else the metadata server (GKE Workload Identity, Compute Engine, Cloud Run) |
+| `azure-keyvault` | `https://<vault>.vault.azure.net/keys/<name>` | `AZURE_TENANT_ID` + `AZURE_CLIENT_ID` + `AZURE_CLIENT_SECRET[_FILE]`; AKS Workload Identity (`AZURE_FEDERATED_TOKEN_FILE`); a managed identity |
+
+Prefer the platform's own identity (IRSA or Pod Identity, GKE or AKS Workload Identity, Vault's Kubernetes sign-in): then FiberCore stores no credential at all. With Helm, annotate the pods' service account (`serviceAccount.create`, `serviceAccount.annotations`; `serviceAccount.automountToken=true` for Vault's Kubernetes sign-in) and put the `FC_KMS…` settings in `env`; the three credentials that can be files go in `secrets.kms` (or `secrets.keys.kms`).
+
+If the service cannot be reached at start, FiberCore retries for about 15 seconds, then exits **69**; if it refuses, FiberCore exits **78** with the service's reason. Running processes are not affected by an outage. `node server.js config` performs the unwrap, so run it once after setting up; `migrate` never needs the service. To rotate FiberCore's key with a key store, `kms-wrap` the new key and follow the [operations manual](operations-manual.md) §4.5 with wrapped values.
+
+## 11. After deployment
 
 - Run through the [Operations manual](operations-manual.md): backups, monitoring, upgrades.
 - Read the [Security guide](security-guide.md) checklist before exposing the service.
