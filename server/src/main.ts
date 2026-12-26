@@ -7,6 +7,8 @@
  *   node server.js migrate    apply pending migrations and exit
  *   node server.js selftest   check bundled transports and crypto, then exit
  *   node server.js keygen     print a new FC_MASTER_KEY
+ *   node server.js rotate-key re-wrap stored secrets under FC_MASTER_KEY (FC-P10-013)
+ *   node server.js key-status which master key wraps what
  *   node server.js config     validate configuration and print it redacted
  *   node server.js health     exit 0 if /health/live answers (container health checks)
  *
@@ -38,7 +40,10 @@ import { RealtimeGateway, REALTIME_PATH, type RealtimeAuthorize } from './platfo
 import { ClusterChild, childSpec, runPrimary } from './platform/cluster.ts';
 import { readMigrations, migrate, checkServer, pendingMigrations } from './platform/migrate.ts';
 import { LeaderElector } from './platform/leader.ts';
-import { seal, open, keyId, hashPassword, verifyPassword } from './platform/crypto.ts';
+import { keyStatus, printStatus, rotateSealed } from './platform/keyrotation.ts';
+import { recordAudit } from './modules/audit/service.ts';
+import { sql } from 'kysely';
+import { seal, Keyring, hashPassword, verifyPassword } from './platform/crypto.ts';
 
 declare const __FC_VERSION__: string;
 const VERSION = typeof __FC_VERSION__ === 'string' ? __FC_VERSION__ : '0.0.0-dev';
@@ -99,7 +104,7 @@ async function selftest() {
   results.pg = typeof pg.Pool === 'function' ? 'ok (pure JS driver)' : 'missing';
   const key = randomBytes(32);
   const sealed = seal(key, 'olt-password', 'selftest:1');
-  results.envelope = open(new Map([[keyId(key), key]]), sealed, 'selftest:1') === 'olt-password' ? 'ok (AES-256-GCM)' : 'FAILED';
+  results.envelope = new Keyring(key).open(sealed, 'selftest:1') === 'olt-password' ? 'ok (AES-256-GCM)' : 'FAILED';
   const t0 = Date.now();
   const h = await hashPassword('correct horse');
   results.scrypt = (await verifyPassword('correct horse', h)) && !(await verifyPassword('wrong', h)) ? `ok (${Date.now() - t0} ms for hash+2 verifies)` : 'FAILED';
@@ -328,10 +333,11 @@ async function main() {
   const cfg = config();
   if (cmd === 'config') { process.stdout.write(JSON.stringify(redacted(cfg), null, 2) + '\n'); return; }
   if (cmd === 'migrate') { await runMigrations(cfg); return; }
+  if (cmd === 'rotate-key' || cmd === 'key-status') process.exit(await keyCommand(cfg, cmd, process.argv.slice(3)));
   if (cmd !== 'start') {
     const rc = await runModuleCommand(cfg, cmd, process.argv.slice(3));
     if (rc >= 0) process.exit(rc);
-    const known = ['start', 'migrate', 'config', 'keygen', 'selftest', 'health', ...MODULES.flatMap((m) => Object.keys(m.commands ?? {}))];
+    const known = ['start', 'migrate', 'config', 'keygen', 'selftest', 'health', 'rotate-key', 'key-status', ...MODULES.flatMap((m) => Object.keys(m.commands ?? {}))];
     process.stderr.write(`unknown command "${cmd}" (commands: ${known.join(', ')})\n`); process.exit(64);
   }
   if (cfg.apiProcesses > 1 && cfg.roles.has('api') && cluster.isPrimary) {
@@ -353,6 +359,38 @@ async function supervise(cfg: Config) {
     shutdownTimeoutMs: cfg.shutdownTimeoutMs,
     log: plainLog,
   });
+}
+
+/**
+ * `rotate-key`: re-wrap every sealed value under FC_MASTER_KEY, using the keys
+ * in FC_MASTER_KEY_PREVIOUS to open them; `key-status`: which key wraps what
+ * (FC-P10-013). Values are declared by the modules (FcModule.sealed).
+ */
+async function keyCommand(cfg: Config, cmd: 'rotate-key' | 'key-status', args: string[]): Promise<number> {
+  const keys = cfg.masterKey!;
+  const values = { columns: MODULES.flatMap((m) => m.sealed?.columns ?? []), files: MODULES.flatMap((m) => m.sealed?.files ?? []) };
+  const out = (l: string) => process.stdout.write(`${l}\n`);
+  const db = new Database({ connectionString: cfg.databaseUrl!, max: 2, applicationName: `fibercore-cli-${cmd}` });
+  try {
+    if (cmd === 'key-status') {
+      const s = await keyStatus(db, cfg, keys, values);
+      if (args.includes('--json')) out(JSON.stringify(s, null, 2)); else printStatus(s, out);
+      return args.includes('--check') && (s.remaining > 0 || s.undeclared.some((u) => Object.keys(u.kids).length)) ? 1 : 0;
+    }
+    const before = await keyStatus(db, cfg, keys, values);
+    if (before.remaining === 0) { printStatus(before, out); return 0; }
+    out(`re-wrapping ${before.remaining} value(s) under ${keys.kid}`);
+    const results = await rotateSealed(db, cfg, keys, values, { onProgress: (r) => out(`  ${r.where.padEnd(44)} ${r.rewrapped} re-wrapped${r.failed ? `, ${r.failed} FAILED (${r.errors.join('; ')})` : ''}`) });
+    const after = await keyStatus(db, cfg, keys, values);
+    const rewrapped = results.reduce((n, r) => n + r.rewrapped, 0), failed = results.reduce((n, r) => n + r.failed, 0);
+    // The whole installation changed key: every tenant's audit trail records it.
+    await db.system(async (tx) => {
+      const tenants = (await sql<{ id: string }>`SELECT id FROM iam.tenant`.execute(tx)).rows;
+      for (const t of tenants) await recordAudit(tx, { tenantId: t.id, actor: { type: 'system', id: null, label: 'rotate-key' }, action: 'system.master_key_rotated', outcome: after.remaining ? 'failure' : 'success', metadata: { key_id: keys.kid, from: [...new Set(before.uses.flatMap((u) => Object.keys(u.kids)))].filter((k) => k !== keys.kid), rewrapped, failed, remaining: after.remaining } });
+    });
+    printStatus(after, out);
+    return after.remaining ? 1 : 0;
+  } finally { await db.close(); }
 }
 
 /** Module CLI commands (`node server.js <command> [args]`), run with a database but no HTTP. */

@@ -220,6 +220,16 @@ async function scenario(mode) {
 }
 
 try {
+  await check('a master-key rotation mounts the old key as FC_MASTER_KEY_PREVIOUS_FILE, from values or an existing Secret', () => {
+    const old = randomBytes(32).toString('base64');
+    const docs = render([`secrets.masterKeyPrevious=${old}`]);
+    assert.equal(docs.find((x) => x.kind === 'Secret').stringData.FC_MASTER_KEY_PREVIOUS, old);
+    const own = render(['secrets.existingSecret=fc-secrets', 'secrets.keys.masterKeyPrevious=old-key']);
+    for (const d of [...docs, ...own].filter((x) => x.kind === 'Deployment')) {
+      assert.ok(d.spec.template.spec.containers[0].env.some((e) => e.name === 'FC_MASTER_KEY_PREVIOUS_FILE'), `${d.metadata.name} gets the old key`);
+    }
+    assert.ok(render([]).filter((x) => x.kind === 'Deployment').every((d) => !d.spec.template.spec.containers[0].env.some((e) => e.name === 'FC_MASTER_KEY_PREVIOUS_FILE')), 'absent outside a rotation');
+  });
   await scenario('job');
   await scenario('start');
 } finally {

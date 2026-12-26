@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { api, type Page } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
-import { ago, dateTime, dbm, num, onuState, signalLevel, SIGNAL } from '../lib/format.ts';
+import { ago, dateTime, dbm, num, onuModel, onuState, signalLevel, SIGNAL } from '../lib/format.ts';
 import type { Job, Onu } from '../lib/types.ts';
 import { Badge, Button, Card, Confirm, Drawer, Empty, ErrorBox, KV, Loading, PageHead, toast } from '../components/ui.tsx';
 import { JobProgress } from '../components/job.tsx';
@@ -83,7 +83,7 @@ export function OnuDetail() {
         <div className="card tile"><div className="label">Location</div><div className="value" style={{ fontSize: 18 }}>{o.olt_name} · {o.pon_port_name}:{o.onu_index}</div>
           <div className="delta">{o.latest?.distance_m != null ? `${num(o.latest.distance_m)} m` : 'distance unknown'}{o.address ? ` · ${o.address}` : ''}</div></div>
         <div className="card tile"><div className="label">Device</div><div className="value mono" style={{ fontSize: 16 }}>{o.serial_number ?? '—'}</div>
-          <div className="delta">{o.model ?? o.equipment_id ?? 'model unknown'}{o.firmware_version ? ` · ${o.firmware_version}` : ''}</div></div>
+          <div className="delta">{onuModel(o) ?? 'model unknown'}{o.firmware_version ? ` · ${o.firmware_version}` : ''}</div></div>
       </div>
 
       {jobId && <Card title="Last action" tools={<button type="button" className="btn sm ghost" onClick={() => setJobId(null)}>Dismiss</button>}><JobProgress id={jobId} /></Card>}

@@ -41,7 +41,8 @@ Every tenant-owned table has PostgreSQL **row-level security, forced**, keyed on
 - **User passwords:** scrypt (N = 2¹⁷, r = 8, p = 1), parameters stored in each hash so they can be raised later. Password rules: 12–1024 characters, not a common password, not containing the email name.
 - **API keys:** `fc_live_<id>_<secret>`; only a hash of the secret is stored. The full key is shown once.
 - **Database backups:** encrypted with AES-256-GCM under a key sealed by the master key.
-- **Not yet available:** rotating the master key in place, and external key stores (Vault, cloud KMS). They are designed (FC-P7-001 §11.2) but not in this release. Until then, protect the key file as in §1.
+- **Master-key rotation:** `FC_MASTER_KEY_PREVIOUS` plus `node server.js rotate-key` re-wraps every stored secret and backup header under a new key while FiberCore runs; `key-status --check` confirms nothing is left before the old key is removed ([Operations manual](operations-manual.md) §4.5, FC-P10-013).
+- **Not yet available:** external key stores (Vault, cloud KMS). They plug in behind the same keyring (FC-P10-013 §8). Until then, protect the key file as in §1.
 
 ### 2.3 Authentication and sessions
 
@@ -94,7 +95,7 @@ Drivers run inside the FiberCore process with full trust. This release only load
 
 | Limit | Mitigation |
 |---|---|
-| No in-place master-key rotation | Protect the key file; on suspected compromise, set a new key and re-enter device credentials ([Operations manual](operations-manual.md) §4.4) |
+| The master key is read from the environment or a file; there is no Vault or KMS adapter yet | Protect the key file; rotate it on a schedule and when someone who could read it leaves ([Operations manual](operations-manual.md) §4.5). After a suspected leak, rotate and also change the OLT passwords and webhook secrets |
 | Single sign-on is OpenID Connect only; there is no SAML | Providers that speak only SAML connect through a broker such as Keycloak (FC-P10-011 §2) |
 | Signing out of FiberCore does not sign out of the identity provider | Ending the provider session is the provider's job; disabling a user in FiberCore ends their FiberCore sessions at once |
 | A collector is as trusted as the machine it runs on: whoever holds both its token and its key file (the whole host) is the collector, and receives the credentials of its OLTs. A token alone is refused (FC-P10-012) | Keep it in a file readable only by the collector; if a collector is lost, revoke it in the core (Administration → Collectors) and change the passwords of its OLTs |

@@ -57,6 +57,33 @@ export function rewrap(oldMaster: Buffer, newMaster: Buffer, s: Sealed, context:
   return { ...s, kid: keyId(newMaster), wk: wrap.ct.toString('base64'), wiv: wrap.iv.toString('base64'), wtag: wrap.tag.toString('base64') };
 }
 
+/**
+ * The master keys this process holds (FC-P10-013): `current` seals, and every
+ * key in the ring (current plus FC_MASTER_KEY_PREVIOUS) opens. One type for
+ * every sealed value, so a rotation needs no change at any call site.
+ */
+export class Keyring {
+  readonly current: Buffer;
+  readonly kid: string;
+  readonly keys: ReadonlyMap<string, Buffer>;
+  constructor(current: Buffer, previous: readonly Buffer[] = []) {
+    this.current = current;
+    this.kid = keyId(current);
+    this.keys = new Map([...previous.map((k) => [keyId(k), k] as const), [this.kid, current] as const]);
+  }
+  /** Key ids, current first. */
+  get kids(): string[] { return [this.kid, ...[...this.keys.keys()].filter((k) => k !== this.kid)]; }
+  seal(plaintext: string, context: string): Sealed { return seal(this.current, plaintext, context); }
+  open(s: Sealed, context: string): string { return open(this.keys, s, context); }
+  /** The value re-wrapped under the current key, or null when it already is. Throws when no key in the ring opens it. */
+  rewrap(s: Sealed, context: string): Sealed | null {
+    if (s.kid === this.kid) return null;
+    const old = this.keys.get(s.kid);
+    if (!old) throw new Error(`no master key with id ${s.kid}`);
+    return rewrap(old, this.current, s, context);
+  }
+}
+
 // scrypt N=2^17, r=8, p=1 (OWASP password storage guidance); ~128 MiB, so the cost is real.
 const SCRYPT = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 };
 

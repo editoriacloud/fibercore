@@ -2,6 +2,7 @@
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, createHash } from 'node:crypto';
+import { Keyring } from '../src/platform/crypto.ts';
 import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.ts';
@@ -81,7 +82,7 @@ describe('iam', needsDb, () => {
   test('deny by default: a route without a permission cannot be registered', async () => {
     const cfg = loadConfig({ env: { DATABASE_URL: TEST_URL!, FC_MASTER_KEY: MASTER.toString('base64'), NODE_ENV: 'test' }, appDir: '/nonexistent', fileExists: () => false });
     const a = buildApp({ cfg, version: 't', appDir: '/nonexistent', db, isReady: () => true, isDraining: () => false, logger: false });
-    installGuard(a, new Authenticator(db, new SigningKeys(db, MASTER, { issuer: 'x' })));
+    installGuard(a, new Authenticator(db, new SigningKeys(db, new Keyring(MASTER), { issuer: 'x' })));
     await assert.rejects(async () => { await a.register(async (api) => { api.get('/oops', async () => 'x'); }, { prefix: '/api/v1' }); await a.ready(); }, /permission/);
     await a.close().catch(() => undefined);
   });

@@ -13,11 +13,14 @@
 import { timingSafeEqual } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Database, Tx } from '../../platform/db.ts';
-import { open, seal, keyId, type Sealed } from '../../platform/crypto.ts';
+import { type Keyring, type Sealed } from '../../platform/crypto.ts';
 import { recordAudit } from '../audit/service.ts';
 import { newToken, sha256, type AuthService, type Challenge, type ClientMeta, type Tokens } from './auth.ts';
 import { writeAssignments, type Resolved } from './assignments.ts';
 import { OidcClient, SsoError, amrIsMultiFactor, assertProviderUrl, claimList, pkceChallenge, type Claims } from './oidc.ts';
+
+/** AAD context of the sealed value (crypto.seal); also used by master-key rotation. */
+export const providerContext = (id: string) => `iam.identity_provider:${id}`;
 
 export interface RoleMapping { group: string; role_id: string; scope_type: 'tenant' | 'site' | 'olt'; scope_id: string | null }
 export interface ProviderRow {
@@ -38,11 +41,11 @@ export class SsoService {
   readonly oidc: OidcClient;
   private readonly db: Database;
   private readonly auth: AuthService;
-  private readonly master: Buffer;
+  private readonly master: Keyring;
   private readonly publicUrl: string | null;
   private readonly onRolesChanged: (userId: string) => void;
 
-  constructor(o: { db: Database; auth: AuthService; master: Buffer; publicUrl: string | null; onRolesChanged: (userId: string) => void; oidc?: OidcClient }) {
+  constructor(o: { db: Database; auth: AuthService; master: Keyring; publicUrl: string | null; onRolesChanged: (userId: string) => void; oidc?: OidcClient }) {
     this.db = o.db; this.auth = o.auth; this.master = o.master; this.publicUrl = o.publicUrl?.replace(/\/+$/, '') ?? null;
     this.onRolesChanged = o.onRolesChanged; this.oidc = o.oidc ?? new OidcClient();
   }
@@ -51,9 +54,9 @@ export class SsoService {
   redirectUri(): string | null { return this.publicUrl ? `${this.publicUrl}/api/v1/auth/sso/callback` : null; }
   loginUrl(key: string): string { return `${this.publicUrl ?? ''}/api/v1/auth/sso/${key}/start`; }
 
-  sealSecret(secret: string, providerId: string): Buffer { return Buffer.from(JSON.stringify(seal(this.master, secret, `iam.identity_provider:${providerId}`))); }
+  sealSecret(secret: string, providerId: string): Buffer { return Buffer.from(JSON.stringify(this.master.seal(secret, providerContext(providerId)))); }
   private openSecret(enc: Buffer, providerId: string): string {
-    return open(new Map([[keyId(this.master), this.master]]), JSON.parse(enc.toString()) as Sealed, `iam.identity_provider:${providerId}`);
+    return this.master.open(JSON.parse(enc.toString()) as Sealed, providerContext(providerId));
   }
 
   private async provider(where: { key: string } | { id: string }): Promise<ProviderRow> {

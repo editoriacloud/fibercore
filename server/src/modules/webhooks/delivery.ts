@@ -17,7 +17,8 @@ import { request as httpsRequest } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { sql } from 'kysely';
 import type { Database, Tx } from '../../platform/db.ts';
-import { keyId, open, seal, type Sealed } from '../../platform/crypto.ts';
+import { type Keyring, type Sealed } from '../../platform/crypto.ts';
+import type { SealedColumn } from '../../platform/keyrotation.ts';
 import { emit, toCloudEvent, type CloudEvent, type OutboxRow, type OutboxSink } from '../../platform/outbox.ts';
 
 export const BACKOFF_S = [10, 30, 120, 600, 1800, 3600];
@@ -35,13 +36,14 @@ export function typeMatches(patterns: readonly string[], type: string): boolean 
 
 // ---------------------------------------------------------------- secrets
 const ctxOf = (endpointId: string) => `intg.webhook_secret:${endpointId}`;
+/** For master-key rotation (FC-P10-013). */
+export const SEALED_WEBHOOK_SECRETS: SealedColumn = { table: 'intg.webhook_secret', id: 'id', column: 'secret_enc', storage: 'bytea', contextColumn: 'endpoint_id', context: ctxOf };
 export const newSecret = () => `whsec_${randomBytes(32).toString('base64url')}`;
-export const sealSecret = (master: Buffer, endpointId: string, secret: string) => Buffer.from(JSON.stringify(seal(master, secret, ctxOf(endpointId))));
+export const sealSecret = (master: Keyring, endpointId: string, secret: string) => Buffer.from(JSON.stringify(master.seal(secret, ctxOf(endpointId))));
 
-export async function liveSecrets(tx: Tx, master: Buffer, endpointId: string): Promise<string[]> {
+export async function liveSecrets(tx: Tx, master: Keyring, endpointId: string): Promise<string[]> {
   const rows = (await sql<{ secret_enc: Buffer }>`SELECT secret_enc FROM intg.webhook_secret WHERE endpoint_id = ${endpointId} AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at DESC`.execute(tx)).rows;
-  const keys = new Map([[keyId(master), master]]);
-  return rows.map((r) => open(keys, JSON.parse(r.secret_enc.toString()) as Sealed, ctxOf(endpointId)));
+  return rows.map((r) => master.open(JSON.parse(r.secret_enc.toString()) as Sealed, ctxOf(endpointId)));
 }
 
 /** `t=<unix>,v1=<hex>[,v1=<hex>]`: HMAC-SHA256 over "<t>.<body>" with each live secret. */
@@ -173,7 +175,7 @@ export function nextDelay(attempts: number): number {
 
 /** One attempt of one delivery; updates the delivery and the endpoint. Returns the attempt result. */
 /** `force` (test pings) delivers to a paused endpoint too. */
-export async function attempt(db: Database, master: Buffer, installationId: string, version: string, d: DeliveryRow, force = false): Promise<AttemptResult | null> {
+export async function attempt(db: Database, master: Keyring, installationId: string, version: string, d: DeliveryRow, force = false): Promise<AttemptResult | null> {
   const prep = await db.tenant(d.tenant_id, async (tx) => {
     const ep = (await sql<EndpointRow>`SELECT * FROM intg.webhook_endpoint WHERE id = ${d.endpoint_id}`.execute(tx)).rows[0];
     const ev = (await sql<OutboxRow>`SELECT * FROM intg.outbox_event WHERE event_id = ${d.event_id}`.execute(tx)).rows[0];
@@ -219,7 +221,7 @@ export async function attempt(db: Database, master: Buffer, installationId: stri
 }
 
 /** Claims due deliveries (a 2-minute lease through next_attempt_at) and attempts them. */
-export async function runDue(db: Database, master: Buffer, installationId: string, version: string, max = 20): Promise<number> {
+export async function runDue(db: Database, master: Keyring, installationId: string, version: string, max = 20): Promise<number> {
   const due = await db.system(async (tx) => (await sql<DeliveryRow>`UPDATE intg.webhook_delivery d SET next_attempt_at = now() + interval '2 minutes'
     FROM (SELECT id, created_at FROM intg.webhook_delivery WHERE status IN ('pending', 'retrying') AND next_attempt_at <= now() ORDER BY next_attempt_at LIMIT ${max} FOR UPDATE SKIP LOCKED) x
     WHERE d.id = x.id AND d.created_at = x.created_at RETURNING d.*`.execute(tx)).rows);

@@ -9,7 +9,7 @@ import { auditModule } from '../src/modules/audit/index.ts';
 import { inventoryModule, applyInventorySnapshot, openCredential, setOnuOperState, matchModel, deviceHostProblem, type InventorySnapshot } from '../src/modules/inventory/index.ts';
 import { globToRegExp } from '../src/modules/inventory/models.ts';
 import { needsDb, openDb, resetDatabase } from './helpers/db.ts';
-import { buildTestApp, client, setupAdmin, otherTenant, MASTER, PW } from './helpers/app.ts';
+import { buildTestApp, client, setupAdmin, otherTenant, KEYS, PW } from './helpers/app.ts';
 
 let db: Database;
 let app: FastifyInstance;
@@ -84,16 +84,16 @@ describe('inventory', needsDb, () => {
     assert.ok(!r.body.includes('S3cret-OLT-pass') && !r.body.includes('En4ble!'));
     const raw = await db.system(async (tx) => (await sql<{ b: Buffer }>`SELECT secret_enc AS b FROM inv.credential_set WHERE id = ${sshCred}`.execute(tx)).rows[0]!.b);
     assert.ok(!raw.toString().includes('S3cret'), 'stored sealed');
-    const opened = await db.tenant(tenant, (tx) => openCredential(tx, MASTER, sshCred));
+    const opened = await db.tenant(tenant, (tx) => openCredential(tx, KEYS, sshCred));
     assert.deepEqual(opened.secret, { password: 'S3cret-OLT-pass', enable_password: 'En4ble!' });
     snmpCred = (await call('POST', '/credential-sets', admin, { name: 'core-snmp', kind: 'snmp_v2c', secret: { read_community: 'n0t-public' } })).json().id;
     // The sealed blob is bound to its row: copied to another row it does not open.
     await db.system((tx) => sql`UPDATE inv.credential_set SET secret_enc = ${raw} WHERE id = ${snmpCred}`.execute(tx));
-    await assert.rejects(db.tenant(tenant, (tx) => openCredential(tx, MASTER, snmpCred)));
+    await assert.rejects(db.tenant(tenant, (tx) => openCredential(tx, KEYS, snmpCred)));
     const rot = await call('PATCH', `/credential-sets/${snmpCred}`, admin, { secret: { read_community: 'n0t-public-2' } });
     assert.equal(rot.statusCode, 200, rot.body);
     assert.ok(rot.json().rotated_at);
-    assert.equal((await db.tenant(tenant, (tx) => openCredential(tx, MASTER, snmpCred))).secret.read_community, 'n0t-public-2');
+    assert.equal((await db.tenant(tenant, (tx) => openCredential(tx, KEYS, snmpCred))).secret.read_community, 'n0t-public-2');
     const [a] = await auditOf('credential_set.update');
     assert.deepEqual(a.changes, { secret: '[redacted]' });
     assert.ok(!JSON.stringify(await auditOf('credential_set.create')).includes('S3cret'));

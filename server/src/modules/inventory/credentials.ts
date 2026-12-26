@@ -6,8 +6,9 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
-import { keyId, open, seal, type Sealed } from '../../platform/crypto.ts';
+import { type Keyring, type Sealed } from '../../platform/crypto.ts';
 import type { Database, Tx } from '../../platform/db.ts';
+import type { SealedColumn } from '../../platform/keyrotation.ts';
 import { isUniqueViolation } from '../../platform/db.ts';
 import { Problem } from '../../platform/errors.ts';
 import { emit } from '../../platform/outbox.ts';
@@ -67,15 +68,17 @@ function validate(kind: CredentialKind, params: Record<string, unknown>, secret:
 }
 
 const ctx = (id: string) => `inv.credential_set:${id}`;
-const sealFor = (master: Buffer, id: string, secret: Record<string, unknown>) => Buffer.from(JSON.stringify(seal(master, JSON.stringify(secret), ctx(id))));
+/** For master-key rotation (FC-P10-013); kek_id follows the wrapping key. */
+export const SEALED_CREDENTIALS: SealedColumn = { table: 'inv.credential_set', id: 'id', column: 'secret_enc', storage: 'bytea', context: ctx, kidColumn: 'kek_id' };
+const sealFor = (master: Keyring, id: string, secret: Record<string, unknown>) => Buffer.from(JSON.stringify(master.seal(JSON.stringify(secret), ctx(id))));
 
 export interface OpenedCredential { id: string; kind: CredentialKind; params: Record<string, string>; secret: Record<string, string> }
 
 /** Plaintext for a driver session (module 5). Never log or return the result. */
-export async function openCredential(tx: Tx, master: Buffer, id: string): Promise<OpenedCredential> {
+export async function openCredential(tx: Tx, master: Keyring, id: string): Promise<OpenedCredential> {
   const r = (await sql<{ kind: CredentialKind; params: Record<string, string>; secret_enc: Buffer }>`SELECT kind, params, secret_enc FROM inv.credential_set WHERE id = ${id}`.execute(tx)).rows[0];
   if (!r) throw new Problem('not_found', 'No such credential set.');
-  const secret = JSON.parse(open(new Map([[keyId(master), master]]), JSON.parse(r.secret_enc.toString()) as Sealed, ctx(id))) as Record<string, string>;
+  const secret = JSON.parse(master.open(JSON.parse(r.secret_enc.toString()) as Sealed, ctx(id))) as Record<string, string>;
   return { id, kind: r.kind, params: r.params, secret };
 }
 
@@ -83,7 +86,7 @@ const SELECT = sql`SELECT c.id, c.name, c.kind, c.params, c.rotated_at, c.create
   (SELECT count(*)::int FROM inv.olt o WHERE o.deleted_at IS NULL AND c.id IN (o.cli_credential_id, o.snmp_credential_id, o.netconf_credential_id)) AS used_by_olts
   FROM inv.credential_set c`;
 
-export function credentialRoutes(db: Database, master: Buffer) {
+export function credentialRoutes(db: Database, master: Keyring) {
   return async (api: FastifyInstance) => {
     api.get('/credential-sets', { config: { permission: 'olt:read' } }, async (req) => {
       const p = principalOf(req);
@@ -109,7 +112,7 @@ export function credentialRoutes(db: Database, master: Buffer) {
         const r = await db.tenant(p.tenantId, async (tx) => {
           const id = (await sql<{ id: string }>`SELECT fc.uuid_v7() AS id`.execute(tx)).rows[0]!.id;
           await sql`INSERT INTO inv.credential_set (id, tenant_id, name, kind, params, secret_enc, kek_id, secret_fields)
-            VALUES (${id}, ${p.tenantId}, ${b.name}, ${b.kind}, ${JSON.stringify(b.params ?? {})}::jsonb, ${sealFor(master, id, b.secret)}, ${keyId(master)}, ${Object.keys(b.secret).sort()}::text[])`.execute(tx);
+            VALUES (${id}, ${p.tenantId}, ${b.name}, ${b.kind}, ${JSON.stringify(b.params ?? {})}::jsonb, ${sealFor(master, id, b.secret)}, ${master.kid}, ${Object.keys(b.secret).sort()}::text[])`.execute(tx);
           await auditInTx(req, tx, { targetId: id, metadata: { name: b.name, kind: b.kind, secret_fields: Object.keys(b.secret).sort() } });
           return (await sql<{ id: string; version: number }>`${SELECT} WHERE c.id = ${id}`.execute(tx)).rows[0]!;
         });
@@ -136,7 +139,7 @@ export function credentialRoutes(db: Database, master: Buffer) {
           if (b.params && !b.secret && cur.kind === 'snmp_v3') throw new Problem('validation_failed', 'Changing SNMPv3 parameters needs the keys again in secret.');
           validate(cur.kind, params, b.secret, false);
           await sql`UPDATE inv.credential_set SET name = coalesce(${b.name ?? null}, name), params = ${JSON.stringify(params)}::jsonb
-              ${b.secret ? sql`, secret_enc = ${sealFor(master, id, b.secret)}, kek_id = ${keyId(master)}, secret_fields = ${Object.keys(b.secret).sort()}::text[], rotated_at = now()` : sql``}
+              ${b.secret ? sql`, secret_enc = ${sealFor(master, id, b.secret)}, kek_id = ${master.kid}, secret_fields = ${Object.keys(b.secret).sort()}::text[], rotated_at = now()` : sql``}
             WHERE id = ${id}`.execute(tx);
           const changes = diff({ name: cur.name, params: cur.params }, { name: b.name ?? cur.name, params }) ?? {};
           if (b.secret) changes.secret = ['[redacted]', '[redacted]'];

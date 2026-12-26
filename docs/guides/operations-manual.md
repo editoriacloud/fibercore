@@ -23,6 +23,8 @@ Every command is run with the same `server.js` and reads the same configuration 
 | `node server.js selftest` | Check the bundled SSH and SNMP transports and the encryption, then exit |
 | `node server.js health` | Exit 0 if `/health/live` answers (used by container health checks) |
 | `node server.js keygen` | Print a new random `FC_MASTER_KEY` |
+| `node server.js rotate-key` | Re-wrap every stored secret and backup header under `FC_MASTER_KEY`, opening them with `FC_MASTER_KEY_PREVIOUS` (§4.5). Safe to run while FiberCore runs and to run again. Exit 1 while anything remains |
+| `node server.js key-status [--check] [--json]` | Show which master key wraps how many values, per table and for the backups. With `--check`, exit 1 while anything is under another key |
 | `node server.js setup-token` | Print the first-run setup token (only useful before the first administrator exists) |
 | `node server.js reset-password <email>` | Set a temporary password for a user, unlock the account and end their sessions |
 | `node server.js collector-keygen` | Print a new remote-collector key as JSON (for `FC_COLLECTOR_KEY_FILE`, e.g. a Kubernetes Secret) and its fingerprint on standard error. Needs no configuration |
@@ -96,7 +98,7 @@ Separate from the database backups: FiberCore saves each OLT's running configura
 ### 4.1 Same server or a new server with FiberCore
 
 1. Stop **all** FiberCore processes (every role, every host).
-2. Make sure `FC_MASTER_KEY` is the key the backup was made with.
+2. Make sure `FC_MASTER_KEY` is the key the backup was made with, or list that key in `FC_MASTER_KEY_PREVIOUS` (then run `rotate-key` after starting).
 3. `node server.js restore /path/to/backup.dump.enc --yes`
 4. Start FiberCore. Migrations bring an older backup up to the running version.
 5. Run `node server.js audit-verify` to confirm the audit chains are intact.
@@ -114,7 +116,20 @@ Restore a backup into a scratch database once a month (`DATABASE_URL` pointing a
 
 ### 4.4 Lost master key
 
-The database still restores, and everything works except what was encrypted: OLT passwords and SNMP communities, webhook secrets, TOTP secrets. Set a new key, then re-enter each OLT's credentials (OLT → Edit), rotate each webhook's secret, and ask users with two-step sign-in to set it up again (an administrator can reset it). Encrypted backups made with the old key cannot be read.
+The database still restores, and everything works except what was encrypted: OLT passwords and SNMP communities, webhook secrets, TOTP secrets. Set a new key, then re-enter each OLT's credentials (OLT → Edit), rotate each webhook's secret, and ask users with two-step sign-in to set it up again (an administrator can reset it). Encrypted backups made with the old key cannot be read. (While you still have the old key, rotate instead: §4.5.)
+
+### 4.5 Rotating the master key
+
+Rotation replaces the master key without re-entering any secret: only the wrapped data keys change (FC-P10-013).
+
+1. `node server.js keygen`, and store the new key next to the old one.
+2. **Several hosts or replicas only:** first add the new key as `FC_MASTER_KEY_PREVIOUS` everywhere (the old key stays in `FC_MASTER_KEY`) and restart them all, so every process can open both.
+3. Set `FC_MASTER_KEY` to the new key and `FC_MASTER_KEY_PREVIOUS` to the old one. Restart.
+4. `node server.js rotate-key` (Kubernetes: `kubectl exec deploy/<release>-fibercore-api -- node server.js rotate-key`). It re-wraps the database values and the backup headers in `FC_DATA_DIR/backups`, and writes `system.master_key_rotated` to each tenant's audit trail.
+5. `node server.js key-status --check` must say that every value uses the current key.
+6. Remove `FC_MASTER_KEY_PREVIOUS` and restart.
+
+Keep the old key for as long as you keep backup copies made before step 4 elsewhere. If the old key leaked, also change the OLT passwords and rotate the webhook secrets: rotation protects new copies of the database, not the ones already taken.
 
 ## 5. Upgrades
 
@@ -162,6 +177,8 @@ Several processes need no extra infrastructure: jobs and poll assignments are le
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | Exits at start with code 78 | Configuration | Read the listed problems; `node server.js config` |
+| `rotate-key` reports values FAILED with "no master key with id …" | They were sealed with a key that is in neither `FC_MASTER_KEY` nor `FC_MASTER_KEY_PREVIOUS` (often a restored older backup) | Add that key to `FC_MASTER_KEY_PREVIOUS` and run it again; if the key is lost, re-enter those secrets (§4.4) |
+| `key-status` lists a column "no module declares" | A sealed column holds values the rotation cannot reach | Report it as a bug; keep the old key until it is fixed |
 | "PostgreSQL 15 or newer is required" | Old database server | Upgrade, or use an external PostgreSQL in `DATABASE_URL` |
 | "superuser" refused | App connects as a superuser | Create a normal owner role (deployment guide §6) |
 | "applied migration … changed" | A migration file was edited | Restore the original file; add a new migration instead |

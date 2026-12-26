@@ -64,6 +64,15 @@ test('master key must be exactly 32 bytes of base64', () => {
   assert.ok(problems({ ...BASE, FC_MASTER_KEY: 'not base64 at all!!' })[0]!.includes('32 bytes'));
 });
 
+test('FC_MASTER_KEY_PREVIOUS adds keys that open but never seal', () => {
+  const old1 = randomBytes(32).toString('base64'), old2 = randomBytes(32).toString('base64');
+  const c = load({ ...BASE, FC_MASTER_KEY_PREVIOUS: `${old1}, ${old2}\n` });
+  assert.equal(c.masterKey!.current.toString('base64'), BASE.FC_MASTER_KEY);
+  assert.equal(c.masterKey!.kids.length, 3);
+  assert.ok(problems({ ...BASE, FC_MASTER_KEY_PREVIOUS: `${old1},short` })[0]!.includes('FC_MASTER_KEY_PREVIOUS'));
+  assert.equal(JSON.stringify(redacted(c)).includes(old1), false);
+});
+
 test('*_FILE secrets are read; relative paths resolve against the app dir', () => {
   const files: Record<string, string> = { '/run/secrets/db': 'postgres://x:y@h/d\n', '/srv/app/keys/master': KEY + '\n' };
   const c = load({ DATABASE_URL_FILE: '/run/secrets/db', FC_MASTER_KEY_FILE: 'keys/master' }, {
@@ -71,7 +80,7 @@ test('*_FILE secrets are read; relative paths resolve against the app dir', () =
     readFile: (p: string) => { if (p in files) return files[p]!; throw new Error('ENOENT'); },
   });
   assert.equal(c.databaseUrl, 'postgres://x:y@h/d');
-  assert.equal(c.masterKey!.toString('base64'), KEY);
+  assert.equal(c.masterKey!.current.toString('base64'), KEY);
 });
 
 test('NAME and NAME_FILE together are rejected; unreadable file is named', () => {

@@ -101,6 +101,7 @@ The build fails CI if a `.node` file appears in `dist/` (`verify.sh` step 2). An
 | `node server.js config` | Print the effective configuration, secrets redacted | Yes |
 | `node server.js selftest` | Check transports, crypto and the platform. Run it on a host **before** configuring anything | No |
 | `node server.js keygen` | Print a new `FC_MASTER_KEY` | No |
+| `node server.js rotate-key` / `key-status` | Re-wrap every stored secret under `FC_MASTER_KEY`; show which key wraps what (added in FC-P10-013) | Yes |
 | `node server.js health` | Probe `/health/live` on `PORT` (container `HEALTHCHECK`) | No |
 
 Phase 8 adds the rest of FR-SYS-003 behind the same entry point: first admin, user recovery, `rotate-key`, `audit verify`, `backup` and `restore`, and driver management.
@@ -171,6 +172,7 @@ All configuration comes from **environment variables**, as FR-SYS-002 requires.
 |---|---|---|
 | `DATABASE_URL` / `_FILE` | — (required) | `postgres://…`. A normal role that owns the database; superuser refused in production (D47) |
 | `FC_MASTER_KEY` / `_FILE` | — (required) | 32 bytes, base64. `node server.js keygen`. Back it up separately (§11.2) |
+| `FC_MASTER_KEY_PREVIOUS` / `_FILE` | — | Only during a rotation: older keys, comma separated, that open but never seal (added in FC-P10-013) |
 | `FC_PUBLIC_URL` | — | `https://…` in production (http is refused except for localhost) |
 | `PORT` | `3000` | Port number or a unix-socket path. Passenger ignores it and supplies its own socket |
 | `HOST` | `0.0.0.0` | Bind address |
@@ -404,7 +406,7 @@ Device credentials, webhook secrets and integration tokens are stored with **env
   2. Run `node server.js rotate-key` (Phase 8), which re-wraps every data key without touching the encrypted data and without downtime.
   3. Remove the old key.
 
-  `rewrap()` is implemented and tested.
+  Built in FC-P10-013: the `Keyring`, `rotate-key` and `key-status`, and the procedure for several hosts.
 - **Key sources:** an environment variable or file now. HashiCorp Vault, AWS KMS, GCP KMS and Azure Key Vault adapters (R2) plug in behind the same `open`/`seal` interface.
 
 **The master key is never stored in the database or in database backups. Back it up separately**, for example in a password manager or a sealed envelope. A restored database without its key keeps everything except the stored device credentials, which would have to be entered again. The first-run wizard makes the operator confirm that the key has been saved.

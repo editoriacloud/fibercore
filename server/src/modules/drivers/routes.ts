@@ -2,7 +2,7 @@
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
 import type { Database } from '../../platform/db.ts';
-import { seal } from '../../platform/crypto.ts';
+import { type Keyring } from '../../platform/crypto.ts';
 import { Problem } from '../../platform/errors.ts';
 import { enqueue, type JobRow } from '../../platform/jobs.ts';
 import { auditInTx } from '../audit/hook.ts';
@@ -35,7 +35,7 @@ function checkCred(slot: 'cli_credentials' | 'snmp_credentials', c: CredIn | und
   if (errors.length) throw new Problem('validation_failed', 'The credentials are not valid.', { errors });
 }
 
-export function driverRoutes(db: Database, master: Buffer, registry: DriverRegistry, poke: () => void) {
+export function driverRoutes(db: Database, master: Keyring, registry: DriverRegistry, poke: () => void) {
   return async (api: FastifyInstance) => {
     api.get('/drivers', { config: { permission: 'olt:read' } }, async () => ({ data: registry.describe(), refused: registry.refused }));
 
@@ -69,7 +69,7 @@ export function driverRoutes(db: Database, master: Buffer, registry: DriverRegis
         const j = await enqueue(tx, {
           tenantId: p.tenantId, kind: 'olt.test_connection', priority: 2, maxAttempts: 1, requestedBy: { type: p.type, id: p.id }, requestId: String(req.id),
           input: { params, ...(b.cli_credential_set_id ? { cli_credential_set_id: b.cli_credential_set_id } : {}), ...(b.snmp_credential_set_id ? { snmp_credential_set_id: b.snmp_credential_set_id } : {}),
-            ...(secrets.cli || secrets.snmp ? { sealed: seal(master, JSON.stringify(secrets), TEST_CONTEXT) } : {}) },
+            ...(secrets.cli || secrets.snmp ? { sealed: master.seal(JSON.stringify(secrets), TEST_CONTEXT) } : {}) },
         });
         await auditInTx(req, tx, { targetType: 'olt', metadata: { job_id: j.id, mgmt_host: b.mgmt_host } });
         return j;

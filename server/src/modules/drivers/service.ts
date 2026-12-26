@@ -8,7 +8,8 @@ import { sql } from 'kysely';
 import type { Database, Tx } from '../../platform/db.ts';
 import { Problem, type ProblemCode } from '../../platform/errors.ts';
 import { emit } from '../../platform/outbox.ts';
-import { open, keyId, type Sealed } from '../../platform/crypto.ts';
+import { type Keyring, type Sealed } from '../../platform/crypto.ts';
+import type { SealedColumn } from '../../platform/keyrotation.ts';
 import type { JobContext } from '../../platform/jobs.ts';
 import { applyInventorySnapshot, importOnus, openCredential, type InventorySnapshot } from '../inventory/index.ts';
 import type { OpenedCredential } from '../inventory/credentials.ts';
@@ -31,7 +32,7 @@ type OltRow = {
   reachability: string; ssh_host_key: string | null; lifecycle: string; collector_id: string | null;
 };
 
-export async function oltTarget(tx: Tx, master: Buffer, oltId: string, jobId: string | null): Promise<{ olt: OltRow; target: Target }> {
+export async function oltTarget(tx: Tx, master: Keyring, oltId: string, jobId: string | null): Promise<{ olt: OltRow; target: Target }> {
   const olt = (await sql<OltRow>`SELECT id, tenant_id, name, mgmt_host, transports, ssh_port, telnet_port, snmp_port, cli_credential_id, snmp_credential_id,
       driver_id, driver_mode, driver_settings, reachability, ssh_host_key, lifecycle, collector_id FROM inv.olt WHERE id = ${oltId} AND deleted_at IS NULL`.execute(tx)).rows[0];
   if (!olt) throw new Problem('not_found', 'The OLT no longer exists.');
@@ -93,7 +94,7 @@ function describe(c: Connection) {
   return c.driver ? { id: c.driver.manifest.id, version: c.driver.manifest.version, vendor: c.driver.manifest.vendor, family: c.family, confidence: c.confidence, certification: c.driver.manifest.families.find((f) => f.key === c.family)?.certification ?? null } : null;
 }
 
-export interface ServiceDeps extends RuntimeDeps { master: Buffer }
+export interface ServiceDeps extends RuntimeDeps { master: Keyring }
 
 /** olt.sync: connect, refresh identity and capabilities, reconcile the chassis. */
 export async function syncOlt(deps: ServiceDeps, ctx: JobContext) {
@@ -167,11 +168,13 @@ export async function syncOlt(deps: ServiceDeps, ctx: JobContext) {
 /** What test-connection keeps sealed in the job input until the job ends. */
 export interface TestSecrets { cli?: OpenedCredential; snmp?: OpenedCredential }
 export const TEST_CONTEXT = 'ops.job:olt.test_connection';
+/** Secrets typed for a connection test live in the job's input until it ends; a rotation re-wraps any still waiting (FC-P10-013). */
+export const SEALED_TEST_INPUT: SealedColumn = { table: 'ops.job', id: 'id', column: 'input', path: 'sealed', storage: 'jsonb', context: () => TEST_CONTEXT };
 
 export async function testConnection(deps: ServiceDeps, ctx: JobContext) {
   const input = ctx.job.input as { params: { mgmt_host: string; transports?: string[]; ssh_port?: number; telnet_port?: number; snmp_port?: number; driver_id?: string; driver_settings?: Record<string, unknown>; collector_id?: string }; sealed?: Sealed; cli_credential_set_id?: string; snmp_credential_set_id?: string };
   try {
-    const secrets: TestSecrets = input.sealed ? JSON.parse(open(new Map([[keyId(deps.master), deps.master]]), input.sealed, TEST_CONTEXT)) : {};
+    const secrets: TestSecrets = input.sealed ? JSON.parse(deps.master.open(input.sealed, TEST_CONTEXT)) : {};
     const creds = await ctx.tx(async (tx) => ({
       cli: secrets.cli ?? (input.cli_credential_set_id ? await openCredential(tx, deps.master, input.cli_credential_set_id) : null),
       snmp: secrets.snmp ?? (input.snmp_credential_set_id ? await openCredential(tx, deps.master, input.snmp_credential_set_id) : null),

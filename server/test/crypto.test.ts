@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { seal, open, rewrap, keyId, hashPassword, verifyPassword, newBoxKeyPair, sealTo, openFrom, newSigningKeyPair, signWith, verifyWith, keyFingerprint, parseCollectorKeys } from '../src/platform/crypto.ts';
+import { seal, open, rewrap, keyId, Keyring, hashPassword, verifyPassword, newBoxKeyPair, sealTo, openFrom, newSigningKeyPair, signWith, verifyWith, keyFingerprint, parseCollectorKeys } from '../src/platform/crypto.ts';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -45,6 +45,21 @@ test('rewrap moves to a new master key without touching the data ciphertext', ()
   assert.equal(r.kid, keyId(k2));
   assert.equal(open(ring(k2), r, 'c'), 'rotate me');
   assert.throws(() => open(ring(k1), r, 'c'));
+});
+
+test('keyring: the current key seals, every held key opens, rewrap moves only old values', () => {
+  const ring = new Keyring(k2, [k1]);
+  assert.equal(ring.kid, keyId(k2));
+  assert.deepEqual(ring.kids, [keyId(k2), keyId(k1)]);
+  assert.equal(ring.seal('x', 'c').kid, keyId(k2));
+  const old = seal(k1, 'old', 'c');
+  assert.equal(ring.open(old, 'c'), 'old');
+  const moved = ring.rewrap(old, 'c')!;
+  assert.equal(moved.kid, keyId(k2));
+  assert.equal(new Keyring(k2).open(moved, 'c'), 'old');
+  assert.equal(ring.rewrap(moved, 'c'), null, 'already current');
+  assert.throws(() => new Keyring(k2).rewrap(old, 'c'), /no master key with id/);
+  assert.throws(() => ring.rewrap(old, 'other context'), 'the context still binds the value');
 });
 
 test('scrypt password hash verifies and rejects', async () => {

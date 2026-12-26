@@ -36,7 +36,7 @@ import { loadCollectorKeys, newCollectorKeys, signRequest, type CollectorKeys, t
 import { keyFingerprint } from '../src/platform/crypto.ts';
 import { startSimulator, type SimServer } from '../src/modules/drivers/simulator-server.ts';
 import { needsDb, openDb, quietLog, resetDatabase, TEST_URL, until } from './helpers/db.ts';
-import { buildTestApp, client, MASTER, setupAdmin } from './helpers/app.ts';
+import { buildTestApp, client, KEYS, setupAdmin } from './helpers/app.ts';
 
 test('unified diff: hunks, counts and changed sections', () => {
   const a = ['#', '[vlan-config]', ' vlan 100 smart', ' vlan 200 smart', '#', '[gpon]', ' ont add 0 1', '#', 'return'].join('\n');
@@ -182,7 +182,7 @@ describe('module 8', needsDb, () => {
     const row = await db.system(async (tx) => (await sql<OutboxRow>`SELECT * FROM intg.outbox_event WHERE event_id = ${ev.eventId}`.execute(tx)).rows[0]!);
     await db.system((tx) => webhookSink(() => {}).deliver(tx, [toCloudEvent(row, installation)]));
     const n = received.length;
-    assert.equal(await runDue(db, MASTER, installation, 't'), 1);
+    assert.equal(await runDue(db, KEYS, installation, 't'), 1);
     assert.equal(received.length, n + 1);
     assert.equal(JSON.parse(received.at(-1)!.body).id, ev.eventId);
     assert.equal(received.at(-1)!.headers['fibercore-delivery-attempt'], '1');
@@ -192,7 +192,7 @@ describe('module 8', needsDb, () => {
     const ev2 = await db.tenant(tenant, (tx) => emit(tx, { tenantId: tenant, type: 'onu.offline', subjectType: 'onu', subjectId: onu.HWTCA1B2C3D4!, data: { olt_id: olt } }));
     const row2 = await db.system(async (tx) => (await sql<OutboxRow>`SELECT * FROM intg.outbox_event WHERE event_id = ${ev2.eventId}`.execute(tx)).rows[0]!);
     await db.system((tx) => webhookSink(() => {}).deliver(tx, [toCloudEvent(row2, installation)]));
-    await runDue(db, MASTER, installation, 't');
+    await runDue(db, KEYS, installation, 't');
     let dl = (await call('GET', `/webhooks/${wh.id}/deliveries?status=retrying`, admin)).json().data;
     assert.equal(dl.length, 1);
     assert.equal(dl[0].last_response_status, 503);
@@ -204,7 +204,7 @@ describe('module 8', needsDb, () => {
     hookStatus = 200;
     const re = await call('POST', `/webhooks/${wh.id}/deliveries/${dl[0].id}/redeliver`, admin);
     assert.equal(re.statusCode, 202);
-    await runDue(db, MASTER, installation, 't');
+    await runDue(db, KEYS, installation, 't');
     dl = (await call('GET', `/webhooks/${wh.id}/deliveries?event_type=onu.offline`, admin)).json().data;
     assert.deepEqual(dl.map((x: any) => x.status).sort(), ['retrying', 'succeeded']);
     assert.equal((await call('GET', `/webhooks/${wh.id}`, admin)).json().consecutive_failures, 0);
@@ -347,17 +347,17 @@ describe('module 8', needsDb, () => {
   test('database backup: encrypted dump, retention, authenticated decryption', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'fc-bk-'));
     try {
-      for (let i = 0; i < 3; i++) await backupDatabase({ url: TEST_URL!, master: MASTER, dir, keep: 2, withoutTelemetry: true, now: new Date(Date.UTC(2026, 0, 1 + i)) });
+      for (let i = 0; i < 3; i++) await backupDatabase({ url: TEST_URL!, master: KEYS, dir, keep: 2, withoutTelemetry: true, now: new Date(Date.UTC(2026, 0, 1 + i)) });
       const files = listBackups(dir);
       assert.equal(files.length, 2);
       assert.equal(files[0], 'fibercore-db-20260103T000000Z.dump.enc');
       const enc = readFileSync(join(dir, files[0]!));
       assert.ok(!enc.includes(Buffer.from('PGDMP')), 'encrypted');
-      await decryptToFile(join(dir, files[0]!), MASTER, join(dir, 'plain.dump'));
+      await decryptToFile(join(dir, files[0]!), KEYS, join(dir, 'plain.dump'));
       assert.equal(readFileSync(join(dir, 'plain.dump')).subarray(0, 5).toString(), 'PGDMP');
       enc.writeUInt8(enc[enc.length - 40]! ^ 1, enc.length - 40);
       writeFileSync(join(dir, 'bad.enc'), enc);
-      await assert.rejects(decryptToFile(join(dir, 'bad.enc'), MASTER, join(dir, 'bad.dump')), /authentication failed|unable to authenticate/i);
+      await assert.rejects(decryptToFile(join(dir, 'bad.enc'), KEYS, join(dir, 'bad.dump')), /authentication failed|unable to authenticate/i);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 

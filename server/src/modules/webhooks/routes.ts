@@ -1,6 +1,7 @@
 /** Webhook endpoints, secrets, test pings and the delivery log (FC-P4-001 "Webhooks"), plus the event catalogue. */
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
+import type { Keyring } from '../../platform/crypto.ts';
 import type { Database, Tx } from '../../platform/db.ts';
 import { Problem } from '../../platform/errors.ts';
 import { emit } from '../../platform/outbox.ts';
@@ -45,7 +46,7 @@ async function load(tx: Tx, id: string, lock = false) {
   return r;
 }
 
-export function webhookRoutes(db: Database, master: Buffer, cursors: Cursors, deliver: { installationId(): Promise<string>; version: string; wake(): void }) {
+export function webhookRoutes(db: Database, master: Keyring, cursors: Cursors, deliver: { installationId(): Promise<string>; version: string; wake(): void }) {
   return async (api: FastifyInstance) => {
     api.get('/event-types', { config: { permission: 'authenticated' } }, async () => ({ data: EVENT_TYPES }));
 

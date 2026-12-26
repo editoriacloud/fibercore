@@ -9,7 +9,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../platform/db.ts';
 import type { FcModule, ModuleContext } from '../../platform/modules.ts';
 import { Cursors } from '../../platform/pagination.ts';
-import { AuthService } from './auth.ts';
+import { AuthService, mfaContext } from './auth.ts';
 import { Authenticator } from './authenticator.ts';
 import type { IamDeps } from './deps.ts';
 import { installGuard } from './guard.ts';
@@ -19,8 +19,8 @@ import { adminRoutes } from './routes-admin.ts';
 import { authRoutes, jwksRoute } from './routes-auth.ts';
 import { meRoutes } from './routes-me.ts';
 import { deriveSetupToken, needsSetup, setupRoutes } from './setup.ts';
-import { SigningKeys } from './tokens.ts';
-import { SsoService } from './sso.ts';
+import { SigningKeys, signingKeyContext } from './tokens.ts';
+import { providerContext, SsoService } from './sso.ts';
 import { ssoRoutes } from './routes-sso.ts';
 import { recordAudit } from '../audit/service.ts';
 
@@ -60,12 +60,17 @@ export function createIamModule(o: IamOptions = {}): FcModule {
       secureCookies: (ctx.cfg.publicUrl ?? '').startsWith('https://'),
       issuerName: issuer,
       limits: { loginPerMinute: o.loginPerMinute ?? Number(process.env.FC_LOGIN_RATE_PER_MINUTE ?? 10) },
-      setupToken: async () => (token ??= deriveSetupToken(master, await installationId(ctx.db))),
+      setupToken: async () => (token ??= deriveSetupToken(master.current, await installationId(ctx.db))),
     };
   };
 
   return {
     name: 'iam',
+    sealed: { columns: [
+      { table: 'iam.mfa_factor', id: 'id', column: 'secret_enc', storage: 'bytea', context: mfaContext },
+      { table: 'iam.identity_provider', id: 'id', column: 'client_secret_enc', storage: 'bytea', context: providerContext },
+      { table: 'iam.signing_key', id: 'kid', column: 'private_key_sealed', storage: 'jsonb', context: signingKeyContext },
+    ] },
     async register(ctx) {
       log = ctx.log;
       const d = (deps = build(ctx));

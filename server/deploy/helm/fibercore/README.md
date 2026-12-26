@@ -19,7 +19,7 @@ Back up `FC_MASTER_KEY` outside the cluster: the chart never generates it.
 |---|---|
 | `image.*` | The FiberCore image (`server/deploy/Dockerfile`); the tag defaults to the chart's appVersion |
 | `publicUrl`, `tier`, `trustProxy`, `logLevel`, `env` | Configuration (deployment guide §3); secrets are refused in `env` |
-| `secrets.existingSecret` + `secrets.keys.*` | Your Secret and its key names; or `secrets.databaseUrl`, `secrets.masterKey`, … for a Secret the chart creates and keeps on uninstall |
+| `secrets.existingSecret` + `secrets.keys.*` | Your Secret and its key names; or `secrets.databaseUrl`, `secrets.masterKey`, … for a Secret the chart creates and keeps on uninstall. `masterKeyPrevious` only while rotating the master key (operations manual §4.5) |
 | `migrations.mode` | `job` (a hook Job before install and upgrade; pods wait for the schema) or `start` (pods migrate themselves; for tools without Helm hooks) |
 | `workloads.<name>` | One Deployment each: `roles`, `replicas`, `apiProcesses`, `workerConcurrency`, `resources`, `env`, scheduling, `dataVolume` |
 | `service`, `ingress` | HTTP; see the affinity note in `values.yaml` for several api pods |

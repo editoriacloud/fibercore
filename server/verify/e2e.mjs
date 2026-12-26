@@ -412,6 +412,37 @@ try {
     return `CLI reset took effect in the running server after ${((Date.now() - t0) / 1000).toFixed(0)} s`;
   }, 120_000);
 
+  await check('master-key rotation: rotate-key re-wraps everything, then the old key can go', async () => {
+    const NEW = randomBytes(32).toString('base64');
+    const run = (args, env) => spawnSync(process.execPath, ['server.js', ...args], { cwd: APP, env: { ...BASE_ENV, ...env }, encoding: 'utf8' });
+    const dataDir = mkdtempSync(join(tmpdir(), 'fc-e2e-rotate-'));
+    const withDump = spawnSync('pg_dump', ['--version']).status === 0;
+    if (withDump) { const b = run(['backup', '--without-telemetry'], { FC_DATA_DIR: dataDir }); assert.equal(b.status, 0, b.stderr); }
+    const st0 = run(['key-status', '--check']);
+    assert.equal(st0.status, 0, st0.stdout + st0.stderr);
+    const only = run(['key-status', '--check'], { FC_MASTER_KEY: NEW });
+    assert.equal(only.status, 1, 'a new key alone: values remain under the old one');
+    assert.match(only.stdout, /does not hold/);
+    const rot = run(['rotate-key'], { FC_MASTER_KEY: NEW, FC_MASTER_KEY_PREVIOUS: KEY, FC_DATA_DIR: dataDir });
+    assert.equal(rot.status, 0, rot.stdout + rot.stderr);
+    const n = Number(/re-wrapping (\d+) value/.exec(rot.stdout)?.[1]);
+    assert.ok(n >= 3, rot.stdout);
+    const st = run(['key-status', '--check', '--json'], { FC_MASTER_KEY: NEW, FC_DATA_DIR: dataDir });
+    assert.equal(st.status, 0, st.stdout + st.stderr);
+    assert.equal(JSON.parse(st.stdout).remaining, 0);
+    if (withDump) {
+      const file = readdirSync(join(dataDir, 'backups'))[0];
+      const dec = spawnSync(process.execPath, ['server.js', 'backup-decrypt', join(dataDir, 'backups', file), join(dataDir, 'plain.dump')], { cwd: APP, env: { PATH: process.env.PATH, FC_MASTER_KEY: NEW }, encoding: 'utf8' });
+      assert.equal(dec.status, 0, dec.stderr);
+    }
+    // The server runs on the new key alone.
+    const p = startApp(3718, { FC_MASTER_KEY: NEW });
+    await waitReady(3718);
+    p.kill('SIGTERM'); await p.exited;
+    rmSync(dataDir, { recursive: true, force: true });
+    return `${n} values re-wrapped${withDump ? ', backup header included' : ''}; served on the new key alone`;
+  }, 120_000);
+
   await check('selftest runs with an empty environment', async () => {
     const r = spawnSync(process.execPath, ['server.js', 'selftest'], { cwd: APP, env: { PATH: process.env.PATH }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr + r.stdout);

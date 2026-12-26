@@ -3,11 +3,12 @@
  * clients cannot forge or edit them. The key is derived from the master key.
  */
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import type { Keyring } from './crypto.ts';
 import { Problem } from './errors.ts';
 
 export class Cursors {
   private readonly key: Buffer;
-  constructor(master: Buffer) { this.key = Buffer.from(hkdfSync('sha256', master, Buffer.alloc(0), 'fibercore cursor v1', 32)); }
+  constructor(master: Keyring) { this.key = Buffer.from(hkdfSync('sha256', master.current, Buffer.alloc(0), 'fibercore cursor v1', 32)); }
 
   encode(v: Record<string, unknown>): string {
     const body = Buffer.from(JSON.stringify(v)).toString('base64url');
